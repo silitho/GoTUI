@@ -41,8 +41,3 @@ dist/
 # --- AI Agents ---
 CLAUDE.md
 AGENTS.md
-
-# --- Git ---
-.git/
-.gitignore
-.gitattributes
