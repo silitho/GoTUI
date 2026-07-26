@@ -1,0 +1,3221 @@
+"""A Textual TUI for playing Go against any GTP engine (Pachi, GNU Go, KataGo, ...).
+
+Usage:
+    python app.py --engine pachi --size 9 --komi 6.5 --color b
+
+    # with a simple time control (10 min main time + 3x30s Japanese byoyomi)
+    python app.py --engine pachi --main-time 600 --byoyomi-time 30 --byoyomi-periods 3
+
+    # analysis mode against KataGo (or Leela Zero via --analyze-cmd lz-analyze)
+    python app.py --engine katago --engine-args "gtp -model /path/to/YOUR_MODEL.bin.gz -config /path/to/YOUR_CONFIG.cfg"
+
+Controls:
+    Type a coordinate (e.g. "D4") to play a move as the human color.
+    "/<cmd>"   - send a raw GTP command straight to the engine (e.g. "/showboard",
+                 "/final_score", "/komi 7.5")
+    "pass"     - pass
+    "undo"     - undo the last move
+    "resign" [b|w] - resign the game; in spectator mode, specify which side
+    "analyze"  - run a short position analysis (KataGo/Leela-Zero style engines)
+    "genmove"  - force the engine to play one move for whoever is currently to move
+    "autoplay" - repeatedly genmove until the game ends or "break" stops it
+    "break"    - stop a running autoplay after the current move finishes
+    "autoanalyze" - toggle silent analysis after every move, saved as SGF comments;
+                    also flags costly moves (Blunder/Mistake/Inaccuracy)
+    "graph" - toggle the whole-game winrate graph, right-aligned in the analysis bar
+    "new" / "newgame" - reset the board and start a fresh game (same engine session)
+    "restart"  - kill and restart the engine process (e.g. if it crashed),
+                 replaying the game so far into the fresh process (not a new game)
+    "savesgf" / "export" [filename] - save the game so far as an SGF file
+    "loadsgf" / "import" <filename> - load an SGF file and replay it (resume/step through)
+    "autosave" - toggle saving the game to a fixed file after every move
+    "review" [n] - non-destructively enter review mode at move n (default: latest)
+    "back" / "forward" [n] - step n plies back/forward in review mode (default: 1)
+    "exitreview" - leave review mode, back to live play
+    "clear" / "cls" - clear the log panel
+    "set" <key> <value> - change a setting for the next game (e.g. "set size 19")
+    "saveconfig" [filename] - save current settings as defaults for next launch
+    "livegraph" - toggle the live winrate bar/sparkline shown during analyze
+    "help" / "h" - toggle the help panel
+    "quit" / "q" / Ctrl+C - exit
+
+Shorthand letters (type + Enter, same as the full word): g p u a n c q h.
+See the in-app help panel ('h') for the full reference.
+
+After every human move the engine is automatically asked for its reply
+(genmove), so a normal game just means typing coordinates back and forth.
+
+Time control (optional, off by default):
+    --main-time seconds of absolute thinking time per side
+    --time-system japanese (default) / canadian / fischer
+    --byoyomi-time seconds per byoyomi period (japanese or canadian)
+    --byoyomi-periods number of byoyomi periods per side (japanese only)
+    --byoyomi-stones moves per period (canadian only, default 20)
+    --fischer-increment seconds added back to main time per move (fischer only)
+    --notify off (default) / bell / os / both - alert on your turn or low time
+    --low-time-stones alert once this few canadian stones remain (default 3)
+    --low-time-seconds alert once main time/last period drops this low (default 30)
+Japanese: one period, reset fresh every move, burned if a single move
+exceeds it. Canadian: a shared time budget across --byoyomi-stones moves,
+only reset once all of them are completed within it. Fischer: no
+byoyomi at all - the increment is added back after every completed move.
+
+Analysis mode (KataGo / Leela Zero):
+    Sends a streaming analyze command (kata-analyze / lz-analyze) for a
+    fixed duration, then interrupts it and shows the top candidate moves
+    with winrate/visits for the human's color. Requires an engine that
+    actually implements that GTP extension; GNU Go and Pachi do not.
+    A live winrate bar + sparkline is shown above the board while the
+    analysis runs (--live-graph/--no-live-graph, or the 'livegraph'
+    command to toggle at runtime).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import sys
+import threading
+import time
+from datetime import datetime
+
+from textual import events
+from textual.app import App, ComposeResult
+from textual.binding import Binding
+from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.widgets import Footer, Header, Input, Markdown, RichLog, Static
+from rich.text import Text as RichText
+
+from gtp_engine import EngineError, GTPEngine
+from gtp_engine import API_VERSION as _GTP_ENGINE_API_VERSION
+
+DEFAULT_CONFIG_PATH = os.path.expanduser("~/.gotui.json")
+
+#: Hardcoded fallback defaults for every CLI option that can also come from
+#: the config file. Precedence: explicit CLI flag > config file > this.
+_CONFIGURABLE_DEFAULTS = {
+    "engine": "pachi",
+    "engine_args": "",
+    "size": 9,
+    "komi": 6.5,
+    "handicap": 0,
+    "genmove_timeout": 0.0,
+    "autoplay_auto_restart": False,
+    "color": "b",
+    "log_file": "gotui.log",
+    "main_time": 0.0,
+    "byoyomi_time": 0.0,
+    "byoyomi_periods": 0,
+    "time_system": "japanese",
+    "byoyomi_stones": 20,
+    "fischer_increment": 0.0,
+    "low_time_stones": 3,
+    "low_time_seconds": 30.0,
+    "blunder_threshold": 20.0,
+    "mistake_threshold": 10.0,
+    "inaccuracy_threshold": 5.0,
+    "analyze_cmd": "kata-analyze",
+    "analyze_interval": 50,
+    "analyze_duration": 3.0,
+    "live_graph": True,
+    "graph": False,
+    "notify": "off",
+    "auto_analyze": False,
+    "auto_analyze_duration": 2.0,
+    "autosave": False,
+    "autosave_file": "autosave.sgf",
+}
+
+
+_JSONC_COMMENT_RE = re.compile(r'(?<!:)//.*$', re.MULTILINE)
+
+
+def _strip_jsonc_comments(text: str) -> str:
+    """Strip // line comments so the config file can be JSONC (JSON with
+    comments) rather than plain JSON, which has no comment syntax at all.
+    Deliberately simple (regex-based, not a full tokenizer): only strips a
+    `//` that isn't immediately preceded by `:` (a plain colon), which
+    avoids mistaking a URL-like value (e.g. "http://example.com") for the
+    start of a comment in the overwhelmingly common case, without needing
+    full string-literal-aware parsing for a config file that's just
+    simple key/value settings."""
+    return _JSONC_COMMENT_RE.sub("", text)
+
+
+def _load_config_file(path: str) -> dict:
+    """Load and JSONC-decomment the config file, if it exists. Returns an
+    empty dict (not an error) for a missing file or any parse failure -
+    printing a warning for the latter case, but never raising, since a
+    broken config file shouldn't prevent the app from starting with
+    built-in defaults."""
+    if not path or not os.path.exists(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            raw = f.read()
+        data = json.loads(_strip_jsonc_comments(raw))
+    except Exception as exc:
+        print(f"warning: could not read config file '{path}': {exc}", file=sys.stderr)
+        return {}
+    return data if isinstance(data, dict) else {}
+
+__version__ = "1.38.0"
+
+# app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
+# assume this exact interface version. If gtp_engine.py wasn't updated
+# alongside app.py, calls would fail deep inside some worker thread with a
+# confusing raw TypeError/AttributeError - check it up front instead.
+_REQUIRED_GTP_ENGINE_API_VERSION = 5
+if _GTP_ENGINE_API_VERSION != _REQUIRED_GTP_ENGINE_API_VERSION:
+    raise SystemExit(
+        f"app.py and gtp_engine.py are out of sync: app.py needs "
+        f"gtp_engine.py API version {_REQUIRED_GTP_ENGINE_API_VERSION}, "
+        f"but found version {_GTP_ENGINE_API_VERSION}. Make sure both "
+        f"files come from the same download/release - re-download "
+        f"gtp_engine.py alongside app.py."
+    )
+
+COORD_RE = re.compile(r"^[A-HJ-Za-hj-z](?:[1-9]|1[0-9]|2[0-5])$")
+_INFO_RE = re.compile(
+    r"move (\S+) visits (\d+) winrate ([\d.]+)(?: scoreLead (-?[\d.]+))?"
+)
+# Matches a showboard row like "19 . . . X . ..." or " 9 . . . O . ..." -
+# leading whitespace, a row number, then the rest of the line.
+_ROW_RE = re.compile(r"^\s*(\d+)\s(.*)$")
+
+
+class CommandInput(Input):
+    """The input field.
+
+    All shortcut letters (g/p/u/a/n/c/q/h) - including 'h' for help - type
+    normally and stay visible, exactly like any other input field; you
+    always see what you've typed. Whether a submitted single letter should
+    be treated as a shortcut is decided in on_input_submitted() instead,
+    once the full text is known.
+
+    (An earlier version tried to guess intent from a bare keystroke alone,
+    holding it invisibly until the next key arrived - but "g", "p", "a",
+    "n", "c", "q" and "h" are all valid Go board columns too, and there's
+    no way to tell "the user pressed the shortcut and stopped" apart from
+    "the user is pausing to think of the next digit of a coordinate" from
+    timing or the next key alone. Typing visibly and deciding at Enter is
+    simpler and never ambiguous.)
+
+    PageUp/PageDown scroll the log panel directly, without needing to Tab
+    away first - clicking the scrollbar itself is unreliable in many
+    terminal emulators (needs full mouse-tracking support that isn't
+    always forwarded, especially over SSH), so this is the quick path.
+    Home/End are left alone since Input already uses those to jump within
+    the typed text.
+    """
+
+    def _scroll_log(self, direction: str) -> None:
+        """Page the log panel up/down without needing to Tab to it first
+        - see the class docstring for why this matters."""
+        try:
+            log = self.app.query_one("#log", RichLog)
+        except Exception:
+            return
+        if direction == "up":
+            log.scroll_page_up()
+        else:
+            log.scroll_page_down()
+
+    async def _on_key(self, event: events.Key) -> None:
+        """Intercept PageUp/PageDown for log scrolling; everything else
+        (including the shortcut letters) falls through to Input's normal
+        key handling, so it types visibly like any other character."""
+        if event.key in ("pageup", "pagedown"):
+            event.stop()
+            event.prevent_default()
+            self._scroll_log("up" if event.key == "pageup" else "down")
+            return
+        await super()._on_key(event)
+
+
+class GoTUI(App):
+    """The Textual application. Owns the primary engine (`self.engine`,
+    Black in spectator mode) and optionally a second one (`self.engine2`,
+    White in spectator mode - None otherwise, in which case one process
+    plays both sides as needed). Coordinates the game state (whose turn
+    it is, clocks, move history) with the engine I/O, which always runs
+    on a worker thread via `_run_engine_op` - never the main thread,
+    since a slow-thinking engine would otherwise freeze the whole UI
+    (including keybindings and Ctrl+C) until it responded.
+
+    See the module docstring at the top of this file for the full
+    command/CLI reference; this class implements the behavior behind it.
+    """
+
+    CSS = """
+    Screen {
+        layout: vertical;
+    }
+    #clock {
+        height: 1;
+        padding: 0 1;
+        background: $boost;
+        color: $text;
+    }
+    #analysis-bar {
+        height: 1;
+        padding: 0 1;
+        background: $surface;
+        color: $text;
+    }
+    #hints {
+        height: 1;
+        padding: 0 1;
+        color: $text-muted;
+    }
+    #body {
+        height: 1fr;
+        min-height: 10;
+    }
+    #board {
+        width: 3fr;
+        border: round $primary;
+        padding: 1 1;
+        content-align: left top;
+        text-wrap: nowrap;
+        text-overflow: clip;
+        overflow-x: auto;
+        overflow-y: auto;
+    }
+    #side {
+        width: 1fr;
+        border: round $secondary;
+    }
+    #side:focus-within {
+        border: heavy $border;
+    }
+    #log {
+        height: 1fr;
+        overflow-x: hidden;
+    }
+    #help-panel {
+        max-height: 50%;
+        border: round $accent;
+        padding: 0 1;
+        display: none;
+    }
+    #help-panel:focus, #help-panel:focus-within {
+        border: heavy $border;
+    }
+    #help-markdown {
+        padding: 0 1;
+    }
+    #cmd-input {
+        dock: bottom;
+    }
+    """
+
+    BINDINGS = [
+        # Deliberately NOT bound here: g/p/u/a/n/c (genmove/pass/undo/
+        # analyze/new/clear). Binding them at the App level would let a
+        # single keypress trigger them instantly whenever focus happens to
+        # be somewhere other than the input field (e.g. the log panel,
+        # reached via Tab to scroll with Home/End) - completely bypassing
+        # the deliberate "type visibly, decide only at Enter" design in
+        # CommandInput/on_input_submitted, which exists specifically to
+        # prevent an accidental single keystroke from firing a game
+        # action (worst case: 'n' silently starting a new game and
+        # discarding the current one). These letters are only handled via
+        # the input field's own text-command dispatch.
+        Binding("h", "help", "Help", show=False),
+        Binding("q", "quit", "Quit"),
+        Binding("ctrl+c", "quit", "Quit", show=False),
+    ]
+
+    def __init__(
+        self,
+        engine_path: str,
+        engine_args: list[str],
+        size: int,
+        komi: float,
+        human_color: str,
+        main_time: float = 0.0,
+        byoyomi_time: float = 0.0,
+        byoyomi_periods: int = 0,
+        time_system: str = "japanese",
+        byoyomi_stones: int = 20,
+        fischer_increment: float = 0.0,
+        low_time_stones: int = 3,
+        low_time_seconds: float = 30.0,
+        blunder_threshold: float = 20.0,
+        mistake_threshold: float = 10.0,
+        inaccuracy_threshold: float = 5.0,
+        autoplay_auto_restart: bool = False,
+        analyze_cmd: str = "kata-analyze",
+        analyze_interval: int = 50,
+        analyze_duration: float = 3.0,
+        live_graph: bool = True,
+        graph: bool = False,
+        notify: str = "off",
+        auto_analyze: bool = False,
+        auto_analyze_duration: float = 2.0,
+        autosave: bool = False,
+        autosave_file: str = "autosave.sgf",
+        handicap: int = 0,
+        genmove_timeout: float = 0.0,
+        log_file: str | None = "gotui.log",
+        config_path: str = DEFAULT_CONFIG_PATH,
+        engine2_path: str | None = None,
+        engine2_args: list[str] | None = None,
+    ):
+        """All parameters mirror the CLI flags of the same name (see the
+        module docstring / `parse_args()`) - this is what `main()` builds
+        from parsed args, but tests construct it directly too, which is
+        why every parameter has a sensible default rather than requiring
+        the caller to specify everything.
+
+        `engine2_path` being given (vs. None) is what turns on spectator
+        mode (`self.spectator_mode`): a second, independent `GTPEngine` is
+        created for White, and the human plays no fixed side - `_engine_for()`
+        routes each command to whichever engine is responsible for the
+        color in question."""
+        super().__init__()
+        self.config_path = config_path
+        self.engine = GTPEngine(engine_path, engine_args)
+        self.engine2 = GTPEngine(engine2_path, engine2_args or []) if engine2_path else None
+        self.spectator_mode = self.engine2 is not None
+        self.log_file_path = log_file
+        self._log_file_handle = None
+        self.board_size = size
+        self.komi = komi
+        self.handicap = handicap
+        self.genmove_timeout = genmove_timeout
+        self.handicap_stones: list[str] = []
+        self.human_color = human_color.upper()
+        self.engine_color = "W" if self.human_color == "B" else "B"
+        self.pass_streak = 0
+        self.game_over = False
+        # Guards against overlapping engine operations. Textual's
+        # exclusive=True on run_worker only cancels/deschedules a worker -
+        # it cannot forcibly stop a plain Python thread that's already
+        # mid-flight in a blocking call. Without this lock, two threads
+        # could talk to the same engine subprocess pipe at once, garbling
+        # the request/response interleaving and corrupting game state
+        # (e.g. side_to_move getting stuck forever).
+        self._engine_lock = threading.Lock()
+        self.side_to_move = "B"  # Black always moves first in Go
+        self.move_history: list[tuple[str, str]] = []
+        self.game_result: str | None = None
+
+        # -- time control --------------------------------------------------
+        #: "japanese" (default, backward-compatible): one byoyomi period,
+        #: reset fresh on every move, burned if a single move exceeds it.
+        #: "canadian": a fixed time budget shared across `byoyomi_stones`
+        #: moves, resetting only once all of them are completed within it.
+        #: "fischer": no byoyomi at all - a fixed increment is added back
+        #: to the main time budget after every completed move.
+        self.time_system = time_system
+        self.byoyomi_stones = int(byoyomi_stones)
+        self.fischer_increment = float(fischer_increment)
+        self.low_time_stones = int(low_time_stones)
+        self.low_time_seconds = float(low_time_seconds)
+        #: Move-quality thresholds (percentage points of own-side winrate
+        #: dropped because of a move) for the KaTrain-style Blunder/
+        #: Mistake/Inaccuracy classification - see _classify_move_quality().
+        self.blunder_threshold = float(blunder_threshold)
+        self.mistake_threshold = float(mistake_threshold)
+        self.inaccuracy_threshold = float(inaccuracy_threshold)
+        self.time_control_enabled = (
+            main_time > 0
+            or fischer_increment > 0
+            or (time_system == "japanese" and byoyomi_periods > 0)
+            or (time_system == "canadian" and byoyomi_time > 0)
+        )
+        self._initial_main_time = float(main_time)
+        self._initial_byo_time = float(byoyomi_time)
+        self._initial_byo_periods = int(byoyomi_periods)
+
+        def _fresh_clock() -> dict:
+            """Build one side's initial clock state - called once per
+            color so Black and White each get their own independent dict
+            (not a shared reference)."""
+            return {
+                "main": float(main_time),
+                "byo_time": float(byoyomi_time),
+                "byo_periods": int(byoyomi_periods),
+                "byo_stones_left": int(byoyomi_stones),
+                "time_up": False,
+                "low_time_warned": False,
+            }
+
+        self.clocks = {"B": _fresh_clock(), "W": _fresh_clock()}
+        self.turn_color: str | None = None
+        self.turn_started_at: float | None = None
+
+        # -- analysis mode --------------------------------------------------
+        self.analyze_cmd = analyze_cmd
+        self.analyze_interval = analyze_interval
+        self.analyze_duration = analyze_duration
+        self.live_graph_enabled = live_graph
+        #: Whole-game winrate graph, shown right-aligned in the analysis
+        #: bar (see 'graph' command) - unlike live_graph_enabled (which
+        #: only matters during an active analyze), this is a persistent
+        #: toggle that keeps updating as auto_analyze collects more data,
+        #: until 'graph' is typed again to turn it off.
+        self.graph_enabled = graph
+        #: The left-hand (live per-analysis) portion of the analysis bar
+        #: text, tracked separately so it can be recombined with the
+        #: right-aligned whole-game graph whenever either one changes.
+        self._analysis_left_text = ""
+        self.notify = notify
+        self.auto_analyze = auto_analyze
+        self.auto_analyze_duration = auto_analyze_duration
+        self.autosave = autosave
+        self.autosave_file = autosave_file
+        #: Parallel to move_history - move_analysis[i] is either None or a
+        #: short analysis comment for move_history[i], set by
+        #: _run_auto_analysis() when auto_analyze is on. Used as SGF C[]
+        #: comments on export.
+        self.move_analysis: list[str | None] = []
+        #: Parallel to move_history/move_analysis - move_winrates[i] is
+        #: either None or (color, winrate_pct), where `color` is whichever
+        #: side the winrate was computed FOR (self.side_to_move at the
+        #: time, i.e. the side about to move after move_history[i]). This
+        #: ALTERNATES color every entry, since whoever's turn it becomes
+        #: alternates every move - `graph` normalizes all of these to one
+        #: consistent perspective (Black's) before charting them.
+        self.move_winrates: list[tuple[str, float] | None] = []
+        #: Non-destructive move-by-move review, using a completely
+        #: separate, throwaway engine instance so the live game's own
+        #: engine/state is never touched. See _enter_review().
+        self.review_mode = False
+        self.review_engine: "GTPEngine | None" = None
+        self.review_ply = 0
+        #: 'autoplay': repeatedly genmove for whoever's to move (both
+        #: sides in normal mode, alternating engines in spectator mode)
+        #: until the game ends or 'break' sets the stop flag below.
+        self._autoplay_active = False
+        self._autoplay_stop_requested = False
+        #: If True, autoplay auto-restarts the engine and starts a fresh
+        #: game to keep going when the engine fails (crash/timeout)
+        #: mid-autoplay, rather than stopping - useful for stress-testing
+        #: engine stability over many games unattended. Never applies to
+        #: a normal game end (resign, double pass, time forfeit) or a
+        #: manual 'break' - only a genuine engine failure.
+        self.autoplay_auto_restart = autoplay_auto_restart
+        #: Set by gtp() when an EngineError is caught (crash or timeout),
+        #: reset at the top of every _genmove_for() call - lets autoplay
+        #: distinguish "the engine itself failed" from other reasons
+        #: game_over might be True (which don't set this flag).
+        self._engine_failure_pending = False
+        self._winrate_history: list[float] = []
+
+    # -- layout -------------------------------------------------------
+
+    def compose(self) -> ComposeResult:
+        """Lay out the widget tree. The analysis bar always exists (even
+        blank) rather than being added/removed - see its CSS - so
+        starting/stopping analysis never resizes the board/log panels
+        below it."""
+        yield Header(show_clock=True)
+        yield Static(self._clock_text(), id="clock")
+        yield Static("", id="analysis-bar")
+        with Horizontal(id="body"):
+            yield Static("starting engine...", id="board")
+            with Vertical(id="side"):
+                yield RichLog(id="log", wrap=True, highlight=False, markup=True, min_width=1)
+        with VerticalScroll(id="help-panel"):
+            yield Markdown(id="help-markdown")
+        yield Static("Press [bold]h[/bold] for commands and shortcuts.", id="hints")
+        yield CommandInput(placeholder="move or command — h for help", id="cmd-input")
+        yield Footer()
+
+    def on_mount(self) -> None:
+        """Textual lifecycle hook, called once the app is ready to
+        render. Kicks off `start_game()` on a worker thread (never the
+        main thread - the engine might take a while to launch and
+        respond to setup commands, and blocking here would freeze the
+        whole UI until it did)."""
+        if self.spectator_mode:
+            self.title = f"GoTUI v{__version__} — {self.engine.path} (B) vs {self.engine2.path} (W)"
+            self.sub_title = f"{self.board_size}x{self.board_size}, komi {self.komi}, spectator mode"
+        else:
+            self.title = f"GoTUI v{__version__} — {self.engine.path}"
+            self.sub_title = f"{self.board_size}x{self.board_size}, komi {self.komi}, you are {self._color_name(self.human_color)}"
+        self.query_one("#cmd-input", Input).focus()
+        self.query_one("#help-markdown", Markdown).update(self._load_help_markdown())
+        # Deferred (not called directly): the bar's width isn't known yet
+        # at this point in the mount sequence, before the first layout
+        # pass - refreshing right now would right-align against a
+        # fallback width instead of the terminal's actual one.
+        self.call_after_refresh(self._refresh_analysis_bar_now)
+        self.set_interval(1.0, self._tick_clock_display)
+        self._open_log_file()
+        self.run_worker(
+            lambda: self._run_engine_op(self.start_game), thread=True, exclusive=True, group="engine"
+        )
+
+    def _open_log_file(self) -> None:
+        """Open (append mode) the plain-text session log, if configured.
+        A failure here is non-fatal - just logged to the in-app panel -
+        since losing the file log shouldn't stop the person from playing."""
+        if not self.log_file_path:
+            return
+        try:
+            self._log_file_handle = open(self.log_file_path, "a", encoding="utf-8")
+            self._log_file_handle.write(
+                f"\n=== Session started {datetime.now().isoformat(timespec='seconds')} "
+                f"({self.engine.path}, {self.board_size}x{self.board_size}) ===\n"
+            )
+            self._log_file_handle.flush()
+        except Exception as exc:
+            self._log_file_handle = None
+            self.log_line(f"[yellow]Could not open log file '{self.log_file_path}': {exc}[/yellow]")
+
+    # -- engine plumbing ------------------------------------------------
+
+    def _color_name(self, c: str) -> str:
+        """"B"/"W" -> "Black"/"White", for display text."""
+        return "Black" if c == "B" else "White"
+
+    def _ui(self, func, *args, **kwargs) -> None:
+        """Run a UI-touching callable safely, whether we're on the main
+        (event loop) thread or on a worker thread doing blocking engine I/O."""
+        if threading.current_thread() is threading.main_thread():
+            func(*args, **kwargs)
+        else:
+            self.call_from_thread(func, *args, **kwargs)
+
+    def log_line(self, text: str) -> None:
+        """Thread-safe entry point for writing to the log panel - safe to
+        call from a worker thread doing engine I/O, unlike touching the
+        widget directly. Actual writing happens in `_log_line_now()`."""
+        self._ui(self._log_line_now, text)
+
+    def _log_line_now(self, text: str) -> None:
+        """Write to both the on-screen log panel (with markup/formatting
+        intact) and the plain-text log file (markup stripped, timestamped,
+        continuation lines indented), if one is open. Must run on the
+        main thread - called via `log_line()`, never directly from a
+        worker thread."""
+        self.query_one("#log", RichLog).write(text)
+        if self._log_file_handle is not None:
+            try:
+                plain = RichText.from_markup(text).plain
+            except Exception:
+                plain = text
+            ts = datetime.now().strftime("%H:%M:%S")
+            physical_lines = plain.split("\n")
+            try:
+                self._log_file_handle.write(f"[{ts}] {physical_lines[0]}\n")
+                for cont in physical_lines[1:]:
+                    self._log_file_handle.write(f"           {cont}\n")
+                self._log_file_handle.flush()
+            except Exception:
+                pass
+
+    def _run_engine_op(self, func, *args, **kwargs) -> None:
+        """Run one logical engine operation (a full human move, a full
+        genmove round, an analysis, ...) with exclusive access to the
+        engine. If another such operation is still in flight, refuse
+        instead of letting two threads race on the same engine pipe."""
+        if not self._engine_lock.acquire(blocking=False):
+            self.log_line(
+                "[yellow]Engine is still busy with the previous action — please wait a moment and try again.[/yellow]"
+            )
+            return
+        try:
+            func(*args, **kwargs)
+        finally:
+            self._engine_lock.release()
+
+    def gtp(
+        self,
+        command: str,
+        quiet: bool = False,
+        engine: "GTPEngine | None" = None,
+        timeout: float | None = None,
+    ) -> str | None:
+        """Send a raw GTP command, log it, return the payload text (or None on error).
+        `engine` lets callers target a specific engine instance (used for
+        spectator mode's second engine); defaults to the primary one.
+        `timeout` (seconds) bounds the wait - used for `genmove` when
+        `--genmove-timeout` is configured, since a few real engines have
+        been observed to occasionally think far past their own configured
+        time budget (or hang outright) instead of responding."""
+        target = engine or self.engine
+        label = "" if target is self.engine else "[engine 2] "
+        try:
+            resp = target.send(command, timeout=timeout)
+        except EngineError as exc:
+            self.log_line(f"[bold red]{label}engine error:[/bold red] {exc}")
+            self.game_over = True
+            self._engine_failure_pending = True
+            return None
+
+        if not quiet:
+            ts = datetime.now().strftime("%H:%M:%S")
+            marker = "[green]=[/green]" if resp.ok else "[red]?[/red]"
+            self.log_line(f"[dim]{ts}[/dim] {label}{marker} [bold]{command}[/bold]")
+            if resp.text:
+                self.log_line(resp.text)
+
+        if not resp.ok:
+            return None
+        return resp.text
+
+    def _engine_for(self, color: str) -> "GTPEngine":
+        """Which engine instance is responsible for `color`. In normal
+        (single-engine) mode, self.engine2 is None and this always
+        returns self.engine, regardless of color - one process plays
+        both sides as needed, same as always. In spectator mode
+        (--engine2 given), Black uses self.engine and White uses
+        self.engine2."""
+        if color == "W" and self.engine2 is not None:
+            return self.engine2
+        return self.engine
+
+    def _gtp_mirrored(self, command: str, quiet: bool = True) -> str | None:
+        """Send a setup/state command (boardsize, komi, clear_board, play,
+        undo, time_settings, fixed_handicap) to the primary engine, and -
+        in spectator mode only - also to the second engine, so both stay
+        in sync with the actual game state. Returns the primary engine's
+        response; a problem mirroring to the second engine is logged but
+        doesn't block on the primary's already-successful result."""
+        primary_result = self.gtp(command, quiet=quiet)
+        if self.engine2 is not None:
+            try:
+                self.engine2.send(command)
+            except EngineError as exc:
+                self.log_line(f"[bold red][engine 2] error:[/bold red] {exc}")
+        return primary_result
+
+    def refresh_board(self) -> None:
+        """Fetch the current board from the primary engine (`self.engine`
+        - in spectator mode this is Black's engine, but since both
+        engines are kept in sync via mirrored commands, either would show
+        the same position) and update the board panel. Falls back to a
+        placeholder message if the engine gave no board text at all
+        (e.g. it doesn't implement `showboard`)."""
+        board_text = self.gtp("showboard", quiet=True)
+        if board_text:
+            board_text = self._normalize_board_text(board_text)
+            board_text = self._ensure_blank_line_before_header(board_text)
+        self._ui(self._update_board_widget, board_text)
+
+    def _ensure_blank_line_before_header(self, text: str) -> str:
+        """Some engines (e.g. Pachi) print a status line like
+        'Move: 5  Komi: 6.5  Handicap: 0  ...' directly above the
+        coordinate header with no separating blank line, which reads as
+        one cramped block. Insert a blank line between them for
+        readability, but only where it isn't already there."""
+        lines = text.split("\n")
+        out: list[str] = []
+        for i, line in enumerate(lines):
+            out.append(line)
+            if i + 1 >= len(lines):
+                continue
+            nxt = lines[i + 1].strip()
+            is_info_line = bool(line.strip()) and re.search(r"\bkomi\b", line, re.IGNORECASE)
+            is_header_next = bool(nxt) and bool(re.match(r"^[A-Za-z](\s+[A-Za-z])*$", nxt))
+            if is_info_line and is_header_next:
+                out.append("")
+        return "\n".join(out)
+
+    def _normalize_board_text(self, text: str) -> str:
+        """Re-justify the row-number prefix (and the coordinate header's
+        indent) so they line up consistently - but ONLY if there's a
+        genuine, detectable inconsistency (e.g. some engines format
+        single- vs double-digit row numbers with different widths). If the
+        engine's own output is already internally consistent, it is
+        returned completely unchanged, even if it uses a different
+        convention than we'd otherwise assume - rewriting already-correct
+        output was itself a bug (it broke Pachi's alignment after only
+        GNU Go's was actually inconsistent)."""
+        lines = text.split("\n")
+        if len(lines) < 2:
+            return text
+
+        # (prefix_length, digit_string, remainder_after_the_prefix)
+        row_info = []
+        for line in lines[1:]:
+            m = _ROW_RE.match(line)
+            if m:
+                digits, remainder = m.group(1), m.group(2)
+                prefix_len = len(line) - len(remainder)
+                row_info.append((prefix_len, digits, remainder))
+
+        if not row_info:
+            return text  # doesn't look like a row-numbered board - leave alone
+
+        prefix_lengths = {p for p, _, _ in row_info}
+        header = lines[0]
+        header_stripped = header.strip()
+        looks_like_header = bool(header_stripped) and bool(
+            re.match(r"^[A-Za-z](\s+[A-Za-z])*$", header_stripped)
+        )
+        header_indent = len(header) - len(header.lstrip(" "))
+
+        already_consistent = len(prefix_lengths) == 1 and (
+            not looks_like_header or header_indent == next(iter(prefix_lengths))
+        )
+        if already_consistent:
+            return text
+
+        num_width = max(len(digits) for _, digits, _ in row_info)
+        out_lines: list[str] = []
+        if looks_like_header:
+            out_lines.append(" " * (num_width + 1) + header_stripped)
+        else:
+            out_lines.append(header)
+
+        for line in lines[1:]:
+            m = _ROW_RE.match(line)
+            if m:
+                digits, remainder = m.group(1), m.group(2)
+                out_lines.append(f"{digits:>{num_width}} {remainder}")
+            else:
+                out_lines.append(line)
+        return "\n".join(out_lines)
+
+    def _update_board_widget(self, board_text: str | None) -> None:
+        """Must run on the main thread - called via `self._ui(...)`,
+        never directly from a worker thread doing engine I/O."""
+        board = self.query_one("#board", Static)
+        if board_text:
+            board.update(board_text)
+        else:
+            board.update("(engine does not support showboard)")
+
+    def _place_handicap_and_set_first_mover(self) -> None:
+        """Place fixed handicap stones for Black via GTP (if configured)
+        and set whose turn it is afterward - White moves first in a
+        handicap game, since Black already got the compensation stones."""
+        self.handicap_stones = []
+        if self.handicap and self.handicap > 0:
+            resp = self.gtp(f"fixed_handicap {self.handicap}")
+            if resp:
+                self.handicap_stones = [c.strip().upper() for c in resp.split() if c.strip()]
+                self.log_line(
+                    f"[dim]Placed {len(self.handicap_stones)} handicap stones "
+                    f"for Black: {' '.join(self.handicap_stones)}[/dim]"
+                )
+                if self.engine2 is not None:
+                    # Mirror via explicit plays rather than trusting the
+                    # second engine's own fixed_handicap to pick identical
+                    # points.
+                    for stone in self.handicap_stones:
+                        self.gtp(f"play B {stone}", quiet=True, engine=self.engine2)
+            else:
+                self.log_line(
+                    "[yellow]Engine didn't return handicap stone positions "
+                    "('fixed_handicap' not supported?) - continuing without "
+                    "handicap.[/yellow]"
+                )
+            self.side_to_move = "W"
+        else:
+            self.side_to_move = "B"
+
+    def _reset_game_state(self) -> None:
+        """Reset in-memory game state back to a fresh start (move
+        history, clocks, pass streak, etc.) WITHOUT touching the engine
+        process or sending it anything - callers are responsible for the
+        matching `clear_board`/`boardsize`/`komi` GTP commands, since the
+        right sequencing differs between `new_game()`, `restart_engine()`,
+        and `load_sgf()`."""
+        self.pass_streak = 0
+        self.game_over = False
+        self.side_to_move = "B"
+        self.turn_color = None
+        self.turn_started_at = None
+        self.move_history = []
+        self.move_analysis = []
+        self.move_winrates = []
+        self.game_result = None
+        for color in ("B", "W"):
+            c = self.clocks[color]
+            c["main"] = self._initial_main_time
+            c["byo_time"] = self._initial_byo_time
+            c["byo_periods"] = self._initial_byo_periods
+            c["byo_stones_left"] = self.byoyomi_stones
+            c["time_up"] = False
+            c["low_time_warned"] = False
+
+    def _report_early_engine_death(self, engine: "GTPEngine", flag_name: str) -> None:
+        """Log a clear diagnostic (which engine, exit code, stderr, and a
+        nudge to check for placeholder paths) for the specific case of a
+        process that spawned but exited before any GTP command was even
+        sent - `GTPEngine.start()` itself can't detect this, only that
+        the binary existed at all."""
+        stderr = engine.read_stderr()
+        exit_code = engine.proc.returncode if engine.proc is not None else None
+        msg = (
+            f"[bold red]'{engine.path}' (from {flag_name}) exited immediately "
+            f"after starting (exit code: {exit_code}) - before any commands "
+            f"were even sent.[/bold red] This usually means the binary itself "
+            f"ran but rejected its arguments right away, e.g. a model file or "
+            f"config path in {flag_name}-args that doesn't actually exist "
+            f"(double-check for leftover placeholder paths if this came from "
+            f"a copied example command)."
+        )
+        if stderr:
+            msg += f"\nstderr:\n{stderr}"
+        self.log_line(msg)
+
+    def start_game(self) -> None:
+        """Launch the engine process(es) and perform initial GTP setup
+        (boardsize/komi/time_settings/clear_board/handicap). Runs on a
+        worker thread (dispatched from `on_mount()`), since starting a
+        process and waiting for its first responses can take a moment."""
+        try:
+            self.engine.start()
+            if self.engine2 is not None:
+                self.engine2.start()
+        except EngineError as exc:
+            self.log_line(f"[bold red]failed to start engine:[/bold red] {exc}")
+            self.game_over = True
+            return
+
+        # Some engines spawn successfully as a process but then exit
+        # almost immediately (e.g. a bad model/config path, as with a
+        # copy-pasted example command that still has placeholder
+        # filenames) - GTPEngine.start() only catches the binary itself
+        # not existing, not this. Give the OS a brief moment to actually
+        # run the process, then verify it's still alive before sending
+        # any GTP commands - otherwise every one of them would separately
+        # (and confusingly) fail with "engine is not running".
+        time.sleep(0.3)
+        if not self.engine.is_alive():
+            self._report_early_engine_death(self.engine, "--engine")
+            self.game_over = True
+            return
+        if self.engine2 is not None and not self.engine2.is_alive():
+            self._report_early_engine_death(self.engine2, "--engine2")
+            self.game_over = True
+            return
+
+        self._gtp_mirrored(f"boardsize {self.board_size}")
+        self._gtp_mirrored(f"komi {self.komi}")
+        if self.time_control_enabled:
+            byo_stones = self._time_settings_byo_stones()
+            self._gtp_mirrored(
+                f"time_settings {int(self.clocks['B']['main'])} "
+                f"{int(self.clocks['B']['byo_time'])} {byo_stones}"
+            )
+        self._gtp_mirrored("clear_board")
+        self._place_handicap_and_set_first_mover()
+        self.refresh_board()
+        if self.spectator_mode:
+            self.log_line(
+                f"[bold]Spectator mode.[/bold] {self.engine.path} (Black) vs. "
+                f"{self.engine2.path} (White). Press 'g' to advance one move "
+                f"at a time, or type a move yourself to override."
+            )
+        else:
+            self.log_line(
+                f"[bold]New game.[/bold] You are {self._color_name(self.human_color)}. "
+                f"Type a coordinate to play, 'analyze' for a position read, "
+                f"or raw GTP with a leading '/'."
+            )
+        self._start_clock(self.side_to_move)
+        if not self.spectator_mode and self.side_to_move != self.human_color:
+            self._genmove_for(self.side_to_move)
+
+    def new_game(self) -> None:
+        """Reset the board and start a fresh game, without restarting the
+        engine process or the app. Resends boardsize/komi/time_settings in
+        case they were changed via 'set' since the last game - otherwise
+        those changes would silently not take effect."""
+        self.clear_log()
+        self._gtp_mirrored(f"boardsize {self.board_size}")
+        self._gtp_mirrored(f"komi {self.komi}")
+        if self.time_control_enabled:
+            byo_stones = self._time_settings_byo_stones()
+            self._gtp_mirrored(
+                f"time_settings {int(self._initial_main_time)} "
+                f"{int(self._initial_byo_time)} {byo_stones}"
+            )
+        self._gtp_mirrored("clear_board")
+        self._reset_game_state()
+        self._place_handicap_and_set_first_mover()
+        self.refresh_board()
+        self.log_line(
+            f"[bold]New game started.[/bold] You are {self._color_name(self.human_color)}."
+        )
+        self._start_clock(self.side_to_move)
+        if not self.spectator_mode and self.side_to_move != self.human_color:
+            self._genmove_for(self.side_to_move)
+
+    def action_restart_engine(self) -> None:
+        """Dispatch for 'restart'. Deliberately does NOT go through the
+        normal _run_engine_op lock-gate - if some other operation is
+        genuinely stuck (e.g. an engine that hung mid-genmove), it's
+        holding that lock forever, and 'restart' would just report "still
+        busy" forever too, exactly when it's needed most. Instead: kill
+        the engine process immediately and unconditionally (this is what
+        actually unblocks the stuck operation, whose blocked read will
+        get EOF and let it finish, releasing the lock); only then wait
+        briefly for that release before running the actual restart logic
+        under the lock as normal."""
+        self.log_line("[yellow]Killing engine process(es) (unblocks anything stuck)...[/yellow]")
+        self.engine.kill()
+        if self.engine2 is not None:
+            self.engine2.kill()
+        self.run_worker(self._restart_after_kill, thread=True, exclusive=True, group="engine")
+
+    def _restart_after_kill(self) -> None:
+        """Second half of the restart dance (see `action_restart_engine`'s
+        docstring): waits, bounded, for the just-killed engine's stuck
+        operation to notice and release the lock, then runs the actual
+        `restart_engine()` under it like any other engine op. The 10s
+        bound is generous slack, not an expected wait - killing the
+        process should unblock things almost immediately."""
+        acquired = self._engine_lock.acquire(timeout=10.0)
+        if not acquired:
+            self.log_line(
+                "[bold red]Could not restart: the engine lock is still held "
+                "10s after killing the process - this shouldn't happen. "
+                "Please quit (Ctrl+C) and relaunch.[/bold red]"
+            )
+            return
+        try:
+            self.restart_engine()
+        finally:
+            self._engine_lock.release()
+
+    def restart_engine(self, preserve_game: bool = True) -> None:
+        """Kill the current engine process(es) (in case still alive after
+        crashing) and start completely fresh ones, resending boardsize/
+        komi/time_settings. By default, replays the game's moves so far
+        into the fresh engine(s) afterward rather than starting over - a
+        crash shouldn't cost the whole game, especially mid-`autoplay`
+        (see `start_autoplay`'s `autoplay_auto_restart`). Pass
+        `preserve_game=False` for the old behavior (a brand new game
+        instead) - e.g. if you suspect the crash is tied to this exact
+        position and would rather not immediately risk repeating it."""
+        saved_history = list(self.move_history) if preserve_game else []
+        saved_analysis = list(self.move_analysis) if preserve_game else []
+        saved_winrates = list(self.move_winrates) if preserve_game else []
+        self.clear_log()
+        self.log_line("[yellow]Restarting engine(s)...[/yellow]")
+        self.engine.kill()
+        self.engine = GTPEngine(self.engine.path, self.engine.args)
+        if self.engine2 is not None:
+            self.engine2.kill()
+            self.engine2 = GTPEngine(self.engine2.path, self.engine2.args)
+        try:
+            self.engine.start()
+            if self.engine2 is not None:
+                self.engine2.start()
+        except EngineError as exc:
+            self.log_line(f"[bold red]failed to restart engine:[/bold red] {exc}")
+            self.game_over = True
+            return
+        self._gtp_mirrored(f"boardsize {self.board_size}")
+        self._gtp_mirrored(f"komi {self.komi}")
+        if self.time_control_enabled:
+            byo_stones = self._time_settings_byo_stones()
+            self._gtp_mirrored(
+                f"time_settings {int(self._initial_main_time)} "
+                f"{int(self._initial_byo_time)} {byo_stones}"
+            )
+        self._gtp_mirrored("clear_board")
+        self._reset_game_state()
+        self._place_handicap_and_set_first_mover()
+        replayed = False
+        if saved_history:
+            self.log_line(
+                f"[dim]Replaying {len(saved_history)} move(s) into the fresh "
+                f"engine(s)...[/dim]"
+            )
+            replay_ok = True
+            for color, coord in saved_history:
+                if self._gtp_mirrored(f"play {color} {coord}") is None:
+                    replay_ok = False
+                    break
+            if replay_ok:
+                self.move_history = saved_history
+                self.move_analysis = saved_analysis
+                self.move_winrates = saved_winrates
+                self.side_to_move = "W" if saved_history[-1][0] == "B" else "B"
+                replayed = True
+            else:
+                self.log_line(
+                    "[bold red]Replaying the game into the fresh engine failed "
+                    "- continuing with a brand new game instead.[/bold red]"
+                )
+                if self.engine.is_alive():
+                    self.game_over = False  # the failed replay call set this
+                else:
+                    self.log_line(
+                        "[bold red]The engine also failed during replay - "
+                        "game over.[/bold red]"
+                    )
+        self.refresh_board()
+        if replayed:
+            self.log_line(
+                f"[bold]Engine restarted, game preserved[/bold] "
+                f"({len(saved_history)} move(s) replayed). "
+                f"You are {self._color_name(self.human_color)}."
+            )
+        else:
+            self.log_line(
+                f"[bold]Engine restarted.[/bold] You are {self._color_name(self.human_color)}."
+            )
+        self._start_clock(self.side_to_move)
+        if not self.spectator_mode and self.side_to_move != self.human_color:
+            self._genmove_for(self.side_to_move)
+
+    # -- time control -----------------------------------------------------
+
+    @staticmethod
+    def _fmt_time(seconds: float) -> str:
+        """Seconds -> "MM:SS", clamped to non-negative (a slightly
+        negative value can occur transiently right at a deduction)."""
+        seconds = max(0, int(seconds))
+        return f"{seconds // 60:02d}:{seconds % 60:02d}"
+
+    def _clock_text(self) -> str:
+        """Render the clock bar's text: each side's remaining main time
+        or byoyomi/increment budget (format depends on `self.time_system`),
+        an in-progress "+Ns" counter for whoever is currently thinking,
+        and a "*" marking whose turn it is."""
+        if not self.time_control_enabled:
+            return "no time control — pass/undo/resign, or /time_settings via raw GTP"
+        now = time.monotonic()
+        bits = []
+        for color in ("B", "W"):
+            c = self.clocks[color]
+            if c["main"] > 0:
+                budget = f"{self._fmt_time(c['main'])} main"
+                if self.time_system == "fischer":
+                    budget += f" (+{self._fmt_time(self.fischer_increment)}/move)"
+            elif self.time_system == "canadian":
+                budget = f"{self._fmt_time(c['byo_time'])} CB, {c['byo_stones_left']} stones left"
+            elif self.time_system == "fischer":
+                budget = "0:00 main (out of time)"
+            else:
+                budget = f"{self._fmt_time(c['byo_time'])} BY x{c['byo_periods']}"
+            thinking = ""
+            if self.turn_color == color and self.turn_started_at is not None:
+                thinking = f" (+{int(now - self.turn_started_at)}s)"
+            marker = "*" if self.turn_color == color else " "
+            bits.append(f"{marker}{self._color_name(color)}: {budget}{thinking}")
+        return "   ".join(bits)
+
+    def _tick_clock_display(self) -> None:
+        """Called once a second (via `set_interval` in `on_mount`) to
+        refresh the clock bar's text and check for a time-based forfeit -
+        this is the *only* place sudden-death/byoyomi expiry is actually
+        detected, since it's the one thing that must happen even while
+        nobody is otherwise interacting with the app (an engine thinking
+        for a long time doesn't itself trigger any other code path)."""
+        try:
+            clock = self.query_one("#clock", Static)
+        except Exception:
+            return  # app is shutting down and the widget is already gone
+        clock.update(self._clock_text())
+        if not self.time_control_enabled or self.game_over:
+            return
+        if self.turn_color is None or self.turn_started_at is None:
+            return
+        c = self.clocks[self.turn_color]
+        elapsed = time.monotonic() - self.turn_started_at
+        out_of_time = False
+        if self.time_system == "fischer":
+            # No cushion at all in Fischer mode - blowing through the
+            # current main-time budget is immediately fatal.
+            if elapsed > c["main"]:
+                out_of_time = True
+        elif self.time_system == "canadian":
+            if c["main"] > 0:
+                # Still in main time - only fatal here if no Canadian
+                # byoyomi cushion was configured at all (pure sudden death).
+                if self._initial_byo_time <= 0 and elapsed > c["main"]:
+                    out_of_time = True
+            else:
+                # In the Canadian period already: fatal once this single
+                # move alone exceeds however much of the period is left,
+                # regardless of how many stones remain to play.
+                if elapsed > c["byo_time"]:
+                    out_of_time = True
+        else:
+            # Japanese (default).
+            if c["main"] > 0:
+                # Sudden death (no byoyomi cushion configured): forfeit as
+                # soon as elapsed thinking time blows through the
+                # remaining main time.
+                if c["byo_periods"] <= 0 and elapsed > c["main"]:
+                    out_of_time = True
+            else:
+                # Main time already spent in an earlier move; if there's no
+                # byoyomi period left either, there is nothing left to
+                # think with at all.
+                if c["byo_periods"] <= 0:
+                    out_of_time = True
+        self._check_low_time(self.turn_color)
+        if out_of_time:
+            self.log_line(
+                f"[bold red]{self._color_name(self.turn_color)} lost on time![/bold red]"
+            )
+            self.game_over = True
+
+    def _notify_turn(self) -> None:
+        """Alert that it's now the human's turn - handy with a long time
+        control where the engine might think for minutes, so you don't
+        have to keep watching the screen. `self.notify` is one of "off"
+        (default), "bell", "os", or "both". Always called from a worker
+        thread (via `_genmove_for`), so anything touching the terminal/UI
+        must go through `self._ui()`."""
+        if self.notify in ("bell", "both"):
+            self._ui(self.bell)
+        if self.notify in ("os", "both"):
+            self._os_notify("Your turn", "GoTUI: it's your move.")
+
+    def _check_low_time(self, color: str) -> None:
+        """Fire the same `self.notify` alert (bell/os/both), but for a
+        different trigger: a shrinking time budget, not a turn change -
+        the last byoyomi period (japanese), a low stone count in the
+        current period (canadian, threshold `--low-time-stones`), or a
+        low main-time reserve (fischer, threshold `--low-time-seconds`).
+        Only human_color's clock is checked (matching `_notify_turn`'s
+        restriction), and never in spectator mode. Fires once per
+        low-time episode - `low_time_warned` resets automatically once
+        the clock is no longer in the low state (e.g. a Canadian period
+        just reset with fresh stones), so a later low episode can alert
+        again."""
+        if self.notify == "off" or self.spectator_mode or color != self.human_color:
+            return
+        c = self.clocks[color]
+        if self.time_system == "fischer":
+            is_low = c["main"] <= self.low_time_seconds
+        elif self.time_system == "canadian":
+            is_low = c["main"] <= 0 and c["byo_stones_left"] <= self.low_time_stones
+        else:  # japanese
+            is_low = c["main"] <= 0 and c["byo_periods"] <= 1
+        if not is_low:
+            c["low_time_warned"] = False
+            return
+        if c["low_time_warned"]:
+            return
+        c["low_time_warned"] = True
+        if self.notify in ("bell", "both"):
+            self._ui(self.bell)
+        if self.notify in ("os", "both"):
+            self._os_notify("Low on time", "GoTUI: running low on time.")
+
+    @staticmethod
+    def _applescript_string(s: str) -> str:
+        """Escape and wrap `s` as an AppleScript string literal.
+        AppleScript only has double-quoted strings (no single-quoted
+        form at all) - Python's `repr()` picks single or double quotes
+        depending on the string's own content, which produced invalid
+        AppleScript (e.g. `with title 'Your turn'`) whenever it happened
+        to choose single quotes, silently breaking the notification."""
+        return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+    @staticmethod
+    def _powershell_string(s: str) -> str:
+        """Escape and wrap `s` as a PowerShell single-quoted string
+        literal. Single-quoted strings in PowerShell take everything
+        literally except a literal single quote, which must be doubled
+        (`''`) - a different escaping convention than Python's `repr()`,
+        which uses backslash-escaping and doesn't match PowerShell syntax."""
+        return "'" + s.replace("'", "''") + "'"
+
+    def _os_notify(self, title: str, message: str) -> None:
+        """Best-effort OS-level notification (macOS/Linux/Windows). Never
+        raises - if the platform's notification tool isn't available,
+        this silently does nothing rather than disrupting the game."""
+        try:
+            if sys.platform == "darwin":
+                script = (
+                    f"display notification {self._applescript_string(message)} "
+                    f"with title {self._applescript_string(title)}"
+                )
+                subprocess.Popen(
+                    ["osascript", "-e", script],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )
+            elif sys.platform.startswith("linux"):
+                subprocess.Popen(
+                    ["notify-send", title, message],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )
+            elif sys.platform == "win32":
+                # PowerShell toast via BurntToast is not guaranteed to be
+                # installed; fall back to a simple message balloon using
+                # the widely-available Windows Forms API instead.
+                ps_script = (
+                    "Add-Type -AssemblyName System.Windows.Forms; "
+                    "$n = New-Object System.Windows.Forms.NotifyIcon; "
+                    "$n.Icon = [System.Drawing.SystemIcons]::Information; "
+                    f"$n.BalloonTipTitle = {self._powershell_string(title)}; "
+                    f"$n.BalloonTipText = {self._powershell_string(message)}; "
+                    "$n.Visible = $true; "
+                    "$n.ShowBalloonTip(5000);"
+                )
+                subprocess.Popen(
+                    ["powershell", "-NoProfile", "-Command", ps_script],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )
+        except Exception:
+            pass  # best-effort only - never let a notification failure affect the game
+
+    def _start_clock(self, color: str) -> None:
+        """Mark `color`'s clock as the one currently running. A no-op if
+        time control isn't enabled at all."""
+        if not self.time_control_enabled:
+            return
+        self.turn_color = color
+        self.turn_started_at = time.monotonic()
+
+    def _stop_clock_and_deduct(self) -> float:
+        """Stop whichever clock is running and deduct elapsed time from
+        that side's budget, according to the configured time system, and
+        return the elapsed seconds (0 if disabled)."""
+        if not self.time_control_enabled or self.turn_color is None or self.turn_started_at is None:
+            return 0.0
+        elapsed = time.monotonic() - self.turn_started_at
+        color = self.turn_color
+        c = self.clocks[color]
+        if self.time_system == "fischer":
+            # No byoyomi cushion at all: deduct, then add the increment
+            # back - but only if the move didn't already blow the budget,
+            # since the increment rewards a *completed* move in time, not
+            # a forfeited one.
+            c["main"] -= elapsed
+            if c["main"] < 0:
+                c["time_up"] = True
+            else:
+                c["main"] += self.fischer_increment
+        elif c["main"] > 0:
+            c["main"] -= elapsed
+            if c["main"] < 0:
+                overflow = -c["main"]
+                c["main"] = 0.0
+                self._consume_byoyomi(color, overflow)
+        else:
+            self._consume_byoyomi(color, elapsed)
+        self._check_low_time(color)
+        self.turn_color = None
+        self.turn_started_at = None
+        return elapsed
+
+    def _consume_byoyomi(self, color: str, elapsed: float) -> None:
+        """Spend byoyomi time for `color`, once already past main time -
+        Japanese or Canadian style depending on `self.time_system`
+        (never called at all in Fischer mode, which has no byoyomi)."""
+        c = self.clocks[color]
+        if self.time_system == "canadian":
+            # A single shared time budget across `byoyomi_stones` moves:
+            # deduct cumulatively, and only reset (fresh time, fresh stone
+            # count) once the whole batch is completed within budget.
+            c["byo_time"] -= elapsed
+            if c["byo_time"] < 0:
+                c["time_up"] = True
+                return
+            c["byo_stones_left"] -= 1
+            if c["byo_stones_left"] <= 0:
+                c["byo_time"] = self._initial_byo_time
+                c["byo_stones_left"] = self.byoyomi_stones
+        else:
+            # Japanese: one period, one move, no partial credit for
+            # finishing early - a fresh byo_time budget every single move.
+            if c["byo_periods"] <= 0:
+                c["time_up"] = True
+                return
+            if elapsed > c["byo_time"]:
+                c["byo_periods"] -= 1
+                if c["byo_periods"] <= 0:
+                    c["time_up"] = True
+
+    def _time_settings_byo_stones(self) -> int:
+        """The 'byo_yomi_stones' value to send with GTP `time_settings`,
+        matching the configured time system: Japanese uses 1 (one move
+        per period), Canadian uses the configured stones-per-period count
+        (this is exactly what that GTP parameter is for), Fischer uses 0
+        (no byoyomi at all - the increment isn't a native GTP concept, so
+        it's applied purely on our own side via `time_left`)."""
+        if self.time_system == "fischer":
+            return 0
+        if self.time_system == "canadian":
+            return self.byoyomi_stones if self._initial_byo_time > 0 else 0
+        return 1 if self._initial_byo_periods > 0 else 0
+
+    def _time_left_args(self, color: str) -> tuple[int, int]:
+        """Build the (time, stones) pair for the GTP `time_left` command,
+        matching whichever time system is configured: plain main time
+        (stones=0) while still in it; once in byoyomi, the Japanese
+        single-period budget (stones=1) or the Canadian period's
+        remaining time and stone count."""
+        c = self.clocks[color]
+        if c["main"] > 0:
+            return int(c["main"]), 0
+        if self.time_system == "canadian":
+            return int(c["byo_time"]), max(1, c["byo_stones_left"])
+        return int(c["byo_time"]), 1
+
+    def _check_time_forfeit(self, color: str) -> bool:
+        """True (and ends the game) if `color` has already run out of
+        time - checked before acting on their behalf, as a second line of
+        defense alongside the per-second check in `_tick_clock_display`."""
+        if not self.time_control_enabled:
+            return False
+        if self.clocks[color]["time_up"]:
+            self.log_line(f"[bold red]{self._color_name(color)} lost on time![/bold red]")
+            self.game_over = True
+            return True
+        return False
+
+    # -- game actions ---------------------------------------------------
+
+    def human_move(self, coord: str) -> None:
+        """Play `coord` for whoever is allowed to act right now (the
+        configured human_color normally, or whoever's actually to move in
+        spectator mode, where any side can be manually overridden). In
+        normal mode, automatically triggers the engine's reply afterward;
+        in spectator mode it doesn't - the pace there is controlled
+        entirely by 'g'."""
+        if self.game_over:
+            self.log_line("[yellow]Game is over. Type 'quit' to exit.[/yellow]")
+            return
+        # In spectator mode there's no fixed "human's turn" - typing a
+        # coordinate overrides whichever side is currently to move.
+        # Outside spectator mode, it's strictly the configured human_color.
+        acting_color = self.side_to_move if self.spectator_mode else self.human_color
+        if self.side_to_move != acting_color:
+            self.log_line(
+                f"[yellow]Not your turn — {self._color_name(self.side_to_move)} is to move "
+                f"(press 'g' or type 'genmove' to let the engine play it).[/yellow]"
+            )
+            return
+        self._stop_clock_and_deduct()
+        if self._check_time_forfeit(acting_color):
+            return
+        result = self._gtp_mirrored(f"play {acting_color} {coord}", quiet=False)
+        if result is None:
+            self._start_clock(acting_color)  # illegal move, still their turn
+            return
+        self.move_history.append((acting_color, coord.upper()))
+        self.pass_streak = 0
+        self.refresh_board()
+        other_color = "W" if acting_color == "B" else "B"
+        self.side_to_move = other_color
+        self._start_clock(other_color)
+        self._after_move_hooks()
+        if not self.spectator_mode:
+            self._genmove_for(other_color)
+
+    def _genmove_for(self, color: str) -> bool:
+        """Ask the engine responsible for `color` to generate and play a
+        move (in spectator mode, Black and White may be two different
+        engine processes - see _engine_for).
+
+        Used both for the automatic engine reply after a human move, and by
+        the 'g' key/action which can force a genmove for *either* side -
+        e.g. to have the engine play the human's stone too, or to step
+        through an engine-vs-engine spectator game one ply at a time.
+
+        Returns True if the game continues afterwards, False if it just
+        ended (resign, double pass, time forfeit, or an engine error).
+
+        While `autoplay` is running, the actual genmove duration is
+        appended to the move/pass log line (e.g. "(1.3s)") - a direct way
+        to see whether moves are taking progressively longer, without
+        needing external tools; not shown during normal single-move play,
+        where the clock's own live "+Ns" counter already covers this.
+        """
+        if self.game_over:
+            return False
+        self._engine_failure_pending = False
+        other = "W" if color == "B" else "B"
+        acting_engine = self._engine_for(color)
+
+        if self.time_control_enabled:
+            t, stones = self._time_left_args(color)
+            self.gtp(f"time_left {color} {t} {stones}", quiet=True, engine=acting_engine)
+        genmove_started_at = time.monotonic()
+        move = self.gtp(f"genmove {color}", engine=acting_engine, timeout=self.genmove_timeout or None)
+        genmove_elapsed = time.monotonic() - genmove_started_at
+        self._stop_clock_and_deduct()
+        if move is None:
+            if self.genmove_timeout:
+                self.log_line(
+                    f"[yellow]If that was a {self.genmove_timeout:.0f}s genmove timeout: "
+                    f"use 'restart' to get a fresh engine process before continuing.[/yellow]"
+                )
+            return False
+        move_norm = move.strip().lower()
+
+        # In spectator mode, tell the OTHER engine about this move too, so
+        # both stay in sync with the actual game state (they're separate
+        # processes with separate internal boards).
+        if self.engine2 is not None:
+            other_engine = self._engine_for(other)
+            if move_norm != "resign" and other_engine is not acting_engine:
+                self.gtp(f"play {color} {move.strip()}", quiet=True, engine=other_engine)
+
+        self.refresh_board()
+        if self._check_time_forfeit(color):
+            return False
+
+        if move_norm == "resign":
+            winner = other
+            self.game_result = f"{winner}+Resign"
+            self.log_line(
+                f"[bold green]{self._color_name(color)} resigns. "
+                f"{self._color_name(winner)} wins![/bold green]"
+            )
+            self.game_over = True
+            self._after_move_hooks()
+            return False
+        timing_note = f" [dim]({genmove_elapsed:.1f}s)[/dim]" if self._autoplay_active else ""
+        if move_norm == "pass":
+            self.log_line(f"{self._color_name(color)} passes.{timing_note}")
+            self.pass_streak += 1
+            self.move_history.append((color, "pass"))
+        else:
+            self.log_line(f"{self._color_name(color)} plays [bold]{move.upper()}[/bold].{timing_note}")
+            self.pass_streak = 0
+            self.move_history.append((color, move.upper()))
+
+        self.side_to_move = other
+        if self.pass_streak >= 2:
+            self._maybe_end_game()
+            self._after_move_hooks()
+            return False
+        self._start_clock(other)
+        if (
+            not self.spectator_mode
+            and not self._autoplay_active
+            and other == self.human_color
+            and color != self.human_color
+        ):
+            self._notify_turn()
+        self._after_move_hooks()
+        return True
+
+    def force_genmove(self) -> None:
+        """The 'g' action: force the engine to generate and play a move for
+        whoever is currently to move - just one half-move (ply). It does
+        NOT chain into the other side automatically; press 'g' again if
+        you also want the engine to reply for the other color."""
+        if self.game_over:
+            self.log_line("[yellow]Game is over.[/yellow]")
+            return
+        self._genmove_for(self.side_to_move)
+
+    def start_autoplay(self) -> None:
+        """The 'autoplay' command: repeatedly genmove for whoever's
+        currently to move - in normal mode this means the engine plays
+        BOTH sides continuously (the human isn't manually moving during
+        autoplay); in spectator mode, both engines just keep alternating
+        without needing 'g' pressed each time - until the game ends or
+        'break' stops it. This whole loop runs as a single engine
+        operation (called via `_process_command` under `_run_engine_op`,
+        so it holds the engine lock for its entire duration) - no other
+        command can interleave mid-sequence. 'break' deliberately
+        bypasses that lock (see `request_autoplay_stop`) rather than
+        waiting for autoplay to finish on its own, setting a flag this
+        loop polls between moves.
+
+        If `autoplay_auto_restart` is on and the engine itself fails
+        (crash or genmove timeout - see `_engine_failure_pending`) rather
+        than the game ending normally (resign, double pass, time
+        forfeit), this restarts the engine with a fresh game and keeps
+        autoplaying instead of stopping - useful for unattended
+        stress-testing of engine stability over many games."""
+        if self.game_over:
+            self.log_line("[yellow]Game is over.[/yellow]")
+            return
+        if self._autoplay_active:
+            self.log_line("[yellow]Autoplay is already running - use 'break' to stop it.[/yellow]")
+            return
+        self._autoplay_active = True
+        self._autoplay_stop_requested = False
+        self.log_line("[bold]Autoplay started[/bold] - use 'break' to stop.")
+        restart_count = 0
+        try:
+            while not self._autoplay_stop_requested:
+                if not self._genmove_for(self.side_to_move):
+                    if (
+                        self.autoplay_auto_restart
+                        and self._engine_failure_pending
+                        and not self._autoplay_stop_requested
+                    ):
+                        restart_count += 1
+                        self.log_line(
+                            f"[yellow]Engine failure during autoplay (auto-restart "
+                            f"#{restart_count}) - restarting with a fresh game and "
+                            f"resuming...[/yellow]"
+                        )
+                        self.restart_engine()
+                        continue
+                    break
+        finally:
+            stopped_by_break = self._autoplay_stop_requested
+            self._autoplay_active = False
+            self._autoplay_stop_requested = False
+            restarts_note = f" ({restart_count} auto-restart(s) along the way)" if restart_count else ""
+            if stopped_by_break:
+                self.log_line(f"[dim]Autoplay stopped.{restarts_note}[/dim]")
+            elif self.game_over:
+                self.log_line(f"[dim]Autoplay stopped - game over.{restarts_note}[/dim]")
+
+    def request_autoplay_stop(self) -> None:
+        """Dispatch for 'break'. Deliberately bypasses the normal
+        _run_engine_op lock-gate, the same way 'restart' does and for
+        the same reason: autoplay holds that lock for its whole running
+        duration (it's one continuous operation, not one per move), so
+        waiting for the lock here would mean waiting for autoplay to
+        finish on its own - defeating the entire point of being able to
+        interrupt it. This just sets a flag the autoplay loop polls
+        between moves; it doesn't kill anything, so the current move (if
+        one is in flight) still completes normally before autoplay
+        actually stops."""
+        if not self._autoplay_active:
+            self.log_line("[yellow]Autoplay isn't currently running.[/yellow]")
+            return
+        self._autoplay_stop_requested = True
+        self.log_line("[dim]Stopping autoplay after the current move finishes...[/dim]")
+
+    def _maybe_end_game(self) -> None:
+        """Called after two consecutive passes. Asks the primary engine
+        for `final_score` (used as the single "referee" even in spectator
+        mode, since two different engines could legitimately disagree)
+        and ends the game either way - even if the engine gives no score,
+        the double pass itself still ends it."""
+        score = self.gtp("final_score")
+        self.game_over = True
+        if score:
+            self.game_result = score
+            self.log_line(f"[bold]Game over. Result: {score}[/bold]")
+        else:
+            self.log_line("[bold]Game over (both players passed).[/bold]")
+
+    def human_pass(self) -> None:
+        """Same acting-color logic as `human_move()` - see its docstring -
+        just for a pass instead of a coordinate."""
+        if self.game_over:
+            return
+        acting_color = self.side_to_move if self.spectator_mode else self.human_color
+        if self.side_to_move != acting_color:
+            self.log_line(
+                f"[yellow]Not your turn — {self._color_name(self.side_to_move)} is to move.[/yellow]"
+            )
+            return
+        self._stop_clock_and_deduct()
+        if self._check_time_forfeit(acting_color):
+            return
+        self._gtp_mirrored(f"play {acting_color} pass")
+        self.move_history.append((acting_color, "pass"))
+        self.pass_streak += 1
+        self.refresh_board()
+        other_color = "W" if acting_color == "B" else "B"
+        self.side_to_move = other_color
+        if self.pass_streak >= 2:
+            self._maybe_end_game()
+            self._after_move_hooks()
+            return
+        self._start_clock(other_color)
+        self._after_move_hooks()
+        if not self.spectator_mode:
+            self._genmove_for(other_color)
+
+    def human_undo(self) -> None:
+        """Undo the last two plies (engine's move + human's move, or
+        whatever the last two actually were - see the side-to-move
+        comment below) to get back to a playable position. Sends "undo"
+        to the engine twice; each corresponding entry is popped from
+        move_history too, guarded against underflow if there's less than
+        two plies of history to undo."""
+        self._gtp_mirrored("undo")
+        self._gtp_mirrored("undo")
+        if self.move_history:
+            self.move_history.pop()
+        if self.move_history:
+            self.move_history.pop()
+        self.pass_streak = 0
+        self.game_over = False
+        # Black always moves first, EXCEPT in a handicap game where White
+        # does (since Black already got the compensation stones) - so
+        # parity of the remaining move count, combined with who actually
+        # started, tells us whose turn it is now. NOT necessarily
+        # human_color: if 'g' was used to step through moves manually
+        # (letting the engine play the human's own color too, or in
+        # spectator mode where human_color is arbitrary), undo can land
+        # on either side.
+        first_mover = "W" if self.handicap_stones else "B"
+        other_mover = "B" if first_mover == "W" else "W"
+        next_color = first_mover if len(self.move_history) % 2 == 0 else other_mover
+        self.side_to_move = next_color
+        self.refresh_board()
+        self._start_clock(next_color)
+        self.log_line("[yellow]Undid last exchange.[/yellow]")
+
+    def human_resign(self, color: str | None = None) -> None:
+        """Resign the game. In normal mode, always resigns as
+        `human_color` (backward compatible - `color` is ignored there,
+        since there's exactly one unambiguous meaning of "resign" for a
+        human playing one fixed side). In spectator mode, `color` must be
+        given explicitly ("resign b" / "resign w"), since there's no
+        single natural side to resign "on behalf of" when both sides are
+        just engines playing each other."""
+        if self.spectator_mode:
+            if color not in ("b", "w"):
+                self.log_line(
+                    "[yellow]In spectator mode, specify which side resigns: "
+                    "'resign b' or 'resign w'.[/yellow]"
+                )
+                return
+            resigning_color = color.upper()
+            winner_color = "W" if resigning_color == "B" else "B"
+        else:
+            resigning_color = self.human_color
+            winner_color = self.engine_color
+        self._stop_clock_and_deduct()
+        self.game_result = f"{winner_color}+Resign"
+        self.log_line(f"[bold]{self._color_name(resigning_color)} resigns.[/bold]")
+        self.game_over = True
+        self._after_move_hooks()
+
+    # -- SGF export -------------------------------------------------------
+
+    #: GTP board columns skip "I", but are otherwise sequential - which
+    #: means the index of a letter in this string is directly usable as
+    #: the 0-based SGF column index too (SGF doesn't skip any letters).
+    _SGF_GTP_COLS = "ABCDEFGHJKLMNOPQRSTUVWXYZ"
+
+    @staticmethod
+    def _sgf_escape(text: str) -> str:
+        """Escape a plain string for use inside an SGF text property value
+        (e.g. C[...]) - SGF requires a backslash before a literal
+        backslash or closing bracket, or they'd be misread as part of the
+        property syntax."""
+        return text.replace("\\", "\\\\").replace("]", "\\]")
+
+    def _coord_to_sgf(self, coord: str) -> str:
+        """GTP coordinate (e.g. "D4", or "pass") -> SGF coordinate (e.g.
+        "dg", or "" for a pass). GTP skips the letter "I"; SGF's a-z
+        alphabet doesn't skip anything, but since GTP's own column letters
+        (A-H, J-T, ...) are already sequential once I is excluded, their
+        index in `_SGF_GTP_COLS` is directly usable as the SGF column
+        index too - no separate remapping table needed. Rows flip
+        direction: GTP counts from the bottom, SGF from the top."""
+        if coord.lower() == "pass":
+            return ""
+        col_letter = coord[0].upper()
+        try:
+            row_num = int(coord[1:])
+            col_idx = self._SGF_GTP_COLS.index(col_letter)
+        except (ValueError, IndexError):
+            return ""  # unrecognized coordinate shape - omit rather than guess
+        row_idx = self.board_size - row_num  # SGF rows run top-to-bottom
+        if not (0 <= col_idx < 26 and 0 <= row_idx < 26):
+            return ""  # out of range for single-letter SGF coordinates
+        return chr(ord("a") + col_idx) + chr(ord("a") + row_idx)
+
+    def _generate_sgf(self) -> str:
+        """Build the full SGF text for the game played so far (from
+        `self.move_history`), including handicap stones and the result,
+        when known."""
+        today = datetime.now().strftime("%Y-%m-%d")
+        header_props = [
+            "GM[1]",
+            "FF[4]",
+            "CA[UTF-8]",
+            f"SZ[{self.board_size}]",
+            f"KM[{self.komi}]",
+            "PB[Black]",
+            "PW[White]",
+            f"AP[gotui:{__version__}]",
+            f"DT[{today}]",
+        ]
+        if self.game_result:
+            header_props.append(f"RE[{self.game_result}]")
+        if self.handicap_stones:
+            header_props.append(f"HA[{len(self.handicap_stones)}]")
+            ab_coords = "".join(f"[{self._coord_to_sgf(c)}]" for c in self.handicap_stones)
+            header_props.append(f"AB{ab_coords}")
+        parts = [";" + "".join(header_props)]
+        for i, (color, coord) in enumerate(self.move_history):
+            tag = "B" if color == "B" else "W"
+            node = f";{tag}[{self._coord_to_sgf(coord)}]"
+            comment = self.move_analysis[i] if i < len(self.move_analysis) else None
+            if comment:
+                node += f"C[{self._sgf_escape(comment)}]"
+            parts.append(node)
+        return "(" + "".join(parts) + ")\n"
+
+    def export_sgf(self, filename: str | None = None) -> None:
+        """Write the game so far to an SGF file - auto-timestamped if no
+        filename is given. Bound to the `sgf`/`export`/`savesgf` commands."""
+        if not self.move_history:
+            self.log_line("[yellow]No moves played yet - nothing to export.[/yellow]")
+            return
+        if not filename:
+            ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+            filename = f"game_{ts}.sgf"
+        try:
+            sgf = self._generate_sgf()
+            with open(filename, "w", encoding="utf-8") as f:
+                f.write(sgf)
+        except Exception as exc:
+            self.log_line(f"[bold red]Failed to export SGF:[/bold red] {exc}")
+            return
+        self.log_line(f"[green]Game exported to '{filename}' ({len(self.move_history)} moves).[/green]")
+
+    def _sgf_to_coord(self, sgf_coord: str, board_size: int) -> str:
+        """Inverse of `_coord_to_sgf()` - SGF coordinate -> GTP coordinate,
+        for replaying a loaded SGF file against the engine. `board_size`
+        is passed explicitly (rather than always using `self.board_size`)
+        since it's called during `load_sgf()` after the SGF's own board
+        size has been read but potentially before `self.board_size` is
+        updated to match."""
+        if not sgf_coord:
+            return "pass"
+        try:
+            col_idx = ord(sgf_coord[0]) - ord("a")
+            row_idx = ord(sgf_coord[1]) - ord("a")
+        except IndexError:
+            return "pass"
+        if not (0 <= col_idx < 26 and 0 <= row_idx < 26):
+            return "pass"
+        row_num = board_size - row_idx
+        if not (0 <= col_idx < len(self._SGF_GTP_COLS)) or row_num < 1:
+            return "pass"
+        return f"{self._SGF_GTP_COLS[col_idx]}{row_num}"
+
+    def _parse_sgf(self, text: str) -> dict:
+        """A deliberately simple SGF reader: pulls out SZ/KM/HA/AB from
+        anywhere in the text and reads the main line of B[]/W[] moves in
+        order. Does not support variations (branches) - it just follows
+        whichever nodes appear first, which is exactly the game as
+        actually played for any SGF this app itself would have written,
+        and is good enough for typical single-line game records generally.
+        """
+        size_m = re.search(r"SZ\[(\d+)", text)
+        komi_m = re.search(r"KM\[(-?[\d.]+)", text)
+        handicap_m = re.search(r"HA\[(\d+)", text)
+        size = int(size_m.group(1)) if size_m else self.board_size
+        komi = float(komi_m.group(1)) if komi_m else self.komi
+        handicap = int(handicap_m.group(1)) if handicap_m else 0
+        ab_stones = re.findall(r"AB((?:\[[a-z]{0,2}\])+)", text)
+        handicap_stones: list[str] = []
+        for group in ab_stones:
+            handicap_stones.extend(re.findall(r"\[([a-z]{0,2})\]", group))
+        moves = [(m.group(1), m.group(2)) for m in re.finditer(r";([BW])\[([a-z]{0,2})\]", text)]
+        return {
+            "size": size,
+            "komi": komi,
+            "handicap": handicap,
+            "handicap_stones": handicap_stones,
+            "moves": moves,
+        }
+
+    def _enter_review(self, ply: int | None = None) -> None:
+        """Enter (or jump within) non-destructive review mode: spins up a
+        completely separate, throwaway engine instance and replays
+        `move_history` up to `ply` (default: the full game so far) -
+        the live game's own engine/state is never touched by this. Blocks
+        all normal gameplay commands (see `_process_command`'s guard)
+        until `exitreview`."""
+        if not self.move_history:
+            self.log_line("[yellow]No moves played yet - nothing to review.[/yellow]")
+            return
+        if self.review_mode:
+            self._review_goto(len(self.move_history) if ply is None else ply)
+            return
+        try:
+            self.review_engine = GTPEngine(self.engine.path, self.engine.args)
+            self.review_engine.start()
+        except EngineError as exc:
+            self.log_line(f"[bold red]Failed to start review engine:[/bold red] {exc}")
+            self.review_engine = None
+            return
+        self.review_mode = True
+        self._review_goto(len(self.move_history) if ply is None else ply, announce=True)
+
+    def _review_goto(self, ply: int, announce: bool = False) -> None:
+        """Rebuild the review engine's position from scratch up to `ply`
+        and show its board - rebuilding from scratch (rather than
+        incrementally undoing/redoing) keeps this correct regardless of
+        how many steps are taken at once, or in which direction, at the
+        cost of some redundant GTP traffic that doesn't matter for a
+        manual review action."""
+        if self.review_engine is None:
+            return
+        ply = max(0, min(len(self.move_history), ply))
+        self.review_engine.send(f"boardsize {self.board_size}")
+        self.review_engine.send(f"komi {self.komi}")
+        self.review_engine.send("clear_board")
+        if self.handicap_stones:
+            self.review_engine.send(f"set_free_handicap {' '.join(self.handicap_stones)}")
+        for color, coord in self.move_history[:ply]:
+            self.review_engine.send(f"play {color} {coord}")
+        self.review_ply = ply
+        board_resp = self.review_engine.send("showboard")
+        board_text = board_resp.text
+        if board_text:
+            board_text = self._normalize_board_text(board_text)
+            board_text = self._ensure_blank_line_before_header(board_text)
+        self._ui(self._update_board_widget, board_text)
+        if announce:
+            self.log_line(
+                f"[bold]Entering review mode[/bold] at move {ply}/{len(self.move_history)}. "
+                f"Use 'back'/'forward' [n] to navigate, 'exitreview' to return to live play."
+            )
+        else:
+            self.log_line(f"[dim]Review: move {ply}/{len(self.move_history)}[/dim]")
+        if ply > 0:
+            last_color, last_coord = self.move_history[ply - 1]
+            line = f"[dim]Last move: {self._color_name(last_color)} {last_coord}[/dim]"
+            self.log_line(line)
+            comment = self.move_analysis[ply - 1] if ply - 1 < len(self.move_analysis) else None
+            if comment:
+                self.log_line(f"[dim]Analysis: {comment}[/dim]")
+
+    def _exit_review(self) -> None:
+        """Leave review mode, killing the throwaway review engine and
+        restoring the live board display - the live game's engine was
+        never touched, so nothing needs to be restored on that side."""
+        if not self.review_mode:
+            self.log_line("[yellow]Not currently in review mode.[/yellow]")
+            return
+        if self.review_engine is not None:
+            self.review_engine.kill()
+            self.review_engine = None
+        self.review_mode = False
+        self.review_ply = 0
+        self.log_line("[dim]Exited review mode - back to live play.[/dim]")
+        self.refresh_board()
+
+    def load_sgf(self, filename: str) -> None:
+        """Load an SGF file and replay its main line against the engine
+        (mirrored to both engines in spectator mode), resetting the
+        current game first. Board size/komi/handicap come from the file
+        itself, overriding the current session's if different. Stops
+        early (rather than erroring out entirely) if the engine rejects
+        a move partway through, so a partially-corrupt or hand-edited SGF
+        still loads as much as it validly can."""
+        try:
+            with open(filename, "r", encoding="utf-8") as f:
+                text = f.read()
+        except Exception as exc:
+            self.log_line(f"[bold red]Failed to read SGF file '{filename}':[/bold red] {exc}")
+            return
+
+        parsed = self._parse_sgf(text)
+        size = parsed["size"]
+        if size != self.board_size:
+            self.log_line(
+                f"[yellow]SGF board size ({size}) differs from the current "
+                f"session ({self.board_size}) - switching to {size}x{size} "
+                f"for this session.[/yellow]"
+            )
+            self.board_size = size
+        self.komi = parsed["komi"]
+
+        self.clear_log()
+        self._gtp_mirrored(f"boardsize {self.board_size}")
+        self._gtp_mirrored(f"komi {self.komi}")
+        self._gtp_mirrored("clear_board")
+        self._reset_game_state()
+
+        if parsed["handicap_stones"]:
+            coords = [self._sgf_to_coord(c, self.board_size) for c in parsed["handicap_stones"]]
+            for coord in coords:
+                self._gtp_mirrored(f"play B {coord}")
+            self.handicap_stones = [c.upper() for c in coords]
+            self.side_to_move = "W"
+        elif parsed["handicap"] > 0:
+            self._place_handicap_and_set_first_mover()
+        else:
+            self.side_to_move = "B"
+
+        replayed = 0
+        for color, sgf_coord in parsed["moves"]:
+            coord = self._sgf_to_coord(sgf_coord, self.board_size)
+            result = self._gtp_mirrored(f"play {color} {coord}")
+            if result is None:
+                self.log_line(
+                    f"[yellow]Stopped replay at move {replayed + 1} - the "
+                    f"engine rejected it (illegal position?).[/yellow]"
+                )
+                break
+            display_coord = "pass" if coord == "pass" else coord.upper()
+            self.move_history.append((color, display_coord))
+            self.pass_streak = self.pass_streak + 1 if coord == "pass" else 0
+            self.side_to_move = "W" if color == "B" else "B"
+            replayed += 1
+
+        self.refresh_board()
+        self.log_line(
+            f"[green]Loaded '{filename}': {replayed} move(s) replayed. "
+            f"{self._color_name(self.side_to_move)} to move.[/green]"
+        )
+        self._start_clock(self.side_to_move)
+
+    # -- config file & in-app settings -------------------------------------
+
+    def save_config(self, filename: str | None = None) -> None:
+        """Write the current session's settings as plain JSON (no
+        comments preserved, even if the file being overwritten had them -
+        see `gotui.example.json` for an annotated template to keep around
+        separately) to `filename`, or `self.config_path` if not given.
+        Deliberately excludes `engine2`/`engine2_args` (spectator mode),
+        so a one-off spectator session never silently becomes the
+        default for a future normal game."""
+        path = filename or self.config_path
+        data = {
+            "engine": self.engine.path,
+            "engine_args": " ".join(self.engine.args),
+            "size": self.board_size,
+            "komi": self.komi,
+            "handicap": self.handicap,
+            "genmove_timeout": self.genmove_timeout,
+            "autoplay_auto_restart": self.autoplay_auto_restart,
+            "color": self.human_color.lower(),
+            "log_file": self.log_file_path or "",
+            "main_time": self._initial_main_time,
+            "byoyomi_time": self._initial_byo_time,
+            "byoyomi_periods": self._initial_byo_periods,
+            "time_system": self.time_system,
+            "byoyomi_stones": self.byoyomi_stones,
+            "fischer_increment": self.fischer_increment,
+            "low_time_stones": self.low_time_stones,
+            "low_time_seconds": self.low_time_seconds,
+            "blunder_threshold": self.blunder_threshold,
+            "mistake_threshold": self.mistake_threshold,
+            "inaccuracy_threshold": self.inaccuracy_threshold,
+            "analyze_cmd": self.analyze_cmd,
+            "analyze_interval": self.analyze_interval,
+            "analyze_duration": self.analyze_duration,
+            "live_graph": self.live_graph_enabled,
+            "graph": self.graph_enabled,
+            "notify": self.notify,
+            "auto_analyze": self.auto_analyze,
+            "auto_analyze_duration": self.auto_analyze_duration,
+            "autosave": self.autosave,
+            "autosave_file": self.autosave_file,
+        }
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2)
+                f.write("\n")
+        except Exception as exc:
+            self.log_line(f"[bold red]Failed to save config:[/bold red] {exc}")
+            return
+        self.log_line(
+            f"[green]Settings saved to '{path}' - used as defaults next time "
+            f"you start without the matching CLI flags.[/green]"
+        )
+
+    #: setting name -> (attribute name, type caster). "size"/"komi"/
+    #: "handicap" and the analyze-* ones take effect on the next 'new' or
+    #: 'restart'; time-control keys are handled separately below since they
+    #: also need to flip time_control_enabled.
+    _SETTABLE_KEYS = {
+        "size": ("board_size", int),
+        "komi": ("komi", float),
+        "handicap": ("handicap", int),
+        "analyze-cmd": ("analyze_cmd", str),
+        "analyze-interval": ("analyze_interval", int),
+        "analyze-duration": ("analyze_duration", float),
+        "genmove-timeout": ("genmove_timeout", float),
+    }
+
+    def set_setting(self, key: str, value: str) -> None:
+        """Handle the `set <key> <value>` command. Most keys here take
+        effect on the next `new`/`restart` (they configure the next
+        game), but a few - genmove-timeout, notify, and the analyze-*
+        keys - apply immediately since they don't need a fresh game to
+        matter."""
+        key = key.lower()
+        if key in ("main-time", "byoyomi-time", "byoyomi-periods", "byoyomi-stones", "fischer-increment", "time-system"):
+            if key == "time-system":
+                choice = value.lower()
+                if choice not in ("japanese", "canadian", "fischer"):
+                    self.log_line(
+                        f"[red]Invalid value for time-system: '{value}'. "
+                        f"Choices: japanese, canadian, fischer[/red]"
+                    )
+                    return
+                self.time_system = choice
+                parsed = choice
+            else:
+                try:
+                    parsed = int(value) if key in ("byoyomi-periods", "byoyomi-stones") else float(value)
+                except ValueError:
+                    self.log_line(f"[red]Invalid value for {key}: '{value}'[/red]")
+                    return
+                if key == "main-time":
+                    self._initial_main_time = parsed
+                elif key == "byoyomi-time":
+                    self._initial_byo_time = parsed
+                elif key == "byoyomi-periods":
+                    self._initial_byo_periods = parsed
+                elif key == "byoyomi-stones":
+                    self.byoyomi_stones = parsed
+                else:  # fischer-increment
+                    self.fischer_increment = parsed
+            self.time_control_enabled = (
+                self._initial_main_time > 0
+                or self.fischer_increment > 0
+                or (self.time_system == "japanese" and self._initial_byo_periods > 0)
+                or (self.time_system == "canadian" and self._initial_byo_time > 0)
+            )
+            self.log_line(f"[dim]{key} set to {parsed}. Takes effect on the next 'new' or 'restart'.[/dim]")
+            return
+        if key == "notify":
+            choice = value.lower()
+            if choice not in ("off", "bell", "os", "both"):
+                self.log_line(f"[red]Invalid value for notify: '{value}'. Choices: off, bell, os, both[/red]")
+                return
+            self.notify = choice
+            self.log_line(f"[dim]notify set to {choice}. Takes effect immediately.[/dim]")
+            return
+        if key in ("low-time-stones", "low-time-seconds"):
+            try:
+                parsed = int(value) if key == "low-time-stones" else float(value)
+            except ValueError:
+                self.log_line(f"[red]Invalid value for {key}: '{value}'[/red]")
+                return
+            if key == "low-time-stones":
+                self.low_time_stones = parsed
+            else:
+                self.low_time_seconds = parsed
+            self.log_line(f"[dim]{key} set to {parsed}. Takes effect immediately.[/dim]")
+            return
+        if key in ("blunder-threshold", "mistake-threshold", "inaccuracy-threshold"):
+            try:
+                parsed = float(value)
+            except ValueError:
+                self.log_line(f"[red]Invalid value for {key}: '{value}'[/red]")
+                return
+            if key == "blunder-threshold":
+                self.blunder_threshold = parsed
+            elif key == "mistake-threshold":
+                self.mistake_threshold = parsed
+            else:
+                self.inaccuracy_threshold = parsed
+            self.log_line(f"[dim]{key} set to {parsed}. Takes effect immediately.[/dim]")
+            return
+        if key not in self._SETTABLE_KEYS:
+            known = ", ".join(sorted(list(self._SETTABLE_KEYS) + [
+                "main-time", "byoyomi-time", "byoyomi-periods", "byoyomi-stones",
+                "fischer-increment", "time-system", "notify",
+                "low-time-stones", "low-time-seconds",
+                "blunder-threshold", "mistake-threshold", "inaccuracy-threshold",
+            ]))
+            self.log_line(f"[red]Unknown setting '{key}'. Known settings: {known}[/red]")
+            return
+        attr, caster = self._SETTABLE_KEYS[key]
+        try:
+            casted = caster(value)
+        except ValueError:
+            self.log_line(f"[red]Invalid value for {key}: '{value}'[/red]")
+            return
+        setattr(self, attr, casted)
+        if key in ("genmove-timeout", "analyze-cmd", "analyze-interval", "analyze-duration"):
+            self.log_line(f"[dim]{key} set to {casted}. Takes effect immediately.[/dim]")
+        else:
+            self.log_line(f"[dim]{key} set to {casted}. Takes effect on the next 'new' or 'restart'.[/dim]")
+
+    #: The two known streaming-analysis command names in the wild. If the
+    #: configured one isn't supported, we automatically try the other
+    #: before giving up - e.g. Pachi implements "lz-analyze" but not
+    #: "kata-analyze", the default.
+    KNOWN_ANALYZE_CMDS = ("kata-analyze", "lz-analyze")
+
+    def _classify_move_quality(self, drop_pct: float) -> str | None:
+        """Classify a move by how many percentage points its own side's
+        winrate dropped because of it (KaTrain-style categories,
+        configurable via --blunder-threshold/--mistake-threshold/
+        --inaccuracy-threshold). None means no notable drop - the move
+        isn't flagged at all, matching KaTrain's own approach of only
+        calling out moves that actually cost something, not grading
+        every single one."""
+        if drop_pct >= self.blunder_threshold:
+            return "Blunder"
+        if drop_pct >= self.mistake_threshold:
+            return "Mistake"
+        if drop_pct >= self.inaccuracy_threshold:
+            return "Inaccuracy"
+        return None
+
+    def _run_auto_analysis(self) -> None:
+        """Called automatically after every move when `auto_analyze` is
+        on: runs a short, completely silent analysis of the resulting
+        position and stores a one-line comment (top move/winrate/visits)
+        alongside the move that was just played, for later SGF export.
+        Also classifies the move's own quality (Blunder/Mistake/
+        Inaccuracy, KaTrain-style - see `_classify_move_quality`) by how
+        many points its own side's winrate dropped, logging a distinct
+        message for anything notably bad. Never disrupts play - any
+        failure (unsupported command, crash, timeout) is swallowed
+        silently rather than ending the game or logging anything, since
+        this is a background nicety, not a core action the person
+        explicitly asked for right now."""
+        if not self.move_history:
+            return
+        analyze_color = self.side_to_move
+        analyze_engine = self._engine_for(analyze_color)
+        cmds_to_try = [self.analyze_cmd]
+        for alt in self.KNOWN_ANALYZE_CMDS:
+            if alt not in cmds_to_try:
+                cmds_to_try.append(alt)
+
+        info_lines: list[str] = []
+        used_cmd = None
+        for cmd_name in cmds_to_try:
+            cmd = f"{cmd_name} {analyze_color} {self.analyze_interval}"
+            try:
+                info_lines, supported, _board_resp = analyze_engine.stream_analyze(
+                    cmd, self.auto_analyze_duration, follow_up="showboard",
+                )
+            except EngineError:
+                return  # silent - a flaky background analysis shouldn't end the game
+            if supported:
+                used_cmd = cmd_name
+                break
+
+        if used_cmd is None or not info_lines:
+            return
+        if used_cmd != self.analyze_cmd:
+            self.analyze_cmd = used_cmd  # remember, same as the interactive 'analyze' does
+
+        matches = _INFO_RE.findall(info_lines[-1])
+        if not matches:
+            return
+        mv, visits, winrate, score = matches[0]
+        wr_pct = self._winrate_to_pct(winrate)
+
+        # Move-quality classification (KaTrain-style): compare the
+        # mover's own winrate right before this move against right after
+        # it. move_winrates[i-1] is already in the mover's own
+        # perspective (see move_winrates' own docstring for why), while
+        # wr_pct here is in the OPPONENT's perspective (analyze_color is
+        # whoever's now to move), so it needs inverting for the mover's
+        # own "after" value. Skipped for the first move (no "before" to
+        # compare against) or if the previous move has no data (e.g.
+        # auto_analyze was only just turned on).
+        quality_note = ""
+        move_idx = len(self.move_history) - 1
+        if move_idx >= 1 and self.move_winrates[move_idx - 1] is not None:
+            mover_before = self.move_winrates[move_idx - 1][1]
+            mover_after = 100.0 - wr_pct
+            drop = mover_before - mover_after
+            quality = self._classify_move_quality(drop)
+            if quality is not None:
+                quality_note = f" [{quality}, -{drop:.1f}%]"
+                mover_color, mover_coord = self.move_history[move_idx]
+                self.log_line(
+                    f"[yellow]{quality}: {self._color_name(mover_color)}'s "
+                    f"{mover_coord} cost {drop:.1f}% winrate.[/yellow]"
+                )
+
+        extra = f", scoreLead {score}" if score else ""
+        comment = f"{used_cmd}: {mv} winrate {wr_pct:.1f}% visits {visits}{extra}{quality_note}"
+        # move_analysis/move_winrates may be shorter than move_history if
+        # auto_analyze was only just turned on mid-game - pad so indices
+        # stay aligned.
+        while len(self.move_analysis) < len(self.move_history) - 1:
+            self.move_analysis.append(None)
+        while len(self.move_winrates) < len(self.move_history) - 1:
+            self.move_winrates.append(None)
+        self.move_analysis.append(comment)
+        self.move_winrates.append((analyze_color, wr_pct))
+        if self.graph_enabled:
+            self._refresh_analysis_bar()
+
+    def _autosave_game(self) -> None:
+        """Silently write the game so far to a fixed file (overwritten
+        each time), so a crash mid-game doesn't lose progress. Never logs
+        on success (would spam the log after every single move); a
+        failure IS logged, since a broken safety net is worth knowing
+        about."""
+        if not self.move_history:
+            return
+        try:
+            sgf = self._generate_sgf()
+            with open(self.autosave_file, "w", encoding="utf-8") as f:
+                f.write(sgf)
+        except Exception as exc:
+            self.log_line(f"[yellow]Autosave to '{self.autosave_file}' failed: {exc}[/yellow]")
+
+    def _after_move_hooks(self) -> None:
+        """Called after every move (any kind, any mode) has been recorded
+        in move_history - runs the optional auto-analysis and/or
+        autosave. Autosave still runs even if the game just ended (a
+        resign or final double-pass), since capturing the final result
+        is exactly the point; auto-analysis is skipped in that case
+        (there's no meaningful "next position" to analyze)."""
+        if self.auto_analyze and not self.game_over:
+            self._run_auto_analysis()
+        if self.autosave:
+            self._autosave_game()
+
+    def run_analysis(self) -> None:
+        """The 'analyze' command: run a streaming kata-analyze/lz-analyze
+        for `self.analyze_duration` seconds and show the top candidate
+        moves. Tries `self.analyze_cmd` first, then falls back to
+        whichever of `KNOWN_ANALYZE_CMDS` it didn't already try -
+        remembering whichever one actually worked for the rest of the
+        session. Updates the live winrate bar/sparkline as results
+        stream in, if enabled."""
+        if self.game_over:
+            self.log_line("[yellow]Game is over.[/yellow]")
+            return
+
+        cmds_to_try = [self.analyze_cmd]
+        for alt in self.KNOWN_ANALYZE_CMDS:
+            if alt not in cmds_to_try:
+                cmds_to_try.append(alt)
+
+        # Analyze from the perspective of whoever is actually to move, using
+        # the engine responsible for that color - not hardcoded to
+        # human_color, which is meaningless in spectator mode (and could
+        # even be wrong in normal mode if analyze is called when it
+        # happens not to be the human's turn).
+        analyze_color = self.side_to_move
+        analyze_engine = self._engine_for(analyze_color)
+
+        self.log_line(f"[dim]Analyzing for {self._color_name(analyze_color)} ({self.analyze_duration:.1f}s)...[/dim]")
+
+        use_live = self.live_graph_enabled
+        if use_live:
+            self._winrate_history = []
+            self._ui(self._show_analysis_bar, True)
+
+        def on_info(line: str) -> None:
+            """Called for each streamed "info ..." line as it arrives -
+            updates the live winrate bar/sparkline in real time rather
+            than waiting for the whole analysis window to finish."""
+            matches = _INFO_RE.findall(line)
+            if not matches:
+                return
+            mv, visits, winrate, _score = matches[0]
+            wr_pct = self._winrate_to_pct(winrate)
+            self._winrate_history.append(wr_pct)
+            if len(self._winrate_history) > 60:
+                self._winrate_history = self._winrate_history[-60:]
+            self._ui(self._update_analysis_bar, mv, wr_pct, visits)
+
+        info_lines: list[str] = []
+        board_resp = None
+        used_cmd = None
+        for cmd_name in cmds_to_try:
+            cmd = f"{cmd_name} {analyze_color} {self.analyze_interval}"
+            try:
+                info_lines, supported, board_resp = analyze_engine.stream_analyze(
+                    cmd, self.analyze_duration, follow_up="showboard",
+                    on_info=on_info if use_live else None,
+                )
+            except EngineError as exc:
+                self.log_line(f"[bold red]analysis failed:[/bold red] {exc}")
+                self.log_line(
+                    "[yellow]The engine process may have died - use 'restart' before "
+                    "continuing to play, rather than waiting to find out on your next move.[/yellow]"
+                )
+                self.game_over = True
+                if use_live:
+                    self._ui(self._show_analysis_bar, False)
+                return
+            if supported:
+                used_cmd = cmd_name
+                break
+
+        if use_live:
+            self._ui(self._show_analysis_bar, False)
+
+        if used_cmd is None:
+            tried = ", ".join(cmds_to_try)
+            self.log_line(
+                f"[yellow]This engine doesn't support streaming analysis "
+                f"(tried: {tried}).[/yellow]"
+            )
+            self.refresh_board()  # no follow_up was sent, so fetch the board ourselves
+            return
+
+        if used_cmd != self.analyze_cmd:
+            # Remember it for next time this session, and let the person know.
+            self.log_line(
+                f"[dim](this engine uses '{used_cmd}', not '{self.analyze_cmd}' - "
+                f"switching for the rest of this session.)[/dim]"
+            )
+            self.analyze_cmd = used_cmd
+
+        if not info_lines:
+            self.log_line(
+                f"[yellow]No analysis output from '{self.analyze_cmd}'.[/yellow]"
+            )
+        else:
+            self.log_line(self._format_analysis(info_lines[-1]))
+
+        if board_resp is not None and board_resp.ok:
+            self._ui(self._update_board_widget, board_resp.text)
+
+    def _winrate_to_pct(self, winrate_str: str) -> float:
+        """kata-analyze reports winrate as a float in [0,1]; lz-analyze
+        reports it as an integer in [0,10000] (10000x the winrate) - same
+        underlying quantity, different scale (per KataGo's own GTP
+        extension spec). Blindly assuming the kata-analyze float scale
+        against an engine actually using lz-analyze (e.g. Pachi, which
+        only implements lz-analyze) produced wildly wrong values like
+        "511600.0%" (5116 * 100), which then saturated the winrate bar
+        completely and clamped the whole sparkline to its densest
+        character. Detect the scale from the value itself - anything > 1
+        cannot be a valid [0,1] fraction, so must be the 0-10000 integer
+        scale - rather than trusting the command name alone."""
+        val = float(winrate_str)
+        if val > 1.0:
+            return val / 100.0  # 0-10000 scale -> 0-100 percentage
+        return val * 100.0  # 0-1 scale -> 0-100 percentage
+
+    _SPARK_CHARS = "▁▂▃▄▅▆▇█"
+
+    def _sparkline(self, values: list[float], vmin: float | None = None, vmax: float | None = None) -> str:
+        """Render `values` as a block-character trend line. By default,
+        auto-scales to the values' own observed min/max rather than a
+        fixed 0-100% winrate range - a sparkline's job is to show
+        relative trend, and real winrate fluctuations during a single
+        short analysis are typically just a few percentage points, not
+        the full theoretical range. A fixed 0-100 scale made even a
+        genuine, visible swing invisible (each of the 8 characters would
+        represent ~12.5 percentage points, swallowing anything smaller).
+        Pass explicit vmin/vmax to opt back into a fixed scale instead."""
+        if not values:
+            return ""
+        if vmin is None:
+            vmin = min(values)
+        if vmax is None:
+            vmax = max(values)
+        span = (vmax - vmin) or 1.0
+        chars = []
+        for v in values:
+            idx = int((v - vmin) / span * (len(self._SPARK_CHARS) - 1))
+            idx = max(0, min(len(self._SPARK_CHARS) - 1, idx))
+            chars.append(self._SPARK_CHARS[idx])
+        return "".join(chars)
+
+    def _winrate_bar(self, pct: float, width: int = 20) -> str:
+        """Fixed 0-100% filled/empty progress bar for the current winrate
+        - deliberately absolute-scale, unlike `_sparkline()`'s adaptive
+        scale, since this shows one specific value rather than a trend."""
+        filled = max(0, min(width, int(round(pct / 100 * width))))
+        return "█" * filled + "░" * (width - filled)
+
+    def _show_analysis_bar(self, show: bool) -> None:
+        """The row's space is always reserved (see CSS) so starting/
+        stopping analysis never resizes the board/log panels - only the
+        left-hand text changes here; the right-aligned whole-game graph
+        (if enabled) is unaffected."""
+        if not show:
+            self._analysis_left_text = ""
+            self._refresh_analysis_bar()
+
+    def _update_analysis_bar(self, move: str, winrate: float, visits: str) -> None:
+        """Refresh the analysis bar's left-hand (live per-analysis) text
+        with the latest candidate move, winrate bar, and sparkline.
+        Called on every streamed info line while `analyze` is running
+        (via `on_info` in `run_analysis`)."""
+        graph = self._winrate_bar(winrate)
+        spark = self._sparkline(self._winrate_history)
+        self._analysis_left_text = (
+            f"[bold]Analysis[/bold] {move:<4} {graph} {winrate:5.1f}%  "
+            f"visits {visits:<6} {spark}"
+        )
+        self._refresh_analysis_bar()
+
+    def _refresh_analysis_bar(self) -> None:
+        """Thread-safe entry point - see `log_line()`'s equivalent note.
+        Recomposes the analysis bar from its two independent parts
+        whenever either one changes: call this after updating
+        `_analysis_left_text` (live per-analysis) or after `move_winrates`
+        gains new data while `graph_enabled` is on (whole-game graph)."""
+        self._ui(self._refresh_analysis_bar_now)
+
+    def _refresh_analysis_bar_now(self) -> None:
+        """Must run on the main thread - called via `_refresh_analysis_bar()`.
+        Combines the left-aligned live-analysis text with the
+        right-aligned whole-game graph (if `graph_enabled`), padded to
+        the bar's actual width - unlike `livegraph` (which only matters
+        during an active `analyze`), the graph here is a persistent
+        toggle and keeps showing/updating regardless of whether analysis
+        is currently running."""
+        try:
+            bar = self.query_one("#analysis-bar", Static)
+        except Exception:
+            return
+        left = self._analysis_left_text
+        if not self.graph_enabled:
+            bar.update(left)
+            return
+        right = self._render_game_graph_compact()
+        width = bar.size.width or 80
+        # Rich markup tags (e.g. [bold]) don't count toward visible
+        # width - measure the plain text so the padding is accurate.
+        left_len = len(RichText.from_markup(left).plain) if left else 0
+        right_len = len(RichText.from_markup(right).plain)
+        padding = max(1, width - left_len - right_len)
+        bar.update(left + " " * padding + right)
+
+    def _black_perspective_winrates(self) -> list[float]:
+        """Normalize `move_winrates` (which alternate perspective color
+        every move - see its own docstring for why) to Black's
+        perspective throughout, skipping moves `auto_analyze` had no
+        data for (never interpolated or guessed)."""
+        return [
+            wr if color == "B" else 100.0 - wr
+            for entry in self.move_winrates
+            if entry is not None
+            for color, wr in [entry]
+        ]
+
+    def _render_game_graph_compact(self) -> str:
+        """Compact, single-line rendering of the whole-game winrate graph
+        for the analysis bar (right-aligned there) - the same underlying
+        data as a fuller multi-line breakdown would show, just condensed
+        to fit one line since the bar only has room for that."""
+        values = self._black_perspective_winrates()
+        if not values:
+            return "[dim]graph: no data yet (needs autoanalyze)[/dim]"
+        spark = self._sparkline(values)
+        return f"[bold]Game[/bold] {spark} {values[-1]:5.1f}%"
+
+    def toggle_game_graph(self) -> None:
+        """The 'graph' command: toggle the whole-game winrate graph,
+        shown right-aligned in the analysis bar - unlike `livegraph`
+        (which only matters during an active `analyze`), this is a
+        persistent toggle that keeps updating as `auto_analyze` collects
+        more data over the rest of the game, until `graph` is typed again
+        to turn it off."""
+        self.graph_enabled = not self.graph_enabled
+        state = "on" if self.graph_enabled else "off"
+        self.log_line(
+            f"[dim]Whole-game winrate graph turned {state} "
+            f"(shown right-aligned in the analysis bar; needs "
+            f"'autoanalyze' to have data to show).[/dim]"
+        )
+        self._refresh_analysis_bar()
+
+    def _format_analysis(self, line: str) -> str:
+        """Render the final analysis line (after the collection window
+        ends) as a short table of the top candidate moves, for the log
+        panel."""
+        matches = _INFO_RE.findall(line)
+        if not matches:
+            return f"[dim]{line}[/dim]"
+        rows = []
+        for mv, visits, winrate, score in matches[:5]:
+            wr_pct = self._winrate_to_pct(winrate)
+            extra = f", scoreLead {score}" if score else ""
+            rows.append(f"  {mv:<4}  winrate {wr_pct:5.1f}%   visits {visits}{extra}")
+        header = f"[bold]Top candidates for {self._color_name(self.side_to_move)}:[/bold]"
+        return header + "\n" + "\n".join(rows)
+
+    # -- input handling ---------------------------------------------------
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        """Textual event handler fired on Enter in the input field - the
+        single entry point for everything the person types. `quit`,
+        `restart`, and `break` are special-cased to run immediately on
+        the main thread rather than going through the normal lock-gated
+        worker dispatch below: `quit` needs to work even if the engine is
+        stuck (kills it directly); `restart`'s whole job is recovering
+        from exactly that stuck state, so it can't wait behind the same
+        lock a stuck operation is holding; and `break` needs to interrupt
+        `autoplay` while it's running, which holds that same lock for its
+        entire duration (one continuous operation, not one per move) - so
+        waiting for the lock would mean waiting for autoplay to finish on
+        its own. Everything else goes to `_process_command()` on a worker
+        thread, since it may need to call the engine and block for a
+        while."""
+        text = event.value.strip()
+        event.input.value = ""
+        if not text:
+            return
+
+        self.log_line(f"[bold cyan]> {text}[/bold cyan]")
+
+        if text.lower() in ("quit", "exit", "q"):
+            self.action_quit()
+            return
+
+        if text.lower() == "restart":
+            self.action_restart_engine()
+            return
+
+        if text.lower() == "break":
+            self.request_autoplay_stop()
+            return
+
+        # Everything else may call the engine and block for a while -
+        # never do that on the main thread, or the whole UI (including
+        # keybindings) freezes until the engine responds.
+        self.run_worker(
+            lambda: self._run_engine_op(self._process_command, text),
+            thread=True,
+            exclusive=True,
+            group="engine",
+        )
+
+    def _process_command(self, text: str) -> None:
+        """Dispatch a submitted line of input (already known non-empty,
+        with quit/restart/break already handled by the caller) to whatever it
+        matches: a named command/shortcut letter, a raw `/gtp-command`,
+        or - falling through to the very end - a board coordinate. Runs
+        on a worker thread under the engine lock (see `_run_engine_op`),
+        so it's safe for any branch here to block on the engine."""
+        low = text.lower()
+        if self.review_mode and low not in (
+            "back", "b", "forward", "f", "exitreview", "endreview", "review",
+            "help", "h", "clear", "cls", "c", "graph",
+        ) and not low.startswith(("back ", "b ", "forward ", "f ", "review ")):
+            self.log_line(
+                "[yellow]You're in review mode - use 'exitreview' first to "
+                "play, pass, or otherwise touch the live game.[/yellow]"
+            )
+            return
+        if low in ("p", "pass"):
+            self.human_pass()
+            return
+        if low in ("u", "undo"):
+            self.human_undo()
+            return
+        if low == "resign" or low.startswith("resign "):
+            parts = text.split(maxsplit=1)
+            color_arg = parts[1].strip().lower() if len(parts) > 1 else None
+            self.human_resign(color_arg)
+            return
+        if low in ("g", "genmove"):
+            self.force_genmove()
+            return
+        if low == "autoplay":
+            self.start_autoplay()
+            return
+        if low in ("a", "analyze", "analyse"):
+            self.run_analysis()
+            return
+        if low in ("n", "new", "newgame"):
+            self.new_game()
+            return
+        if low == "review" or low.startswith("review "):
+            parts = text.split(maxsplit=1)
+            ply = None
+            if len(parts) > 1:
+                try:
+                    ply = int(parts[1].strip())
+                except ValueError:
+                    self.log_line(f"[red]Invalid move number: '{parts[1].strip()}'[/red]")
+                    return
+            self._enter_review(ply)
+            return
+        if low in ("back", "b") or low.startswith(("back ", "b ")):
+            if not self.review_mode:
+                self.log_line("[yellow]Not in review mode - use 'review' first.[/yellow]")
+                return
+            parts = text.split(maxsplit=1)
+            step = 1
+            if len(parts) > 1:
+                try:
+                    step = int(parts[1].strip())
+                except ValueError:
+                    self.log_line(f"[red]Invalid step count: '{parts[1].strip()}'[/red]")
+                    return
+            self._review_goto(self.review_ply - step)
+            return
+        if low in ("forward", "f") or low.startswith(("forward ", "f ")):
+            if not self.review_mode:
+                self.log_line("[yellow]Not in review mode - use 'review' first.[/yellow]")
+                return
+            parts = text.split(maxsplit=1)
+            step = 1
+            if len(parts) > 1:
+                try:
+                    step = int(parts[1].strip())
+                except ValueError:
+                    self.log_line(f"[red]Invalid step count: '{parts[1].strip()}'[/red]")
+                    return
+            self._review_goto(self.review_ply + step)
+            return
+        if low in ("exitreview", "endreview"):
+            self._exit_review()
+            return
+        if low in ("livegraph", "live-graph"):
+            self.live_graph_enabled = not self.live_graph_enabled
+            state = "on" if self.live_graph_enabled else "off"
+            self.log_line(f"[dim]Live analysis graph turned {state}.[/dim]")
+            return
+        if low in ("autoanalyze", "auto-analyze"):
+            self.auto_analyze = not self.auto_analyze
+            state = "on" if self.auto_analyze else "off"
+            self.log_line(
+                f"[dim]Automatic per-move analysis turned {state}. "
+                f"Comments will {'now ' if self.auto_analyze else 'no longer '}be "
+                f"attached to moves in the SGF export.[/dim]"
+            )
+            return
+        if low == "graph":
+            self.toggle_game_graph()
+            return
+        if low == "autosave":
+            self.autosave = not self.autosave
+            state = "on" if self.autosave else "off"
+            self.log_line(
+                f"[dim]Autosave turned {state}"
+                + (f" (writing to '{self.autosave_file}' after every move).[/dim]" if self.autosave else ".[/dim]")
+            )
+            return
+        if low in ("export", "savesgf") or low.startswith(("export ", "savesgf ")):
+            parts = text.split(maxsplit=1)
+            filename = parts[1].strip() if len(parts) > 1 else None
+            self.export_sgf(filename)
+            return
+        if low.startswith(("loadsgf ", "import ")):
+            filename = text.split(maxsplit=1)[1].strip()
+            self.load_sgf(filename)
+            return
+        if low in ("loadsgf", "import"):
+            self.log_line("[yellow]Usage: loadsgf <filename.sgf> (or: import <filename.sgf>)[/yellow]")
+            return
+        if low.startswith("set "):
+            parts = text.split(maxsplit=2)
+            if len(parts) < 3:
+                self.log_line("[yellow]Usage: set <key> <value>, e.g. 'set size 19'[/yellow]")
+                return
+            self.set_setting(parts[1], parts[2])
+            return
+        if low == "saveconfig" or low.startswith("saveconfig "):
+            parts = text.split(maxsplit=1)
+            filename = parts[1].strip() if len(parts) > 1 else None
+            self.save_config(filename)
+            return
+        if low in ("h", "help"):
+            self.toggle_help()
+            return
+        if low in ("c", "clear", "cls"):
+            self.clear_log()
+            return
+        if text.startswith("/"):
+            raw_cmd = text[1:].strip()
+            if not raw_cmd:
+                self.log_line("[yellow]Empty command after '/' — nothing sent.[/yellow]")
+                return
+            self.gtp(raw_cmd)
+            self.refresh_board()
+            return
+        if COORD_RE.match(text):
+            self.human_move(text.upper())
+            return
+
+        self.log_line(f"[red]Not a recognized coordinate or command:[/red] {text}")
+
+    # -- key bindings ---------------------------------------------------
+
+    def action_help(self) -> None:
+        """Bound to 'h' (the one letter kept as a global keybinding - see
+        the BINDINGS comment for why the others aren't). No engine call
+        involved - just toggles a panel, so this can run directly on the
+        main thread without going through the engine lock."""
+        self.log_line("[bold cyan]> h[/bold cyan]")
+        self.toggle_help()
+
+    def toggle_help(self) -> None:
+        """Show/hide the help panel - it always exists in the layout
+        (unlike the analysis bar's approach), so this just flips its
+        `display` property."""
+        panel = self.query_one("#help-panel", VerticalScroll)
+        panel.display = not panel.display
+
+    def _load_help_markdown(self) -> str:
+        """Read help.md (next to this script) for the help panel's
+        content - kept as a plain external file rather than hardcoded in
+        Python, so it can be edited without touching the code, and reads
+        naturally as Markdown instead of a hand-aligned text table."""
+        help_path = Path(__file__).parent / "help.md"
+        try:
+            return help_path.read_text(encoding="utf-8")
+        except OSError as exc:
+            return f"*Could not load help.md: {exc}*"
+
+    def clear_log(self) -> None:
+        """Thread-safe entry point - see `log_line()`'s equivalent note."""
+        self._ui(self._clear_log_now)
+
+    def _clear_log_now(self) -> None:
+        """Must run on the main thread - called via `clear_log()`."""
+        self.query_one("#log", RichLog).clear()
+
+    def action_quit(self) -> None:
+        """Bound to 'q'/Ctrl+C. Never waits on the engine here: if it's
+        stuck, kill it outright so the app can always exit immediately,
+        from the main thread, no matter what a worker thread is currently
+        blocked on."""
+        self.engine.kill()
+        if self.engine2 is not None:
+            self.engine2.kill()
+        if self.review_engine is not None:
+            self.review_engine.kill()
+        self.exit()
+
+    def on_unmount(self) -> None:
+        """Textual lifecycle hook, called on app shutdown - make sure
+        both engine processes (if any), the review engine (if reviewing),
+        and the log file handle are cleaned up regardless of how the app
+        is exiting."""
+        self.engine.kill()
+        if self.engine2 is not None:
+            self.engine2.kill()
+        if self.review_engine is not None:
+            self.review_engine.kill()
+        if self._log_file_handle is not None:
+            try:
+                self._log_file_handle.close()
+            except OSError:
+                pass
+
+
+_HELP_EPILOG = """\
+In-app commands (type into the input field + Enter):
+  D4, G16, ...      play a move at that coordinate
+  pass  (p)         pass
+  undo  (u)         undo the last exchange
+  resign [b|w]      resign the game (no shortcut, on purpose); in spectator mode, specify which side
+  genmove  (g)      play one move for whoever is to move (press again for the other side)
+  autoplay          repeatedly genmove until the game ends or 'break' stops it
+  break             stop a running autoplay after the current move finishes
+  analyze  (a)      short position analysis (KataGo/Leela Zero only)
+  autoanalyze       toggle silent analysis after every move, saved as SGF comments; flags costly moves (Blunder/Mistake/Inaccuracy)
+  graph             toggle the whole-game winrate graph, right-aligned in the analysis bar
+  new / newgame (n) start a fresh game (board + clock reset)
+  restart           restart the engine process (e.g. after a crash), replaying the game so far (not a new game)
+  savesgf/export [f]     save the game so far as an SGF file
+  loadsgf/import <file>  load an SGF file and replay it (resume or step through)
+  autosave          toggle saving the game to a fixed file after every move
+  review [n]        enter review mode at move n (default: latest), non-destructively
+  back/forward [n]  step n plies back/forward in review mode (default: 1)
+  exitreview        leave review mode, back to live play
+  /<gtp-command>    send a raw GTP command, e.g. /showboard, /final_score
+
+  clear / cls  (c)  clear the log panel
+  set <key> <val>   change a setting for the next game, e.g. 'set size 19'
+  saveconfig        save current settings as defaults for next launch
+  livegraph         toggle the live winrate bar/sparkline shown during analyze
+  help  (h)         toggle the help panel
+  quit  (q)         exit (Ctrl+C always works too, even if the engine hangs)
+
+Shorthand letters (g p u a n c q h) type visibly like any other character;
+whether a submitted single letter counts as the shorthand or as the start
+of a coordinate/word is decided once you press Enter and the app can see
+the whole input - see the in-app help panel ('h') for more detail.
+
+Examples:
+  # Basic game against Pachi, playing Black on a 9x9 board
+  python app.py --engine pachi
+
+  # GNU Go instead, 19x19, playing White
+  python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5 --color w
+
+  # 10 minutes main time + 3x30s Japanese byoyomi, engine resource-limited
+  python app.py --engine pachi --engine-args "threads=4,max_tree_size=500" \\
+      --main-time 600 --byoyomi-time 30 --byoyomi-periods 3
+
+  # Canadian byoyomi: 20 minutes main + 25 moves per 10-minute period
+  python app.py --engine pachi --main-time 1200 --time-system canadian \\
+      --byoyomi-time 600 --byoyomi-stones 25
+
+  # Fischer increment: 20 minutes main + 15s added back after every move
+  python app.py --engine pachi --main-time 1200 --time-system fischer \\
+      --fischer-increment 15
+
+  # Alert (bell) once running low, not just on turn changes
+  python app.py --engine pachi --main-time 600 --byoyomi-time 30 --byoyomi-periods 3 \\
+      --notify bell --low-time-seconds 60
+
+  # KataGo with analysis mode enabled
+  python app.py --engine katago --engine-args "gtp -model /path/to/YOUR_MODEL.bin.gz -config /path/to/YOUR_CONFIG.cfg" \\
+      --analyze-cmd kata-analyze --analyze-duration 4
+
+  # Try it out without a real engine installed
+  python app.py --engine python3 --engine-args "mock_engine.py"
+
+  # 4-stone handicap game, playing White (the stronger side moves first here)
+  python app.py --engine pachi --handicap 4 --komi 0.5 --color w
+
+  # Spectator mode: watch Pachi (Black) play KataGo (White)
+  # - use 'autoplay' once in-app to have both engines play continuously,
+  #   'break' to pause them, instead of pressing 'g' for every move
+  python app.py --engine pachi --engine2 katago \\
+      --engine2-args "gtp -model /path/to/YOUR_MODEL.bin.gz -config /path/to/YOUR_CONFIG.cfg"
+
+  # Alert (terminal bell) when it becomes your turn again
+  python app.py --engine pachi --main-time 600 --byoyomi-time 30 --byoyomi-periods 3 --notify bell
+
+  # Silent per-move analysis (saved as SGF comments) plus crash-safe autosave
+  # - use the 'graph' command anytime to see the whole game's winrate trend
+  # - costly moves get flagged as Blunder/Mistake/Inaccuracy automatically
+  python app.py --engine pachi --auto-analyze --autosave
+
+  # Stricter move-quality flagging (lower thresholds catch more, smaller drops)
+  python app.py --engine pachi --auto-analyze \\
+      --blunder-threshold 15 --mistake-threshold 7 --inaccuracy-threshold 3
+
+  # Using a config file for defaults instead - see gotui.example.json for
+  # an annotated template; copy it to ~/.gotui.json (the default path)
+  # and everything above just becomes:
+  python app.py
+
+See README.md / README_de.md for the full reference.
+"""
+
+
+def _validate_and_coerce_args(args: argparse.Namespace) -> None:
+    """Config-file values skip argparse's own type coercion and choices
+    checks - those only apply to actual CLI flags, since the config file
+    is just a plain dict loaded from JSON. Validate everything here too,
+    so a typo or wrong type in the config file produces one clear error
+    message at startup instead of a confusing failure, or worse, silent
+    incorrect behavior deep in the app (e.g. an invalid --color value
+    from a hand-edited config never matching either "B" or "W", which
+    would silently break whose-turn-is-it logic rather than raising)."""
+    errors: list[str] = []
+
+    def _as_int(name: str, minimum: int | None = None) -> None:
+        """Coerce `args.<name>` to int in place, recording an error
+        instead of raising if it's not a valid int or below `minimum`."""
+        try:
+            val = int(getattr(args, name))
+        except (TypeError, ValueError):
+            errors.append(f"{name} must be an integer, got {getattr(args, name)!r}")
+            return
+        if minimum is not None and val < minimum:
+            errors.append(f"{name} must be >= {minimum}, got {val}")
+            return
+        setattr(args, name, val)
+
+    def _as_float(name: str, minimum: float | None = None) -> None:
+        """Same as `_as_int()` but for float-valued settings."""
+        try:
+            val = float(getattr(args, name))
+        except (TypeError, ValueError):
+            errors.append(f"{name} must be a number, got {getattr(args, name)!r}")
+            return
+        if minimum is not None and val < minimum:
+            errors.append(f"{name} must be >= {minimum}, got {val}")
+            return
+        setattr(args, name, val)
+
+    _as_int("size", minimum=1)
+    _as_float("komi")
+    _as_int("handicap", minimum=0)
+    _as_float("genmove_timeout", minimum=0)
+    _as_float("main_time", minimum=0)
+    _as_float("byoyomi_time", minimum=0)
+    _as_int("byoyomi_periods", minimum=0)
+    _as_int("byoyomi_stones", minimum=1)
+    _as_float("fischer_increment", minimum=0)
+    _as_int("low_time_stones", minimum=1)
+    _as_float("low_time_seconds", minimum=0)
+    _as_float("blunder_threshold", minimum=0)
+    _as_float("mistake_threshold", minimum=0)
+    _as_float("inaccuracy_threshold", minimum=0)
+    _as_int("analyze_interval", minimum=1)
+    _as_float("analyze_duration", minimum=0.001)
+
+    color = str(args.color).lower()
+    if color not in ("b", "w"):
+        errors.append(f"color must be 'b' or 'w', got {args.color!r}")
+    else:
+        args.color = color
+
+    notify = str(args.notify).lower()
+    if notify not in ("off", "bell", "os", "both"):
+        errors.append(f"notify must be one of off/bell/os/both, got {args.notify!r}")
+    else:
+        args.notify = notify
+
+    time_system = str(args.time_system).lower()
+    if time_system not in ("japanese", "canadian", "fischer"):
+        errors.append(f"time_system must be one of japanese/canadian/fischer, got {args.time_system!r}")
+    else:
+        args.time_system = time_system
+
+    def _as_bool(name: str) -> None:
+        """Coerce `args.<name>` to bool in place - a config-file value
+        might be a literal "true"/"false" string (JSON has real booleans,
+        but a hand-edited config file could still get this wrong) rather
+        than an actual bool, unlike a CLI flag which argparse already
+        coerces correctly via BooleanOptionalAction."""
+        val = getattr(args, name)
+        if isinstance(val, bool):
+            return
+        if isinstance(val, str) and val.lower() in ("true", "false"):
+            setattr(args, name, val.lower() == "true")
+        else:
+            setattr(args, name, bool(val))
+
+    _as_bool("live_graph")
+    _as_bool("autoplay_auto_restart")
+    _as_bool("graph")
+    _as_bool("auto_analyze")
+    _as_bool("autosave")
+
+    _as_float("auto_analyze_duration", minimum=0.001)
+
+    if errors:
+        raise SystemExit(
+            "Invalid configuration (check your --config file or CLI flags):\n  "
+            + "\n  ".join(errors)
+        )
+
+
+def parse_args() -> argparse.Namespace:
+    """Parse CLI flags, then resolve any left unset (still None) against
+    the config file (see `_load_config_file`) and finally the hardcoded
+    defaults in `_CONFIGURABLE_DEFAULTS` - in that precedence order.
+    Config-file values are validated the same as CLI ones (see
+    `_validate_and_coerce_args`), since they skip argparse's own
+    type/choices checking."""
+    p = argparse.ArgumentParser(
+        description="Textual TUI for GTP Go engines",
+        epilog=_HELP_EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument(
+        "--version", action="version", version=f"%(prog)s {__version__}"
+    )
+    p.add_argument(
+        "--config",
+        default=DEFAULT_CONFIG_PATH,
+        help=f"JSON config file providing defaults for the options below "
+        f"(default: {DEFAULT_CONFIG_PATH}); any CLI flag you pass always "
+        f"overrides it. Use the in-app 'saveconfig' command to write your "
+        f"current settings there for next time.",
+    )
+    p.add_argument("--engine", default=None, help=f"engine binary name or path (default: {_CONFIGURABLE_DEFAULTS['engine']})")
+    p.add_argument(
+        "--engine-args",
+        default=None,
+        help=(
+            "extra CLI args for the engine binary, as ONE quoted string, "
+            "e.g. --engine-args \"--mode gtp\""
+        ),
+    )
+    p.add_argument(
+        "--engine2",
+        default=None,
+        help="a SECOND engine binary (name or path) to play White - enables "
+        "spectator mode: --engine plays Black, --engine2 plays White, and "
+        "you referee with 'g'/'pass'/etc. instead of playing yourself",
+    )
+    p.add_argument(
+        "--engine2-args",
+        default="",
+        help="extra CLI args for the second engine, same quoting as --engine-args",
+    )
+    p.add_argument("--size", type=int, default=None, help=f"board size (default: {_CONFIGURABLE_DEFAULTS['size']})")
+    p.add_argument("--komi", type=float, default=None, help=f"komi (default: {_CONFIGURABLE_DEFAULTS['komi']})")
+    p.add_argument(
+        "--handicap",
+        type=int,
+        default=None,
+        help="number of handicap stones for Black, placed via the engine's "
+        "'fixed_handicap' (default: 0 = even game); White moves first when set",
+    )
+    p.add_argument("--color", choices=["b", "w"], default=None, help="your color (default: b)")
+    p.add_argument(
+        "--genmove-timeout",
+        type=float,
+        default=None,
+        help="give up waiting for a single genmove after this many seconds "
+        "(default: 0 = disabled/unbounded); use this if an engine occasionally "
+        "thinks far past its own configured time budget or hangs outright - "
+        "the engine is considered compromised after a timeout, so 'restart' "
+        "is needed before continuing, but at least the app doesn't hang forever",
+    )
+    p.add_argument(
+        "--autoplay-auto-restart",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="if the engine itself fails (crash or genmove timeout) during "
+        "'autoplay', automatically restart it with a fresh game and keep "
+        "autoplaying instead of stopping (default: off) - useful for "
+        "unattended stress-testing of engine stability over many games; "
+        "never applies to a normal game end (resign, double pass, time "
+        "forfeit) or a manual 'break'",
+    )
+    p.add_argument(
+        "--log-file",
+        default=None,
+        help="path to append a plain-text copy of the log panel to (default: gotui.log); "
+        "pass an empty string to disable",
+    )
+
+    tc = p.add_argument_group("time control (optional, disabled by default)")
+    tc.add_argument("--main-time", type=float, default=None, help="main time per side in seconds (default: 0 = off)")
+    tc.add_argument(
+        "--time-system",
+        choices=["japanese", "canadian", "fischer"],
+        default=None,
+        help="which byoyomi/overtime style to use once main time runs out (default: "
+        "japanese) - 'japanese': one period, reset fresh every move, burned if a "
+        "single move exceeds it; 'canadian': a shared time budget across "
+        "--byoyomi-stones moves, only reset once all of them are completed within "
+        "it; 'fischer': no byoyomi at all - --fischer-increment is added back to "
+        "the main time budget after every completed move",
+    )
+    tc.add_argument("--byoyomi-time", type=float, default=None, help="seconds per byoyomi period (japanese) or per Canadian period (default: 0)")
+    tc.add_argument("--byoyomi-periods", type=int, default=None, help="number of byoyomi periods per side (japanese only; default: 0)")
+    tc.add_argument("--byoyomi-stones", type=int, default=None, help="moves per period (canadian only; default: 20)")
+    tc.add_argument("--fischer-increment", type=float, default=None, help="seconds added back to main time after every move (fischer only; default: 0)")
+    tc.add_argument("--low-time-stones", type=int, default=None, help="alert (via --notify) once down to this many stones left in a canadian period (default: 3)")
+    tc.add_argument("--low-time-seconds", type=float, default=None, help="alert (via --notify) once main time drops to this many seconds (fischer), or once in the last japanese period (default: 30)")
+
+    an = p.add_argument_group("analysis mode (KataGo / Leela Zero)")
+    an.add_argument(
+        "--analyze-cmd",
+        default=None,
+        help="streaming analysis GTP command (KataGo: kata-analyze, Leela Zero: lz-analyze)",
+    )
+    an.add_argument(
+        "--analyze-interval",
+        type=int,
+        default=None,
+        help="engine-side analysis update interval in centiseconds (default: 50 = 0.5s)",
+    )
+    an.add_argument(
+        "--analyze-duration",
+        type=float,
+        default=None,
+        help="seconds to let analysis run before stopping and showing results (default: 3.0)",
+    )
+    an.add_argument(
+        "--live-graph",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="show a live winrate bar/sparkline while analysis runs (default: on); "
+        "toggle at runtime with the 'livegraph' command",
+    )
+    p.add_argument(
+        "--graph",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="start with the whole-game winrate graph on, right-aligned in the "
+        "analysis bar (default: off; needs --auto-analyze to have data to show); "
+        "toggle at runtime with the 'graph' command",
+    )
+    p.add_argument(
+        "--notify",
+        choices=["off", "bell", "os", "both"],
+        default=None,
+        help="alert when it becomes your turn again (default: off) - 'bell' rings "
+        "the terminal bell, 'os' shows a desktop notification (macOS/Linux/Windows, "
+        "best-effort), 'both' does both; handy with a long time control where the "
+        "engine might think for minutes; toggle at runtime with 'set notify <value>'",
+    )
+    an.add_argument(
+        "--auto-analyze",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="silently analyze the position after every move (default: off) and "
+        "attach a one-line winrate comment to it in the SGF export - a full "
+        "post-game review instead of just a single snapshot; toggle at runtime "
+        "with 'autoanalyze'",
+    )
+    an.add_argument(
+        "--auto-analyze-duration",
+        type=float,
+        default=None,
+        help="seconds to spend on each automatic per-move analysis (default: 2.0, "
+        "shorter than --analyze-duration to keep normal play responsive)",
+    )
+    an.add_argument(
+        "--blunder-threshold",
+        type=float,
+        default=None,
+        help="percentage points of own-side winrate a move must cost (needs "
+        "--auto-analyze) to be flagged as a Blunder (default: 20)",
+    )
+    an.add_argument(
+        "--mistake-threshold",
+        type=float,
+        default=None,
+        help="percentage points of own-side winrate a move must cost to be "
+        "flagged as a Mistake (default: 10)",
+    )
+    an.add_argument(
+        "--inaccuracy-threshold",
+        type=float,
+        default=None,
+        help="percentage points of own-side winrate a move must cost to be "
+        "flagged as an Inaccuracy (default: 5)",
+    )
+    p.add_argument(
+        "--autosave",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="silently save the game to a fixed file after every move (default: "
+        "off), so a crash mid-game loses nothing - independent of the manual "
+        "savesgf/export; toggle at runtime with 'autosave'",
+    )
+    p.add_argument(
+        "--autosave-file",
+        default=None,
+        help="path to write the autosave to (default: autosave.sgf)",
+    )
+
+    args = p.parse_args()
+    config = _load_config_file(args.config)
+    for name, hardcoded in _CONFIGURABLE_DEFAULTS.items():
+        if getattr(args, name, None) is None:
+            setattr(args, name, config.get(name, hardcoded))
+    _validate_and_coerce_args(args)
+    return args
+
+
+def main() -> None:
+    """Entry point: parse args, build the GoTUI app, run it."""
+    args = parse_args()
+    app = GoTUI(
+        engine_path=args.engine,
+        engine_args=shlex.split(args.engine_args),
+        size=args.size,
+        komi=args.komi,
+        handicap=args.handicap,
+        genmove_timeout=args.genmove_timeout,
+        autoplay_auto_restart=args.autoplay_auto_restart,
+        human_color=args.color,
+        main_time=args.main_time,
+        byoyomi_time=args.byoyomi_time,
+        byoyomi_periods=args.byoyomi_periods,
+        time_system=args.time_system,
+        byoyomi_stones=args.byoyomi_stones,
+        fischer_increment=args.fischer_increment,
+        low_time_stones=args.low_time_stones,
+        low_time_seconds=args.low_time_seconds,
+        analyze_cmd=args.analyze_cmd,
+        analyze_interval=args.analyze_interval,
+        analyze_duration=args.analyze_duration,
+        live_graph=args.live_graph,
+        graph=args.graph,
+        notify=args.notify,
+        auto_analyze=args.auto_analyze,
+        auto_analyze_duration=args.auto_analyze_duration,
+        blunder_threshold=args.blunder_threshold,
+        mistake_threshold=args.mistake_threshold,
+        inaccuracy_threshold=args.inaccuracy_threshold,
+        autosave=args.autosave,
+        autosave_file=args.autosave_file,
+        log_file=args.log_file or None,
+        config_path=args.config,
+        engine2_path=args.engine2,
+        engine2_args=shlex.split(args.engine2_args) if args.engine2_args else [],
+    )
+    app.run()
+
+
+if __name__ == "__main__":
+    main()

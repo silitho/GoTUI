@@ -1,0 +1,121 @@
+{
+  // Example config file for GoTUI. Copy this to ~/.gotui.json (the
+  // default path) - or pass --config /path/to/this/file - to use it as
+  // your defaults. Any CLI flag you pass always overrides the matching
+  // setting here for that one run. You can also generate/update this
+  // file automatically from your current session's settings with the
+  // in-app 'saveconfig' command, instead of hand-editing it.
+  //
+  // Comments (like this one) are allowed here (JSON itself doesn't
+  // support them, but this app strips // line comments before parsing).
+  // Remove any line you don't want to override - it'll fall back to the
+  // app's own built-in default instead.
+
+  // Engine binary name or path, and its arguments as ONE string.
+  "engine": "pachi",
+  "engine_args": "threads=4,max_tree_size=500",
+
+  // A SECOND engine to play White, enabling spectator mode (leave this
+  // out entirely for normal human-vs-engine play). See the "Spectator
+  // mode" section of the README.
+  // "engine2": "katago",
+  // "engine2_args": "gtp -model /path/to/YOUR_MODEL.bin.gz -config /path/to/YOUR_CONFIG.cfg",
+
+  // Board size and komi.
+  "size": 9,
+  "komi": 6.5,
+
+  // Handicap stones for Black (0 = even game). White moves first when
+  // this is set - see the "Handicap" section of the README.
+  "handicap": 0,
+
+  // Your color: "b" or "w".
+  "color": "b",
+
+  // Plain-text copy of the whole log panel, appended on every run.
+  // Empty string disables it.
+  "log_file": "gotui.log",
+
+  // Time control (all 0 = no time control / unlimited thinking time).
+  // "time_system" picks the overtime style once main_time runs out:
+  //   "japanese" (default): one period, reset fresh every move, burned
+  //     if a single move exceeds it - uses byoyomi_time + byoyomi_periods.
+  //   "canadian": a shared time budget across byoyomi_stones moves, only
+  //     reset once all of them are completed within it - uses
+  //     byoyomi_time + byoyomi_stones (byoyomi_periods is ignored).
+  //   "fischer": no byoyomi at all - fischer_increment is added back to
+  //     main_time after every completed move (byoyomi_* is ignored).
+  "main_time": 600,
+  "time_system": "japanese",
+  "byoyomi_time": 30,
+  "byoyomi_periods": 3,
+  "byoyomi_stones": 20,
+  "fischer_increment": 0,
+
+  // Give up waiting on a single genmove after this many seconds instead
+  // of waiting forever (0 = disabled). Useful if an engine occasionally
+  // hangs or thinks far past its own configured time budget - see
+  // "Recovering from a stuck engine" in the README. Set this somewhat
+  // above your actual time budget (main_time + byoyomi_time *
+  // byoyomi_periods) so it only fires when something is genuinely wrong.
+  "genmove_timeout": 0,
+
+  // If the engine itself fails (crash or genmove_timeout) during
+  // 'autoplay', automatically restart it with a fresh game and keep
+  // autoplaying instead of stopping - handy for unattended stress-
+  // testing of engine stability over many games. Never applies to a
+  // normal game end (resign, double pass, time forfeit) or 'break'.
+  "autoplay_auto_restart": false,
+
+  // Streaming analysis (KataGo: "kata-analyze", Leela Zero/Pachi:
+  // "lz-analyze"). The app auto-detects and falls back to the other one
+  // if the configured command isn't supported, but setting the right
+  // one directly skips that detection step.
+  "analyze_cmd": "kata-analyze",
+  "analyze_interval": 50,
+  "analyze_duration": 3.0,
+
+  // Live winrate bar/sparkline shown while analysis runs.
+  "live_graph": true,
+
+  // Whole-game winrate graph, right-aligned in the analysis bar - a
+  // persistent toggle (unlike live_graph above) that keeps updating as
+  // auto_analyze collects more data. Needs auto_analyze on to have
+  // anything to show.
+  "graph": false,
+
+  // Alert when it becomes your turn again - handy with a long time
+  // control where the engine might think for minutes. One of:
+  // "off" (default), "bell" (terminal bell), "os" (desktop notification,
+  // best-effort on macOS/Linux/Windows), "both".
+  "notify": "off",
+
+  // The same "notify" mechanism also fires independently on a shrinking
+  // time budget, not just a turn change: japanese fires on the last
+  // remaining byoyomi period; canadian fires once down to this many
+  // stones left in the current period; fischer fires once main time
+  // drops to this many seconds.
+  "low_time_stones": 3,
+  "low_time_seconds": 30.0,
+
+  // Silently analyze the position after every move (yours and the
+  // engine's) and attach a one-line winrate comment to it in the SGF
+  // export - a full post-game review instead of just a single snapshot.
+  // Uses analyze_cmd above. auto_analyze_duration is deliberately
+  // shorter than analyze_duration, to keep normal play responsive.
+  "auto_analyze": false,
+  "auto_analyze_duration": 2.0,
+
+  // With auto_analyze on, flag moves that cost their own side at least
+  // this many percentage points of winrate (KaTrain-style Blunder/
+  // Mistake/Inaccuracy) - both in the log and in the SGF comment.
+  "blunder_threshold": 20.0,
+  "mistake_threshold": 10.0,
+  "inaccuracy_threshold": 5.0,
+
+  // Silently save the game to a fixed file after every move, so a crash
+  // of the app or the engine mid-game loses nothing - independent of the
+  // manual savesgf/export.
+  "autosave": false,
+  "autosave_file": "autosave.sgf"
+}

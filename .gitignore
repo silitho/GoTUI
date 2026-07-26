@@ -1,0 +1,43 @@
+# --- Python virtual environments ---
+.venv/
+venv/
+env/
+ENV/
+
+# --- Python bytecode / caches ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+
+# --- Runtime-generated files from this app ---
+# Default and custom log files (--log-file)
+go_tui.log
+*.log
+
+# Auto-timestamped SGF exports (sgf/export/savesgf without a filename)
+game_*.sgf
+
+# Local config file (--config / saveconfig), typically at ~/.gotui.json,
+# but ignore a project-local copy too in case one ends up here (may
+# contain machine-specific paths like model/config file locations)
+.gotui.json
+
+# --- Editors / IDEs ---
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# --- OS cruft ---
+.DS_Store
+Thumbs.db
+
+# --- Packaging / build artifacts (not currently used, but harmless to ignore) ---
+build/
+dist/
+*.egg
+
+# --- AI Agents ---
+CLAUDE.md
+AGENTS.md

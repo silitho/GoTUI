@@ -1,0 +1,41 @@
+Type a command below and press Enter. The letter in parentheses is a
+shorthand for the full word - it also needs Enter, it doesn't fire on
+its own (see the README for why).
+
+## Game
+
+- **D4, G16, ...** - play a move at that coordinate
+- **pass** (p) - pass
+- **undo** (u) - undo the last exchange
+- **resign** *[b|w]* - resign the game (no shortcut - can't resign by accident); in spectator mode, specify which side ("resign b" / "resign w")
+- **genmove** (g) - play one move for whoever is to move (press again for the other side)
+- **autoplay** - repeatedly genmove until the game ends or `break` stops it (both sides in normal mode, alternating engines in spectator mode)
+- **break** - stop a running autoplay after the current move finishes
+- **analyze** (a) - short position analysis (KataGo/Leela Zero only)
+- **autoanalyze** - toggle silent analysis after every move, saved as SGF comments; also flags costly moves (Blunder/Mistake/Inaccuracy)
+- **graph** - toggle the whole-game winrate graph, shown right-aligned in the analysis bar (needs autoanalyze); stays on and keeps updating until toggled off again
+- **new / newgame** (n) - start a fresh game (board + clock reset)
+- **restart** - restart the engine process (if it crashed; no shortcut), replaying the game so far (not a new game)
+- **savesgf / export** - save the game so far as an SGF file (optional filename arg)
+- **loadsgf / import** *<file>* - load an SGF file and replay it (resume or step through a game)
+- **autosave** - toggle saving the game to a fixed file after every move
+- **review** *[n]* - enter review mode at move n (default: the latest), non-destructively
+- **back / forward** *[n]* - step n plies back/forward while in review mode (default: 1)
+- **exitreview** - leave review mode, back to live play
+- **/&lt;gtp-command&gt;** - send a raw GTP command, e.g. `/showboard`, `/final_score`
+
+## Application
+
+- **clear / cls** (c) - clear the log panel
+- **set** *<key> <val>* - change a setting for the next game, e.g. `set size 19`
+- **saveconfig** - save current settings as defaults for next launch
+- **livegraph** - toggle the live winrate bar/sparkline during analyze
+- **set notify** *<val>* - alert when it's your turn again: off/bell/os/both
+- **help** (h) - toggle this panel
+- **quit** (q) - exit (Ctrl+C always works too, even if the engine hangs)
+
+---
+
+*Tip: PageUp/PageDown scroll the log panel right from this input field
+(clicking the scrollbar itself is unreliable in many terminals). This
+help panel scrolls too, if it doesn't all fit at once.*
