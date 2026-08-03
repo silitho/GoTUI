@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "GoTUI",
+  "project_id": "c6acffb6-da81-46fe-ac72-f84e5407436f"
+}
