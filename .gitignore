@@ -39,11 +39,21 @@ dist/
 *.egg
 
 # --- AI Agents ---
+.agents/
+.claude/
+.codex/
 CLAUDE.md
 AGENTS.md
 
 # Beads / Dolt files (added by bd init)
 .dolt/
 *.db
+.beads/
 .beads-credential-key
 .beads/proxieddb/
+
+# Bernstein (added by Bernstein init)
+bernstein.yaml
+.sdd/
+.sdd/runtime/
+templates/
