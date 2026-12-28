@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.39.5] - 2026-12-28
+
+### Changed
+- **`graph` works while the engine is busy**, including during `autoplay`.
+
 ## [1.39.4] - 2026-12-28
 
 ### Changed
