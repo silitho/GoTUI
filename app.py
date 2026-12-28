@@ -93,6 +93,7 @@ from rich.text import Text as RichText
 
 from gtp_engine import EngineError, GTPEngine
 from gtp_engine import API_VERSION as _GTP_ENGINE_API_VERSION
+import board_view
 
 DEFAULT_CONFIG_PATH = os.path.expanduser("~/.gotui.json")
 
@@ -107,6 +108,7 @@ _CONFIGURABLE_DEFAULTS = {
     "genmove_timeout": 0.0,
     "autoplay_auto_restart": False,
     "color": "b",
+    "board": "classic",
     "log_file": "gotui.log",
     "main_time": 0.0,
     "byoyomi_time": 0.0,
@@ -164,7 +166,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.38.0"
+__version__ = "1.39.0"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -365,6 +367,7 @@ class GoTUI(App):
         genmove_timeout: float = 0.0,
         log_file: str | None = "gotui.log",
         config_path: str = DEFAULT_CONFIG_PATH,
+        board_style: str = "classic",
         engine2_path: str | None = None,
         engine2_args: list[str] | None = None,
     ):
@@ -381,6 +384,9 @@ class GoTUI(App):
         color in question."""
         super().__init__()
         self.config_path = config_path
+        #: "classic" (the engine's showboard text) or "graphic" (board_view).
+        self.board_style = board_style
+        self._last_board_text: str | None = None
         self.engine = GTPEngine(engine_path, engine_args)
         self.engine2 = GTPEngine(engine2_path, engine2_args or []) if engine2_path else None
         self.spectator_mode = self.engine2 is not None
@@ -782,7 +788,14 @@ class GoTUI(App):
         """Must run on the main thread - called via `self._ui(...)`,
         never directly from a worker thread doing engine I/O."""
         board = self.query_one("#board", Static)
-        if board_text:
+        self._last_board_text = board_text
+        if board_text and self.board_style == "graphic":
+            history = self.move_history
+            if self.review_mode:
+                history = history[:self.review_ply]
+            last_move = history[-1][1] if history else None
+            board.update(board_view.render(board_text, last_move) or board_text)
+        elif board_text:
             board.update(board_text)
         else:
             board.update("(engine does not support showboard)")
@@ -1479,6 +1492,10 @@ class GoTUI(App):
             self.log_line(f"{self._color_name(color)} plays [bold]{move.upper()}[/bold].{timing_note}")
             self.pass_streak = 0
             self.move_history.append((color, move.upper()))
+        if self.board_style == "graphic":
+            # The board was fetched before this move was recorded: redraw
+            # so the last-move highlight points at it.
+            self._ui(self._update_board_widget, self._last_board_text)
 
         self.side_to_move = other
         if self.pass_streak >= 2:
@@ -1977,6 +1994,7 @@ class GoTUI(App):
             "genmove_timeout": self.genmove_timeout,
             "autoplay_auto_restart": self.autoplay_auto_restart,
             "color": self.human_color.lower(),
+            "board": self.board_style,
             "log_file": self.log_file_path or "",
             "main_time": self._initial_main_time,
             "byoyomi_time": self._initial_byo_time,
@@ -2908,6 +2926,10 @@ def _validate_and_coerce_args(args: argparse.Namespace) -> None:
             return
         setattr(args, name, val)
 
+    args.board = _board_style(args.board)
+    if args.board not in ("classic", "graphic"):
+        errors.append(f"board must be 'classic' or 'graphic', got {args.board!r}")
+
     _as_int("size", minimum=1)
     _as_float("komi")
     _as_int("handicap", minimum=0)
@@ -2972,6 +2994,14 @@ def _validate_and_coerce_args(args: argparse.Namespace) -> None:
         )
 
 
+def _board_style(value):
+    """Normalize a --board value, accepting the German spellings too."""
+    if not isinstance(value, str):
+        return value
+    value = value.lower()
+    return {"klassisch": "classic", "grafisch": "graphic"}.get(value, value)
+
+
 def parse_args() -> argparse.Namespace:
     """Parse CLI flags, then resolve any left unset (still None) against
     the config file (see `_load_config_file`) and finally the hardcoded
@@ -3026,6 +3056,15 @@ def parse_args() -> argparse.Namespace:
         "'fixed_handicap' (default: 0 = even game); White moves first when set",
     )
     p.add_argument("--color", choices=["b", "w"], default=None, help="your color (default: b)")
+    p.add_argument(
+        "--board",
+        type=_board_style,
+        choices=["classic", "graphic"],
+        default=None,
+        help="how to draw the board (default: classic) - 'classic' shows the "
+        "engine's showboard text as is, 'graphic' draws a wooden board with "
+        "grid lines and round stones",
+    )
     p.add_argument(
         "--genmove-timeout",
         type=float,
@@ -3188,6 +3227,7 @@ def main() -> None:
         genmove_timeout=args.genmove_timeout,
         autoplay_auto_restart=args.autoplay_auto_restart,
         human_color=args.color,
+        board_style=args.board,
         main_time=args.main_time,
         byoyomi_time=args.byoyomi_time,
         byoyomi_periods=args.byoyomi_periods,

@@ -2,7 +2,7 @@
 
 *[English version](./README.md)*
 
-**Version 1.38.0** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
+**Version 1.39.0** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
 
 Eine schlanke Terminal-UI zum Go-Spielen gegen jede Engine, die das
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/) spricht:
@@ -157,6 +157,7 @@ Optionen:
 | `--genmove-timeout` | 0 (aus)      | Wartezeit auf einen einzelnen `genmove` in Sekunden, statt unbegrenzt zu warten (siehe [Umgang mit hängender Engine](#umgang-mit-hängender-engine)) |
 | `--autoplay-auto-restart` | aus    | wenn die Engine während `autoplay` versagt (Absturz/Timeout), neu starten und die Partie fortsetzen statt zu stoppen (siehe [Autoplay](#autoplay)) |
 | `--color`           | b            | deine Farbe (`b` oder `w`)                       |
+| `--board`           | classic      | `classic` zeigt den `showboard`-Text der Engine, `graphic` zeichnet ein Holzbrett mit Gitterlinien, runden Steinen und markiertem letztem Zug (auch `klassisch`/`grafisch`; liest GNU Go, Pachi, KataGo und Leela Zero, sonst erscheint der Text) |
 | `--log-file`        | gotui.log    | Datei, in die eine Klartext-Kopie des kompletten Log-Panels (Eingaben, Meldungen, GTP-Verkehr) angehängt wird (leerer String = deaktiviert) |
 | `--main-time`       | 0 (aus)      | Grundbedenkzeit pro Seite in Sekunden            |
 | `--time-system`     | japanese     | `japanese`, `canadian` oder `fischer` (siehe [Zeitkontrolle](#zeitkontrolle)) |
@@ -869,6 +870,7 @@ python app.py --engine python3 --engine-args "testing/mock_engine.py" \
 GoTUI/
 ├── app.py                  die Textual-App
 ├── gtp_engine.py            minimaler GTP-Client
+├── board_view.py            grafische Brettansicht (--board graphic)
 ├── help.md                  Inhalt des In-App-Hilfe-Panels
 ├── gotui.example.json       kommentierte Konfigurationsdatei-Vorlage
 ├── requirements.txt         die eine Python-Abhängigkeit (textual)
@@ -931,9 +933,6 @@ abzustürzen.
 
 ## Nächste Ausbaustufen (falls gewünscht)
 
-- Eigenes Board-Rendering statt `showboard`-Text (Unicode-Steine, Sternpunkte,
-  Koordinatenbeschriftung im eigenen Stil) — dafür bräuchte man doch eigene
-  Zug-/Gefangenen-Logik oder man parst `showboard` in eine Datenstruktur.
 - Interaktive Zählung: tote Steine vor `final_score` selbst markieren,
   statt dem Totstein-Urteil der Engine bedingungslos zu vertrauen.
 - Ein kleiner Turnier-/Round-Robin-Läufer auf Basis des Zuschauermodus:

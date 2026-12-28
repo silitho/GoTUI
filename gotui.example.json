@@ -32,6 +32,10 @@
   // Your color: "b" or "w".
   "color": "b",
 
+  // Board view: "classic" (the engine's showboard text) or "graphic"
+  // (wooden board with grid lines and round stones).
+  "board": "classic",
+
   // Plain-text copy of the whole log panel, appended on every run.
   // Empty string disables it.
   "log_file": "gotui.log",

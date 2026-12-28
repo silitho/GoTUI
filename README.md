@@ -2,7 +2,7 @@
 
 *[Deutsche Version](./README_de.md)*
 
-**Version 1.38.0** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
+**Version 1.39.0** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
 
 A lightweight terminal UI for playing Go against any engine that speaks the
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/): Pachi,
@@ -154,6 +154,7 @@ Options:
 | `--genmove-timeout` | 0 (off)      | give up on a single `genmove` after N seconds instead of waiting forever (see [Recovering from a stuck engine](#recovering-from-a-stuck-engine)) |
 | `--autoplay-auto-restart` | off    | if the engine fails (crash/timeout) during `autoplay`, restart it and keep the game going instead of stopping (see [Autoplay](#autoplay)) |
 | `--color`           | b            | your color (`b` or `w`)                          |
+| `--board`           | classic      | `classic` shows the engine's `showboard` text, `graphic` draws a wooden board with grid lines, round stones and the last move highlighted (understands GNU Go, Pachi, KataGo and Leela Zero; otherwise the text is shown) |
 | `--log-file`        | gotui.log    | file to append a plain-text copy of the whole log panel to (your input, GoTUI's own messages, and the raw GTP exchange - empty string = disabled) |
 | `--main-time`       | 0 (off)      | main time per side, in seconds                   |
 | `--time-system`     | japanese     | `japanese`, `canadian`, or `fischer` (see [Time control](#time-control)) |
@@ -823,6 +824,7 @@ python app.py --engine python3 --engine-args "testing/mock_engine.py" \
 GoTUI/
 ├── app.py                  the Textual app
 ├── gtp_engine.py            minimal GTP client
+├── board_view.py            graphic board view (--board graphic)
 ├── help.md                  in-app help panel content
 ├── gotui.example.json       annotated config file template
 ├── requirements.txt         the one Python dependency (textual)
@@ -881,9 +883,6 @@ rather than crashing.
 
 ## Possible next steps (if wanted)
 
-- Custom board rendering instead of `showboard` text (Unicode stones, star
-  points, custom coordinate labels) — would need either its own
-  move/capture logic, or parsing `showboard` into a data structure.
 - Interactive scoring: mark dead stones before `final_score`, instead of
   trusting the engine's own dead-stone judgment unconditionally.
 - A small tournament/round-robin runner on top of spectator mode: play N

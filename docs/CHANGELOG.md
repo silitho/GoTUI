@@ -3,6 +3,16 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.39.0] - 2026-12-28
+
+### Added
+- **`--board graphic`** draws the board as a wooden board with grid lines,
+  star points, round stones and the last move highlighted. The position is
+  still read from the engine's `showboard` output (new module
+  `board_view.py`); if that output can't be read, the text is shown as
+  before. Default stays `classic`. Also settable as `"board"` in the config
+  file and written by `saveconfig`.
+
 ## [1.38.0] - 2026-07-24
 
 ### Changed
