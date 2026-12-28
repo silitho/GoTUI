@@ -241,6 +241,18 @@ class GTPEngine:
             payload = (payload + "\n" + rest[0]).strip("\n")
         return GTPResponse(ok=(status == "="), text=payload.strip("\n"), raw=raw)
 
+    def _read_stream_end(self, timeout: float) -> None:
+        """Discard everything up to and including the next blank line: what
+        is still in flight of an interrupted analyze stream."""
+        deadline = time.monotonic() + timeout
+        while True:
+            remaining = deadline - time.monotonic()
+            line = self._readline(remaining) if remaining > 0 else ""
+            if line == "":
+                raise self._timeout_or_crash_error("timed out waiting for the analysis to stop")
+            if not line.strip():
+                return
+
     # -- public API ---------------------------------------------------
 
     def send(self, command: str, timeout: float | None = None) -> GTPResponse:
@@ -444,7 +456,12 @@ class GTPEngine:
         # panel instead of the play command's own - empty - response,
         # followed by the next `showboard` misreading yet another stale
         # fragment and showing "(engine does not support showboard)").
-        self._read_response(self.ANALYZE_HANDSHAKE_TIMEOUT)  # the analyze command's own closing ack - discarded
+        # The closing ack is read up to its blank line, NOT with
+        # `_read_response()`: KataGo's is nothing but that blank line (its
+        # "=" already led the first streamed line), which `_read_response()`
+        # would skip as a stray one - and then take the follow-up's response
+        # for the ack and time out waiting for a second one.
+        self._read_stream_end(self.ANALYZE_HANDSHAKE_TIMEOUT)
         follow_resp = self._read_response(self.ANALYZE_HANDSHAKE_TIMEOUT)  # the real follow_up response
         return info_lines, True, follow_resp
 

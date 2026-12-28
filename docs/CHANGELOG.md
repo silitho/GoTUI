@@ -3,6 +3,21 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.43.0] - 2026-12-28
+
+### Added
+- **Territory estimate on the board**: `territory` (`te`) shows who is likely
+  to own which point and which stones look dead, updated after every move
+  (KataGo).
+- **Restricted analysis**: `analyze avoid <points>` and `analyze allow
+  <points>`, with rectangles such as `A1:E5` (KataGo).
+
+### Fixed
+- **Analysis could time out with KataGo** ("engine process may have died"):
+  when no output was in flight at the moment the analysis was stopped, the
+  app took the board for KataGo's empty closing line and waited for a second
+  response.
+
 ## [1.42.2] - 2026-12-28
 
 ### Fixed

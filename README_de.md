@@ -2,7 +2,7 @@
 
 *[English version](./README.md)*
 
-**Version 1.42.2** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
+**Version 1.43.0** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
 
 Eine schlanke Terminal-UI zum Go-Spielen gegen jede Engine, die das
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/) spricht:
@@ -200,6 +200,8 @@ python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
 - `autoplay` → wiederholt genmove ausführen, bis die Partie endet oder `break` stoppt - die Engine spielt im Normalmodus beide Seiten, im Zuschauermodus wechseln sich beide Engines ab (siehe [Autoplay](#autoplay))
 - `break` → laufendes `autoplay` stoppen, nach Abschluss des aktuellen Zugs
 - `analyze` → kurze Stellungsanalyse (siehe unten; KataGo, Leela Zero und Pachi)
+- `analyze avoid <Punkte>` / `analyze allow <Punkte>` → ohne diese nächsten Züge analysieren, oder nur diese (KataGo; siehe [Analyse einschränken](#analyse-einschränken))
+- `territory` → geschätztes Gebiet auf dem Brett ein-/ausschalten (KataGo; siehe [Gebietsanzeige](#gebietsanzeige))
 - `autoanalyze` → stille Zuganalyse als SGF-Kommentare ein-/ausschalten (siehe [Automatische Zuganalyse](#automatische-zuganalyse))
 - `graph` → Ganzpartie-Winrate-Graph rechtsbündig im Analyse-Balken ein-/ausschalten (siehe [Winrate-Graph](#winrate-graph); braucht `autoanalyze`) - bleibt an, bis erneut ausgeschaltet
 - `new` / `newgame` → neues Spiel starten (Brett + Uhr zurückgesetzt, gleiche Engine-Sitzung/-Einstellungen)
@@ -235,6 +237,7 @@ Kommando:
 | `c` | `clear` | `b` / `f` | `back` / `forward` |
 | `h` | `help` | `er` | `exitreview` |
 | `q` | `quit` | `sc` | `saveconfig` |
+| `te` | `territory` | | |
 
 `resign` und `restart` haben absichtlich keines.
 
@@ -412,6 +415,33 @@ jederzeit per Befehl `livegraph` umschaltbar. Die Sparkline skaliert sich
 automatisch auf die tatsächlich aufgetretene Wertespanne (nicht fest auf
 0–100%), damit sie auch bei realistisch kleinen Schwankungen (meist nur
 wenige Prozentpunkte) empfindlich bleibt, statt diese plattzuwalzen.
+
+### Analyse einschränken
+
+Mit KataGo lässt sich eingrenzen, welchen **nächsten Zug** die Analyse
+betrachtet:
+
+```
+a avoid D4 Q16       was gibt es außer diesen beiden?
+a allow A1:E5        nur Züge in diesem Rechteck
+a allow C3 G7:H8     Punkte und Rechtecke lassen sich mischen
+```
+
+Punkte werden durch Leerzeichen oder Kommas getrennt; `X:Y` ist das Rechteck
+zwischen zwei Ecken. Genutzt wird `avoid`/`allow` von `kata-analyze`; andere
+Engines bekommen eine Meldung, dass sie das nicht können. Die automatische
+Zuganalyse ist nie eingeschränkt.
+
+### Gebietsanzeige
+
+`territory` (oder `te`) zeigt, wem welcher Punkt voraussichtlich gehören wird,
+und aktualisiert sich nach jedem Zug, bis man es wieder ausschaltet. Ein
+großes Kästchen ist ein klar dieser Farbe zugeordneter Punkt, ein kleines
+neigt dorthin, und `✕` markiert einen Stein, der voraussichtlich tot ist.
+Dafür braucht es KataGo (`ownership` von `kata-analyze`); solange die Anzeige
+an ist, wird auch bei `--board classic` das grafische Brett gezeichnet. Es ist
+eine Schätzung aus einer kurzen Suche (`--auto-analyze-duration`), nicht das
+Endergebnis.
 
 ## Automatische Zuganalyse
 
@@ -956,10 +986,6 @@ abzustürzen.
   N Partien automatisch zwischen zwei (oder mehr) Engines mit
   wechselnden Farben spielen und Sieg/Niederlage/Ergebnis mitzählen —
   nützlich, um Spielstärke rigoroser zu vergleichen als mit nur einer Partie.
-- Ein Territorium-/Besitz-Overlay auf dem Brett anhand von KataGos
-  `ownership`-Analysefeld (eine Pro-Punkt-Schätzung, wem er wahrscheinlich
-  gehört) — für ein grobes visuelles Gefühl fürs Ergebnis, ohne auf
-  `final_score` zu warten.
 - **SGF-Varianten/Spielbaum-Unterstützung**: `loadsgf` spielt aktuell nur
   die Hauptlinie nach (siehe [SGF-Import](#sgf-import) für die aktuelle
   Einschränkung) — eine echte Lücke gegenüber Sabaki/GoGUI, die beide

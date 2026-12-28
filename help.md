@@ -12,6 +12,8 @@ its own (see the README for why).
 - **autoplay** (ap) - repeatedly genmove until the game ends or `break` stops it (both sides in normal mode, alternating engines in spectator mode)
 - **break** (br) - stop a running autoplay after the current move finishes
 - **analyze** (a) - short position analysis (KataGo, Leela Zero, Pachi)
+- **analyze avoid / allow** *<points>* - analyze without these next moves, or only these (KataGo), e.g. `a avoid D4 E5`, `a allow A1:E5`
+- **territory** (te) - toggle who is likely to own which point, drawn on the board and updated after every move (KataGo)
 - **autoanalyze** (aa) - toggle silent analysis after every move, saved as SGF comments; also flags costly moves (Blunder/Mistake/Inaccuracy)
 - **graph** (gr) - toggle the whole-game winrate graph, shown right-aligned in the analysis bar (needs autoanalyze); stays on and keeps updating until toggled off again
 - **new / newgame** (n) - start a fresh game (board + clock reset)

@@ -2,7 +2,7 @@
 
 *[Deutsche Version](./README_de.md)*
 
-**Version 1.42.2** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
+**Version 1.43.0** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
 
 A lightweight terminal UI for playing Go against any engine that speaks the
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/): Pachi,
@@ -197,6 +197,8 @@ python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
 - `autoplay` → repeatedly genmove until the game ends or `break` stops it - the engine plays both sides in normal mode, both engines alternate in spectator mode (see [Autoplay](#autoplay))
 - `break` → stop a running autoplay, after the current move finishes
 - `analyze` → a short position analysis (see below; KataGo, Leela Zero and Pachi)
+- `analyze avoid <points>` / `analyze allow <points>` → analyze without these next moves, or only these (KataGo; see [Restricting the analysis](#restricting-the-analysis))
+- `territory` → toggle the estimated territory on the board (KataGo; see [Territory estimate](#territory-estimate))
 - `autoanalyze` → toggle silent per-move analysis saved as SGF comments (see [Automatic per-move analysis](#automatic-per-move-analysis))
 - `graph` → toggle the whole-game winrate graph, right-aligned in the analysis bar (see [Winrate graph](#winrate-graph); needs `autoanalyze`) - stays on until toggled off again
 - `new` / `newgame` → start a new game (board + clock reset, same engine session/settings)
@@ -231,6 +233,7 @@ Shorthands, each followed by `Enter`, exactly like the full word:
 | `c` | `clear` | `b` / `f` | `back` / `forward` |
 | `h` | `help` | `er` | `exitreview` |
 | `q` | `quit` | `sc` | `saveconfig` |
+| `te` | `territory` | | |
 
 `resign` and `restart` deliberately have none.
 
@@ -398,6 +401,31 @@ command. The sparkline auto-scales to whatever range of values actually
 occurred (not a fixed 0-100%), so it stays sensitive to realistic small
 fluctuations (typically just a few percentage points) instead of
 flattening them out.
+
+### Restricting the analysis
+
+With KataGo you can narrow down which **next move** the analysis looks at:
+
+```
+a avoid D4 Q16       what else is there besides these two?
+a allow A1:E5        only moves in this rectangle
+a allow C3 G7:H8     points and rectangles can be mixed
+```
+
+Points are separated by spaces or commas; `X:Y` is the rectangle between two
+corners. This uses `kata-analyze`'s `avoid`/`allow`; other engines get a
+message saying they can't do it. The automatic per-move analysis is never
+restricted.
+
+### Territory estimate
+
+`territory` (or `te`) shows who is likely to end up with which point, and
+updates after every move until you switch it off. A large square is a point
+that clearly belongs to that colour, a small one leans that way, and `✕` marks
+a stone expected to be dead. It needs KataGo (`ownership` of `kata-analyze`)
+and always draws the graphic board while it is on, even with `--board classic`.
+It is an estimate from a short search (`--auto-analyze-duration`), not the
+final score.
 
 ## Automatic per-move analysis
 
@@ -906,9 +934,6 @@ rather than crashing.
   games automatically between two (or more) engines with alternating
   colors, tracking a win/loss/score tally - useful for comparing engine
   strength more rigorously than a single game.
-- A territory/ownership overlay on the board using KataGo's `ownership`
-  analysis field (a per-point estimate of who's likely to control it),
-  for a rough visual sense of the score without waiting for `final_score`.
 - **SGF variations/game-tree support**: `loadsgf` currently only replays
   the main line (see [SGF import](#sgf-import) for the current
   limitation) - a real gap next to Sabaki/GoGUI, which both support

@@ -32,6 +32,11 @@ WHITE = "#ffffff"
 LAST_BLACK = "#a01810"
 LAST_WHITE = "#ff8a70"
 MARK_LABEL = "bold #ff5a4a"
+# Territory estimate: from |ownership| SURE a point counts as clearly
+# someone's (large square), from LIKELY as leaning that way (small square).
+SURE = 0.6
+LIKELY = 0.3
+DEAD = "✕"  # a stone expected to end up as the other side's territory
 
 
 def parse(text: str) -> tuple[list[list[str]], list[str]] | None:
@@ -119,10 +124,14 @@ def _append_edge(out: Text, size: int, half_block: str) -> None:
     out.append("\n")
 
 
-def render(text: str, last_move: str | None = None) -> Text | None:
+def render(
+    text: str, last_move: str | None = None, ownership: list[float] | None = None
+) -> Text | None:
     """Draw the board found in `showboard` output `text`, highlighting
     the stone at `last_move` (a GTP coordinate such as "D4"; "pass" or None highlight
-    nothing). Returns None if the text can't be read - see `parse()`."""
+    nothing). `ownership` adds a territory estimate: one value per point, row
+    by row from the top left, +1 meaning Black's and -1 White's. Returns None
+    if the text can't be read - see `parse()`."""
     parsed = parse(text)
     if parsed is None:
         return None
@@ -145,16 +154,23 @@ def render(text: str, last_move: str | None = None) -> Text | None:
         # circle wider than one column: starting it left of the crossing keeps
         # it close to centred, and the blank gives it room on the right.
         for x, cell in enumerate(row):
+            owner = ownership[y * size + x] if ownership else 0.0
             if cell == ".":
                 glyph = STAR if (x, y) in stars else _grid_char(x, y, size)
-                out.append(("─" if x else " ") + glyph, f"{LINE} on {WOOD}")
+                color = LINE
+                if abs(owner) >= LIKELY:
+                    glyph = "■" if abs(owner) >= SURE else "▪"
+                    color = BLACK if owner > 0 else WHITE
+                out.append("─" if x else " ", f"{LINE} on {WOOD}")
+                out.append(glyph, f"{color} on {WOOD}")
             else:
                 last = (x, y) == (mark_x, mark_y)
                 if cell == "X":
                     color = LAST_BLACK if last else BLACK
                 else:
                     color = LAST_WHITE if last else WHITE
-                out.append("⬤ ", f"{color} on {WOOD}")
+                dead = (owner <= -SURE) if cell == "X" else (owner >= SURE)
+                out.append(f"{DEAD if dead else '⬤'} ", f"{'bold ' if dead else ''}{color} on {WOOD}")
         out.append("  ", f"on {WOOD}")  # room for the last stone, and margin
         out.append(" ")
         out.append(f"{number}", label)

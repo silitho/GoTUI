@@ -17,6 +17,8 @@ Controls:
     "undo"     - undo the last move
     "resign" [b|w] - resign the game; in spectator mode, specify which side
     "analyze"  - run a short position analysis (KataGo/Leela-Zero style engines)
+    "analyze" avoid|allow <points> - analyze without / only these next moves (KataGo)
+    "territory" - toggle the estimated territory on the board (KataGo)
     "genmove"  - force the engine to play one move for whoever is currently to move
     "autoplay" - repeatedly genmove until the game ends or "break" stops it
     "break"    - stop a running autoplay after the current move finishes
@@ -40,7 +42,7 @@ Controls:
     "quit" / "q" / Ctrl+C - exit
 
 Shorthands (type + Enter, same as the full word): g p u a n c q h b f, and
-ap br aa gr lg ex im as rv er sc.
+ap br aa gr lg te ex im as rv er sc.
 See the in-app help panel ('h') for the full reference.
 
 After every human move the engine is automatically asked for its reply
@@ -188,7 +190,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.42.2"
+__version__ = "1.43.0"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -562,6 +564,11 @@ class GoTUI(App):
         #: Set once the app is shutting down: killing the engines then makes
         #: whatever a worker thread is waiting for fail, which is expected.
         self._quitting = False
+        #: 'territory': ownership estimate shown on the board. `_territory`
+        #: is (stones on the analyzed board, one value per point from
+        #: Black's view) - only drawn while the board still looks like that.
+        self.territory_enabled = False
+        self._territory: tuple[list, list[float]] | None = None
         self._winrate_history: list[float] = []
 
     # -- layout -------------------------------------------------------
@@ -840,12 +847,19 @@ class GoTUI(App):
         never directly from a worker thread doing engine I/O."""
         board = self.query_one("#board", Static)
         self._last_board_text = board_text
-        if board_text and self.board_style == "graphic":
+        # The territory overlay only exists on the graphic board, so that one
+        # is used while it is switched on.
+        if board_text and (self.board_style == "graphic" or self.territory_enabled):
             history = self.move_history
             if self.review_mode:
                 history = history[:self.review_ply]
             last_move = history[-1][1] if history else None
-            board.update(board_view.render(board_text, last_move) or board_text)
+            ownership = None
+            if self.territory_enabled and self._territory is not None:
+                parsed = board_view.parse(board_text)
+                if parsed is not None and parsed[0] == self._territory[0]:
+                    ownership = self._territory[1]
+            board.update(board_view.render(board_text, last_move, ownership) or board_text)
         elif board_text:
             board.update(board_text)
         else:
@@ -1007,6 +1021,7 @@ class GoTUI(App):
         self.log_line(
             f"[bold]New game started.[/bold] You are {self._color_name(self.human_color)}."
         )
+        self._update_territory()
         self._start_clock(self.side_to_move)
         if not self.spectator_mode and self.side_to_move != self.human_color:
             self._genmove_for(self.side_to_move)
@@ -1138,6 +1153,7 @@ class GoTUI(App):
                         "game over.[/bold red]"
                     )
         self.refresh_board()
+        self._update_territory()
         if replayed:
             self.log_line(
                 f"[bold]Engine restarted, game preserved[/bold] "
@@ -1565,7 +1581,7 @@ class GoTUI(App):
             self.log_line(f"{self._color_name(color)} plays [bold]{move.upper()}[/bold].{timing_note}")
             self.pass_streak = 0
             self.move_history.append((color, move.upper()))
-        if self.board_style == "graphic":
+        if self.board_style == "graphic" or self.territory_enabled:
             # The board was fetched before this move was recorded: redraw
             # so the last-move highlight points at it.
             self._ui(self._update_board_widget, self._last_board_text)
@@ -1751,6 +1767,7 @@ class GoTUI(App):
             # Don't leave the old result or the undone moves in the file.
             self._autosave_game(even_if_empty=True)
         self.refresh_board()
+        self._update_territory()
         self._start_clock(next_color)
         self.log_line("[yellow]Undid last exchange.[/yellow]")
 
@@ -2067,6 +2084,7 @@ class GoTUI(App):
             f"[green]Loaded '{filename}': {replayed} move(s) replayed. "
             f"{self._color_name(self.side_to_move)} to move.[/green]"
         )
+        self._update_territory()
         self._start_clock(self.side_to_move)
 
     # -- config file & in-app settings -------------------------------------
@@ -2388,17 +2406,110 @@ class GoTUI(App):
         (there's no meaningful "next position" to analyze)."""
         if self.auto_analyze and not self.game_over:
             self._run_auto_analysis()
+        self._update_territory()
         if self.autosave:
             self._autosave_game()
 
-    def run_analysis(self) -> None:
+    def _update_territory(self) -> None:
+        """Ask the engine who will own which point and redraw the board
+        with that estimate. Does nothing unless 'territory' is on; switches
+        it off again if the engine can't deliver."""
+        if not self.territory_enabled or self._quitting or self._engine_failure_pending:
+            return
+        color = self.side_to_move
+        cmd = f"kata-analyze {color} {self.analyze_interval} ownership true"
+        try:
+            info_lines, supported, board_resp = self._engine_for(color).stream_analyze(
+                cmd, self.auto_analyze_duration, follow_up="showboard",
+            )
+        except EngineError as exc:
+            self._switch_territory_off(f"territory estimate failed: {exc}")
+            return
+        if not supported:
+            self._switch_territory_off(
+                "This engine has no territory estimate (it needs KataGo's "
+                "'kata-analyze ... ownership true')."
+            )
+            return
+        lines = [line for line in info_lines if " ownership " in line]
+        if not lines:
+            self.log_line("[yellow]No territory estimate received - type 'te' twice to retry.[/yellow]")
+            return
+        board_text = self._ensure_blank_line_before_header(self._normalize_board_text(board_resp.text))
+        parsed = board_view.parse(board_text)
+        values: list[float] = []
+        for token in lines[-1].split(" ownership ", 1)[1].split():
+            try:
+                values.append(float(token))
+            except ValueError:
+                break  # the next section, e.g. ownershipStdev
+        if parsed is None or len(values) != len(parsed[0]) ** 2:
+            self._switch_territory_off("Can't draw the territory estimate on this engine's board.")
+            return
+        # KataGo reports from the view of the side to move.
+        sign = 1.0 if color == "B" else -1.0
+        self._territory = (parsed[0], [sign * v for v in values])
+        self._ui(self._update_board_widget, board_text)
+
+    def _switch_territory_off(self, reason: str) -> None:
+        """Turn 'territory' off and say why."""
+        self.territory_enabled = False
+        self._territory = None
+        self.log_line(f"[yellow]{reason}[/yellow]")
+        self.refresh_board()
+
+    def toggle_territory(self) -> None:
+        """The 'territory' command."""
+        self.territory_enabled = not self.territory_enabled
+        self._territory = None
+        if not self.territory_enabled:
+            self.log_line("[dim]Territory estimate turned off.[/dim]")
+            self.refresh_board()
+            return
+        self.log_line("[dim]Territory estimate turned on - updated after every move.[/dim]")
+        self.refresh_board()
+        self._update_territory()
+
+    def _parse_restriction(self, words: list[str]) -> tuple[str, list[str]] | None:
+        """Turn the words after 'analyze' (`avoid D4 Q16`, `allow A1:E5`)
+        into ("avoid" or "allow", list of points) - or None if they make no
+        sense on the current board. 'X:Y' is the rectangle between two
+        corners."""
+        columns = self._SGF_GTP_COLS[: self.board_size]
+
+        def point(text: str) -> tuple[int, int] | None:
+            if len(text) < 2 or text[0] not in columns or not text[1:].isdigit():
+                return None
+            row = int(text[1:])
+            return (columns.index(text[0]), row) if 1 <= row <= self.board_size else None
+
+        mode = words[0].lower() if words else ""
+        if mode not in ("avoid", "allow"):
+            return None
+        points: list[str] = []
+        for word in " ".join(words[1:]).replace(",", " ").upper().split():
+            corners = [point(part) for part in word.split(":")]
+            if len(corners) > 2 or None in corners:
+                return None
+            (x1, y1), (x2, y2) = corners[0], corners[-1]
+            for x in range(min(x1, x2), max(x1, x2) + 1):
+                for y in range(min(y1, y2), max(y1, y2) + 1):
+                    name = f"{columns[x]}{y}"
+                    if name not in points:
+                        points.append(name)
+        return (mode, points) if points else None
+
+    def run_analysis(self, restriction: tuple[str, list[str]] | None = None) -> None:
         """The 'analyze' command: run a streaming kata-analyze/lz-analyze
         for `self.analyze_duration` seconds and show the top candidate
         moves. Tries `self.analyze_cmd` first, then falls back to
         whichever of `KNOWN_ANALYZE_CMDS` it didn't already try -
         remembering whichever one actually worked for the rest of the
         session. Updates the live winrate bar/sparkline as results
-        stream in, if enabled."""
+        stream in, if enabled.
+
+        `restriction` (see `_parse_restriction`) limits the next move to be
+        searched; only KataGo's `kata-analyze` can do that."""
         if self.game_over:
             self.log_line("[yellow]Game is over.[/yellow]")
             return
@@ -2407,6 +2518,8 @@ class GoTUI(App):
         for alt in self.KNOWN_ANALYZE_CMDS:
             if alt not in cmds_to_try:
                 cmds_to_try.append(alt)
+        if restriction:
+            cmds_to_try = ["kata-analyze"]
 
         # Analyze from the perspective of whoever is actually to move, using
         # the engine responsible for that color - not hardcoded to
@@ -2417,6 +2530,13 @@ class GoTUI(App):
         analyze_engine = self._engine_for(analyze_color)
 
         self.log_line(f"[dim]Analyzing for {self._color_name(analyze_color)} ({self.analyze_duration:.1f}s)...[/dim]")
+        suffix = ""
+        if restriction:
+            mode, points = restriction
+            # The last number: how many plies deep the restriction holds.
+            suffix = f" {mode} {analyze_color} {','.join(points)} 1"
+            shown = " ".join(points[:12]) + (f" ... ({len(points)} points)" if len(points) > 12 else "")
+            self.log_line(f"[dim]Next move {'without' if mode == 'avoid' else 'only from'}: {shown}[/dim]")
 
         use_live = self.live_graph_enabled
         if use_live:
@@ -2441,7 +2561,7 @@ class GoTUI(App):
         board_resp = None
         used_cmd = None
         for cmd_name in cmds_to_try:
-            cmd = f"{cmd_name} {analyze_color} {self.analyze_interval}"
+            cmd = f"{cmd_name} {analyze_color} {self.analyze_interval}{suffix}"
             try:
                 info_lines, supported, board_resp = analyze_engine.stream_analyze(
                     cmd, self.analyze_duration, follow_up="showboard",
@@ -2464,6 +2584,15 @@ class GoTUI(App):
         if use_live:
             self._ui(self._show_analysis_bar, False)
 
+        if used_cmd is None and restriction:
+            answer = f" It answered: {board_resp.text}" if board_resp is not None and board_resp.text else ""
+            self.log_line(
+                "[yellow]This engine can't restrict the analysis (avoid/allow needs "
+                f"KataGo's 'kata-analyze').{answer}[/yellow]"
+            )
+            self.refresh_board()
+            return
+
         if used_cmd is None:
             tried = ", ".join(cmds_to_try)
             self.log_line(
@@ -2473,7 +2602,7 @@ class GoTUI(App):
             self.refresh_board()  # no follow_up was sent, so fetch the board ourselves
             return
 
-        if used_cmd != self.analyze_cmd:
+        if used_cmd != self.analyze_cmd and not restriction:
             # Remember it for next time this session, and let the person know.
             self.log_line(
                 f"[dim](this engine uses '{used_cmd}', not '{self.analyze_cmd}' - "
@@ -2487,6 +2616,14 @@ class GoTUI(App):
             )
         else:
             self.log_line(self._format_analysis(info_lines[-1]))
+            if restriction:
+                mode, points = restriction
+                moves = [m[0].upper() for m in _INFO_RE.findall(info_lines[-1])]
+                if any((move in points) == (mode == "avoid") for move in moves if move != "PASS"):
+                    self.log_line(
+                        "[yellow]The engine ignored the restriction - these results "
+                        "cover other moves too.[/yellow]"
+                    )
 
         if board_resp is not None and board_resp.ok:
             self._ui(self._update_board_widget, board_resp.text)
@@ -2744,6 +2881,19 @@ class GoTUI(App):
         if low in ("a", "analyze", "analyse"):
             self.run_analysis()
             return
+        if low.startswith(("a ", "analyze ", "analyse ")):
+            restriction = self._parse_restriction(text.split()[1:])
+            if restriction is None:
+                self.log_line(
+                    "[yellow]Usage: analyze avoid|allow <points>, e.g. 'analyze avoid D4 E5' "
+                    "or 'analyze allow A1:E5' (points must be on the board).[/yellow]"
+                )
+                return
+            self.run_analysis(restriction)
+            return
+        if low in ("te", "territory"):
+            self.toggle_territory()
+            return
         if low in ("n", "new", "newgame"):
             self.new_game()
             return
@@ -2937,6 +3087,8 @@ In-app commands (type into the input field + Enter):
   autoplay (ap)     repeatedly genmove until the game ends or 'break' stops it
   break    (br)     stop a running autoplay after the current move finishes
   analyze  (a)      short position analysis (KataGo, Leela Zero, Pachi)
+  analyze avoid|allow <points>  analyze without / only these next moves (KataGo), e.g. 'a allow A1:E5'
+  territory (te)    toggle the estimated territory on the board (KataGo)
   autoanalyze (aa)  toggle silent analysis after every move, saved as SGF comments; flags costly moves (Blunder/Mistake/Inaccuracy)
   graph    (gr)     toggle the whole-game winrate graph, right-aligned in the analysis bar
   new / newgame (n) start a fresh game (board + clock reset)
@@ -2957,7 +3109,7 @@ In-app commands (type into the input field + Enter):
   help  (h)         toggle the help panel
   quit  (q)         exit (Ctrl+C always works too, even if the engine hangs)
 
-Shorthands (g p u a n c q h b f, ap br aa gr lg ex im as rv er sc) type
+Shorthands (g p u a n c q h b f, ap br aa gr lg te ex im as rv er sc) type
 visibly like any other text; whether it counts as a shorthand or as the start
 of a coordinate/word is decided once you press Enter and the app can see the
 whole input - see the in-app help panel ('h') for more detail.

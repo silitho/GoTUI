@@ -27,9 +27,9 @@ nachzubauen, sondern die *relevanten* Lücken zu identifizieren.
 | SGF-Varianten/Spielbaum | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ (bereits TODO) |
 | Spielernamen/Ränge im SGF | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ (seit 1.41.0) |
 | Zwei-/Mehr-Engine-Analyse-Vergleich | ❌ | ❌ | ✅ | ✅ ("watch two engines... real-time comparison") | ✅ (separate Graphen pro Engine/Komi) | ❌ (bereits TODO) |
-| **Zug-Einschränkung für Analyse** (nur Region/bestimmte Züge betrachten) | ❌ | ✅ (seit 1.7) | ❌ | ✅ (Alt+Drag Region) | ❌ | ❌ |
+| **Zug-Einschränkung für Analyse** (nur Region/bestimmte Züge betrachten) | ❌ | ✅ (seit 1.7) | ❌ | ✅ (Alt+Drag Region) | ❌ | ✅ (`analyze avoid/allow`, seit 1.43.0) |
 | **Benannte Engine-/Einstellungs-Profile** (schnell wechseln) | teilweise | ✅ | ❌ | ✅ ("configurable presets") | teilweise | ✅ (`--profile`, seit 1.41.0) |
-| Territorium-/Besitz-Overlay | ✅ | ✅ | teilweise | ✅ (KataEstimate) | teilweise | ❌ (bereits TODO) |
+| Territorium-/Besitz-Overlay | ✅ | ✅ | teilweise | ✅ (KataEstimate) | teilweise | ✅ (`territory`, seit 1.43.0) |
 | Turnier-/Batch-Runner | ❌ | ❌ | ✅ (`gogui-twogtp`) | teilweise (Batch Analyze) | ✅ (Batch-Analyse mehrerer SGFs) | ❌ (bereits TODO) |
 | Interaktive Zählung (tote Steine markieren) | ✅ | ✅ | teilweise | ✅ | ✅ | ❌ (bereits TODO) |
 | Eigenes Board-Rendering (Grafik) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ (`--board graphic`, seit 1.39.0) |
@@ -101,7 +101,7 @@ Diese standen schon vor dieser Runde in der README unter "Possible next
 steps" — durch diesen Abgleich zusätzlich bestätigt, aber nicht neu
 (Zug-Qualitäts-Einstufung, Spielernamen/Ränge und eigenes Board-Rendering
 inzwischen umgesetzt, siehe oben in der Tabelle). Offen sind noch:
-SGF-Varianten, Zwei-Engine-Vergleich, Territorium-Overlay, Turnier-Runner,
+SGF-Varianten, Zwei-Engine-Vergleich, Turnier-Runner,
 interaktive Zählung.
 
 ## Neue Vorschläge aus dieser Runde
@@ -128,7 +128,7 @@ einheitliche Perspektive normalisiert werden, sonst wäre der Graph bei
 jedem Zug zwischen zwei unabhängigen Skalen gesprungen — mit
 handgefertigten Werten mathematisch verifiziert.
 
-### 2. Zug-Einschränkung für Analyse (KataGo `avoidMoves`/`allowMoves`)
+### 2. ~~Zug-Einschränkung für Analyse (KataGo `avoid`/`allow`)~~ — UMGESETZT (1.43.0)
 
 KaTrain und LizGoban erlauben, die Analyse auf eine Region oder
 bestimmte Kandidatenzüge zu beschränken (bzw. andere auszuschließen) —
@@ -183,7 +183,8 @@ umgesetzt (siehe oben). Am ehesten als Nächstes lohnend, da es ebenfalls
 auf bereits vorhandener Infrastruktur aufbaut:
 
 1. ~~Benannte Engine-/Einstellungs-Profile (Vorschlag 3)~~ — umgesetzt (1.41.0)
+2. ~~Zug-Einschränkung für Analyse (Vorschlag 2)~~ — umgesetzt (1.43.0)
 
-Die übrigen (Zug-Einschränkung, Batch-Review) sind sinnvoll, aber mit
+Der übrige (Batch-Review) ist sinnvoll, aber mit
 mehr Abhängigkeit von Engine-seitiger Unterstützung bzw. eigenem
 CLI-Modus verbunden.
