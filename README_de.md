@@ -2,7 +2,7 @@
 
 *[English version](./README.md)*
 
-**Version 1.48.0** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
+**Version 1.49.0** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
 
 Eine schlanke Terminal-UI zum Go-Spielen gegen jede Engine, die das
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/) spricht:
@@ -751,7 +751,7 @@ Unterstrich statt Bindestrich (z.B. `--byoyomi-time` → `byoyomi_time`).
 Zwei In-App-Befehle verwalten das, ohne JSON von Hand zu bearbeiten:
 - `set <Schlüssel> <Wert>` ändert eine Einstellung dieser Sitzung (z.B.
   `set size 19`, `set komi 0.5`, `set main-time 600`, `set notify bell`).
-  `size`, `komi` und `handicap` gelten ab der nächsten Partie (`new`); die
+  `size`, `komi`, `handicap` und die Zeitkontrolle gelten ab der nächsten Partie (`new`); die
   laufende Partie und ihr SGF bleiben unverändert, auch über ein `restart`.
 - `saveconfig [Dateiname]` schreibt die aktuellen Sitzungseinstellungen in
   die Konfigurationsdatei (Standardpfad, oder der angegebene Dateiname),
@@ -1058,7 +1058,8 @@ GoTUI/
 └── testing/
     ├── mock_engine.py
     ├── mock_engine2.py
-    └── fake_katago.py
+    ├── fake_katago.py
+    └── noisy_engine.py
 ```
 
 - `gtp_engine.py` — minimaler GTP-Client (Subprocess-Wrapper,

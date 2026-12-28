@@ -103,7 +103,7 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Footer, Header, Input, Markdown, RichLog, Static
-from rich.markup import escape
+from rich.markup import MarkupError, escape
 from rich.text import Text as RichText
 
 from gtp_engine import EngineError, GTPEngine
@@ -209,7 +209,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.48.0"
+__version__ = "1.49.0"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -522,6 +522,14 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         self._initial_main_time = float(main_time)
         self._initial_byo_time = float(byoyomi_time)
         self._initial_byo_periods = int(byoyomi_periods)
+        #: Time control for the *next* game ('set', saveconfig), by the name
+        #: of the attribute that holds the running game's value.
+        self.next_time = {
+            name: getattr(self, name) for name in (
+                "time_system", "byoyomi_stones", "fischer_increment",
+                "_initial_main_time", "_initial_byo_time", "_initial_byo_periods",
+            )
+        }
 
         def _fresh_clock() -> dict:
             """Build one side's initial clock state - called once per
@@ -683,7 +691,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             self._log_file_handle.flush()
         except Exception as exc:
             self._log_file_handle = None
-            self.log_line(f"[yellow]Could not open log file '{self.log_file_path}': {exc}[/yellow]")
+            self.log_line(f"[yellow]Could not open log file '{escape(str(self.log_file_path))}': {escape(str(exc))}[/yellow]")
 
     # -- engine plumbing ------------------------------------------------
 
@@ -714,12 +722,13 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         continuation lines indented), if one is open. Must run on the
         main thread - called via `log_line()`, never directly from a
         worker thread."""
-        self.query_one("#log", RichLog).write(text)
+        try:
+            rendered = RichText.from_markup(text)
+        except MarkupError:  # never let a stray bracket end the app
+            rendered = RichText(text)
+        self.query_one("#log", RichLog).write(rendered)
         if self._log_file_handle is not None:
-            try:
-                plain = RichText.from_markup(text).plain
-            except Exception:
-                plain = text
+            plain = rendered.plain
             ts = datetime.now().strftime("%H:%M:%S")
             physical_lines = plain.split("\n")
             try:
@@ -742,6 +751,9 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             return
         try:
             func(*args, **kwargs)
+        except EngineError as exc:
+            if not self._quitting:
+                self.log_line(f"[bold red]engine error:[/bold red] {escape(str(exc))}")
         finally:
             self._engine_lock.release()
 
@@ -764,7 +776,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         try:
             resp = target.send(command, timeout=timeout)
         except EngineError as exc:
-            self.log_line(f"[bold red]{label}engine error:[/bold red] {exc}")
+            self.log_line(f"[bold red]{label}engine error:[/bold red] {escape(str(exc))}")
             self.game_over = True
             self._engine_failure_pending = True
             return None
@@ -772,9 +784,9 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         if not quiet:
             ts = datetime.now().strftime("%H:%M:%S")
             marker = "[green]=[/green]" if resp.ok else "[red]?[/red]"
-            self.log_line(f"[dim]{ts}[/dim] {label}{marker} [bold]{command}[/bold]")
+            self.log_line(f"[dim]{ts}[/dim] {label}{marker} [bold]{escape(str(command))}[/bold]")
             if resp.text:
-                self.log_line(resp.text)
+                self.log_line(escape(resp.text))
 
         if not resp.ok:
             return None
@@ -803,7 +815,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             try:
                 self.engine2.send(command)
             except EngineError as exc:
-                self.log_line(f"[bold red][engine 2] error:[/bold red] {exc}")
+                self.log_line(f"[bold red][engine 2] error:[/bold red] {escape(str(exc))}")
         return primary_result
 
     def refresh_board(self) -> None:
@@ -948,9 +960,9 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             if self.move_numbers:
                 first = max(0, len(history) - self.move_numbers)
                 numbers = {coord: i + 1 for i, (_, coord) in enumerate(history) if i >= first}
-            board.update(board_view.render(board_text, last_move, ownership, numbers) or board_text)
+            board.update(board_view.render(board_text, last_move, ownership, numbers) or RichText(board_text))
         elif board_text:
-            board.update(board_text)
+            board.update(RichText(board_text))  # literal, whatever the engine sends
         else:
             board.update("(engine does not support showboard)")
 
@@ -1018,16 +1030,16 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         stderr = engine.read_stderr()
         exit_code = engine.proc.returncode if engine.proc is not None else None
         msg = (
-            f"[bold red]'{engine.path}' (from {flag_name}) exited immediately "
+            f"[bold red]'{escape(str(engine.path))}' (from {escape(str(flag_name))}) exited immediately "
             f"after starting (exit code: {exit_code}) - before any commands "
             f"were even sent.[/bold red] This usually means the binary itself "
             f"ran but rejected its arguments right away, e.g. a model file or "
-            f"config path in {flag_name}-args that doesn't actually exist "
+            f"config path in {escape(str(flag_name))}-args that doesn't actually exist "
             f"(double-check for leftover placeholder paths if this came from "
             f"a copied example command)."
         )
         if stderr:
-            msg += f"\nstderr:\n{stderr}"
+            msg += f"\nstderr:\n{escape(str(stderr))}"
         self.log_line(msg)
 
     def start_game(self) -> None:
@@ -1040,7 +1052,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             if self.engine2 is not None:
                 self.engine2.start()
         except EngineError as exc:
-            self.log_line(f"[bold red]failed to start engine:[/bold red] {exc}")
+            self.log_line(f"[bold red]failed to start engine:[/bold red] {escape(str(exc))}")
             self.game_over = True
             return
 
@@ -1076,8 +1088,8 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         self.refresh_board()
         if self.spectator_mode:
             self.log_line(
-                f"[bold]Spectator mode.[/bold] {self.engine.path} (Black) vs. "
-                f"{self.engine2.path} (White). Press 'g' to advance one move "
+                f"[bold]Spectator mode.[/bold] {escape(str(self.engine.path))} (Black) vs. "
+                f"{escape(str(self.engine2.path))} (White). Press 'g' to advance one move "
                 f"at a time, or type a move yourself to override."
             )
         else:
@@ -1097,9 +1109,9 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         for engine in engines:
             try:
                 for message in engine_options.apply(engine, self.rules, self.level):
-                    self.log_line(message)
+                    self.log_line(escape(message))
             except EngineError as exc:
-                self.log_line(f"[bold red]engine error:[/bold red] {exc}")
+                self.log_line(f"[bold red]engine error:[/bold red] {escape(str(exc))}")
 
     def new_game(self) -> None:
         """Reset the board and start a fresh game, without restarting the
@@ -1130,8 +1142,16 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             self._genmove_for(self.side_to_move)
 
     def _apply_next_settings(self) -> None:
-        """Make the size/komi chosen with 'set' those of the current game.
-        Only call this when a new game is about to start."""
+        """Make the size, komi and time control chosen with 'set' those of the
+        current game. Only call this when a new game is about to start."""
+        for name, value in self.next_time.items():
+            setattr(self, name, value)
+        self.time_control_enabled = (
+            self._initial_main_time > 0
+            or self.fischer_increment > 0
+            or (self.time_system == "japanese" and self._initial_byo_periods > 0)
+            or (self.time_system == "canadian" and self._initial_byo_time > 0)
+        )
         self.board_size = self.next_board_size
         self.komi = self.next_komi
         self.game_players = dict(self.configured_players)
@@ -1201,7 +1221,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             if self.engine2 is not None:
                 self.engine2.start()
         except EngineError as exc:
-            self.log_line(f"[bold red]failed to restart engine:[/bold red] {exc}")
+            self.log_line(f"[bold red]failed to restart engine:[/bold red] {escape(str(exc))}")
             self.game_over = True
             return
         if self._quitting:  # quit arrived while the new processes started
@@ -1801,7 +1821,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         self.game_over = True
         if score:
             self.game_result = score
-            self.log_line(f"[bold]Game over. Result: {score}[/bold]")
+            self.log_line(f"[bold]Game over. Result: {escape(str(score))}[/bold]")
         else:
             self.log_line("[bold]Game over (both players passed).[/bold]")
         if not self._autoplay_active:
@@ -1998,9 +2018,9 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             with open(filename, "w", encoding="utf-8") as f:
                 f.write(sgf)
         except Exception as exc:
-            self.log_line(f"[bold red]Failed to export SGF:[/bold red] {exc}")
+            self.log_line(f"[bold red]Failed to export SGF:[/bold red] {escape(str(exc))}")
             return
-        self.log_line(f"[green]Game exported to '{filename}' ({len(self.move_history)} moves).[/green]")
+        self.log_line(f"[green]Game exported to '{escape(str(filename))}' ({len(self.move_history)} moves).[/green]")
 
     def _sgf_to_coord(self, sgf_coord: str, board_size: int) -> str:
         """Inverse of `_coord_to_sgf()` - SGF coordinate -> GTP coordinate,
@@ -2064,7 +2084,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             self.review_engine = GTPEngine(self.engine.path, self.engine.args)
             self.review_engine.start()
         except EngineError as exc:
-            self.log_line(f"[bold red]Failed to start review engine:[/bold red] {exc}")
+            self.log_line(f"[bold red]Failed to start review engine:[/bold red] {escape(str(exc))}")
             self.review_engine = None
             return False
         return True
@@ -2091,23 +2111,31 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         self.review_setup = (self.board_size, self.komi, list(self.handicap_stones))
         self._review_goto(len(path) - 1 if ply is None else ply, announce=True)
 
-    def _review_show(self, ply: int) -> None:
+    def _review_show(self, ply: int) -> bool:
         """Set up the review engine's position after `ply` moves and show
         it - rebuilt from scratch each time, which keeps it correct however
         far and in whatever direction one jumps."""
         size, komi, handicap = self.review_setup
         moves = self._review_moves()
-        self.review_engine.send(f"boardsize {size}")
-        self.review_engine.send(f"komi {komi}")
-        self.review_engine.send("clear_board")
-        for color, coord in [("B", stone) for stone in handicap] + moves[:ply]:
-            self.review_engine.send(f"play {color} {coord}")
-        self.review_ply = ply
-        board_text = self.review_engine.send("showboard").text
+        try:
+            self.review_engine.send(f"boardsize {size}")
+            self.review_engine.send(f"komi {komi}")
+            self.review_engine.send("clear_board")
+            for color, coord in [("B", stone) for stone in handicap] + moves[:ply]:
+                self.review_engine.send(f"play {color} {coord}")
+            self.review_ply = ply
+            board_text = self.review_engine.send("showboard").text
+        except EngineError as exc:
+            if self._quitting:
+                return False
+            self.log_line(f"[bold red]The review engine failed:[/bold red] {escape(str(exc))}")
+            self._exit_review()
+            return False
         if board_text:
             board_text = self._normalize_board_text(board_text)
             board_text = self._ensure_blank_line_before_header(board_text)
         self._ui(self._update_board_widget, board_text)
+        return True
 
     def _log_comment(self, node: "sgf_tree.Node") -> None:
         if node.comment:
@@ -2120,7 +2148,8 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             return
         total = len(self.review_path) - 1
         ply = max(0, min(total, ply))
-        self._review_show(ply)
+        if not self._review_show(ply):
+            return
         if announce:
             self.log_line(
                 f"[bold]Entering review mode[/bold] at move {ply}/{total}. "
@@ -2149,7 +2178,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         node = self.review_path[self.review_ply]
         if not argument.isdigit() or not 1 <= int(argument) <= len(node.children):
             self.log_line(
-                f"[yellow]No variation '{argument}' here - this move has "
+                f"[yellow]No variation '{escape(str(argument))}' here - this move has "
                 f"{len(node.children)} continuation(s).[/yellow]"
             )
             return
@@ -2198,7 +2227,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             with open(argument, "r", encoding="utf-8", errors="replace") as f:
                 parsed = self._parse_sgf(f.read())
         except (OSError, ValueError) as exc:
-            self.log_line(f"[bold red]Failed to read SGF file '{argument}':[/bold red] {exc}")
+            self.log_line(f"[bold red]Failed to read SGF file '{escape(str(argument))}':[/bold red] {escape(str(exc))}")
             return
         if not parsed["moves"]:
             self.log_line("[yellow]This file has no moves to guess.[/yellow]")
@@ -2229,7 +2258,8 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         start = ply
         while ply < len(moves) and wanted and moves[ply][0] != wanted:
             ply += 1
-        self._review_show(ply)
+        if not self._review_show(ply):
+            return
         for i in range(start, ply):
             self.log_line(f"[dim]{self._color_name(moves[i][0])} played {moves[i][1]}.[/dim]")
             self._log_comment(self.review_path[i + 1])
@@ -2289,13 +2319,13 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             with open(filename, "r", encoding="utf-8") as f:
                 text = f.read()
         except Exception as exc:
-            self.log_line(f"[bold red]Failed to read SGF file '{filename}':[/bold red] {exc}")
+            self.log_line(f"[bold red]Failed to read SGF file '{escape(str(filename))}':[/bold red] {escape(str(exc))}")
             return
 
         try:
             parsed = self._parse_sgf(text)
         except ValueError as exc:
-            self.log_line(f"[bold red]Failed to read SGF file '{filename}':[/bold red] {exc}")
+            self.log_line(f"[bold red]Failed to read SGF file '{escape(str(filename))}':[/bold red] {escape(str(exc))}")
             return
         size = parsed["size"]
         if size != self.board_size:
@@ -2348,7 +2378,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         self.refresh_board()
         self._log_comment(self.sgf_root.main_line()[replayed])
         self.log_line(
-            f"[green]Loaded '{filename}': {replayed} move(s) replayed. "
+            f"[green]Loaded '{escape(str(filename))}': {replayed} move(s) replayed. "
             f"{self._color_name(self.side_to_move)} to move.[/green]"
         )
         self._update_territory()
@@ -2392,12 +2422,12 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             "rules": self.rules,
             "level": self.level,
             "log_file": self.log_file_path or "",
-            "main_time": self._initial_main_time,
-            "byoyomi_time": self._initial_byo_time,
-            "byoyomi_periods": self._initial_byo_periods,
-            "time_system": self.time_system,
-            "byoyomi_stones": self.byoyomi_stones,
-            "fischer_increment": self.fischer_increment,
+            "main_time": self.next_time["_initial_main_time"],
+            "byoyomi_time": self.next_time["_initial_byo_time"],
+            "byoyomi_periods": self.next_time["_initial_byo_periods"],
+            "time_system": self.next_time["time_system"],
+            "byoyomi_stones": self.next_time["byoyomi_stones"],
+            "fischer_increment": self.next_time["fischer_increment"],
             "low_time_stones": self.low_time_stones,
             "low_time_seconds": self.low_time_seconds,
             "blunder_threshold": self.blunder_threshold,
@@ -2421,16 +2451,16 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
                 json.dump(data, f, indent=2)
                 f.write("\n")
         except Exception as exc:
-            self.log_line(f"[bold red]Failed to save config:[/bold red] {exc}")
+            self.log_line(f"[bold red]Failed to save config:[/bold red] {escape(str(exc))}")
             return
         if words and words[0] == "--profile":
             self.log_line(
-                f"[green]Profile saved to '{path}' - start it with "
-                f"--profile {words[1]}.[/green]"
+                f"[green]Profile saved to '{escape(str(path))}' - start it with "
+                f"--profile {escape(str(words[1]))}.[/green]"
             )
             return
         self.log_line(
-            f"[green]Settings saved to '{path}' - used as defaults next time "
+            f"[green]Settings saved to '{escape(str(path))}' - used as defaults next time "
             f"you start without the matching CLI flags.[/green]"
         )
 
@@ -2460,40 +2490,34 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
                 choice = value.lower()
                 if choice not in ("japanese", "canadian", "fischer"):
                     self.log_line(
-                        f"[red]Invalid value for time-system: '{value}'. "
+                        f"[red]Invalid value for time-system: '{escape(str(value))}'. "
                         f"Choices: japanese, canadian, fischer[/red]"
                     )
                     return
-                self.time_system = choice
+                self.next_time["time_system"] = choice
                 parsed = choice
             else:
                 try:
                     parsed = int(value) if key in ("byoyomi-periods", "byoyomi-stones") else float(value)
                 except ValueError:
-                    self.log_line(f"[red]Invalid value for {key}: '{value}'[/red]")
+                    self.log_line(f"[red]Invalid value for {escape(str(key))}: '{escape(str(value))}'[/red]")
                     return
                 if key == "main-time":
-                    self._initial_main_time = parsed
+                    self.next_time["_initial_main_time"] = parsed
                 elif key == "byoyomi-time":
-                    self._initial_byo_time = parsed
+                    self.next_time["_initial_byo_time"] = parsed
                 elif key == "byoyomi-periods":
-                    self._initial_byo_periods = parsed
+                    self.next_time["_initial_byo_periods"] = parsed
                 elif key == "byoyomi-stones":
-                    self.byoyomi_stones = parsed
+                    self.next_time["byoyomi_stones"] = parsed
                 else:  # fischer-increment
-                    self.fischer_increment = parsed
-            self.time_control_enabled = (
-                self._initial_main_time > 0
-                or self.fischer_increment > 0
-                or (self.time_system == "japanese" and self._initial_byo_periods > 0)
-                or (self.time_system == "canadian" and self._initial_byo_time > 0)
-            )
-            self.log_line(f"[dim]{key} set to {parsed}. Takes effect on the next 'new' or 'restart'.[/dim]")
+                    self.next_time["fischer_increment"] = parsed
+            self.log_line(f"[dim]{escape(str(key))} set to {parsed}. Takes effect on the next 'new' or 'restart'.[/dim]")
             return
         if key == "notify":
             choice = value.lower()
             if choice not in ("off", "bell", "os", "both"):
-                self.log_line(f"[red]Invalid value for notify: '{value}'. Choices: off, bell, os, both[/red]")
+                self.log_line(f"[red]Invalid value for notify: '{escape(str(value))}'. Choices: off, bell, os, both[/red]")
                 return
             self.notify = choice
             self.log_line(f"[dim]notify set to {choice}. Takes effect immediately.[/dim]")
@@ -2502,19 +2526,19 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             try:
                 parsed = int(value) if key == "low-time-stones" else float(value)
             except ValueError:
-                self.log_line(f"[red]Invalid value for {key}: '{value}'[/red]")
+                self.log_line(f"[red]Invalid value for {escape(str(key))}: '{escape(str(value))}'[/red]")
                 return
             if key == "low-time-stones":
                 self.low_time_stones = parsed
             else:
                 self.low_time_seconds = parsed
-            self.log_line(f"[dim]{key} set to {parsed}. Takes effect immediately.[/dim]")
+            self.log_line(f"[dim]{escape(str(key))} set to {parsed}. Takes effect immediately.[/dim]")
             return
         if key in ("blunder-threshold", "mistake-threshold", "inaccuracy-threshold"):
             try:
                 parsed = float(value)
             except ValueError:
-                self.log_line(f"[red]Invalid value for {key}: '{value}'[/red]")
+                self.log_line(f"[red]Invalid value for {escape(str(key))}: '{escape(str(value))}'[/red]")
                 return
             if key == "blunder-threshold":
                 self.blunder_threshold = parsed
@@ -2522,7 +2546,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
                 self.mistake_threshold = parsed
             else:
                 self.inaccuracy_threshold = parsed
-            self.log_line(f"[dim]{key} set to {parsed}. Takes effect immediately.[/dim]")
+            self.log_line(f"[dim]{escape(str(key))} set to {parsed}. Takes effect immediately.[/dim]")
             return
         if key not in self._SETTABLE_KEYS:
             known = ", ".join(sorted(list(self._SETTABLE_KEYS) + [
@@ -2531,19 +2555,19 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
                 "low-time-stones", "low-time-seconds",
                 "blunder-threshold", "mistake-threshold", "inaccuracy-threshold",
             ]))
-            self.log_line(f"[red]Unknown setting '{key}'. Known settings: {known}[/red]")
+            self.log_line(f"[red]Unknown setting '{escape(str(key))}'. Known settings: {known}[/red]")
             return
         attr, caster = self._SETTABLE_KEYS[key]
         try:
             casted = caster(value)
         except ValueError:
-            self.log_line(f"[red]Invalid value for {key}: '{value}'[/red]")
+            self.log_line(f"[red]Invalid value for {escape(str(key))}: '{escape(str(value))}'[/red]")
             return
         setattr(self, attr, casted)
         if key in ("genmove-timeout", "analyze-cmd", "analyze-interval", "analyze-duration"):
-            self.log_line(f"[dim]{key} set to {casted}. Takes effect immediately.[/dim]")
+            self.log_line(f"[dim]{escape(str(key))} set to {casted}. Takes effect immediately.[/dim]")
         else:
-            self.log_line(f"[dim]{key} set to {casted}. Takes effect with the next game ('new').[/dim]")
+            self.log_line(f"[dim]{escape(str(key))} set to {casted}. Takes effect with the next game ('new').[/dim]")
 
     #: The two known streaming-analysis command names in the wild. If the
     #: configured one isn't supported, we automatically try the other
@@ -2665,7 +2689,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             with open(self.autosave_file, "w", encoding="utf-8") as f:
                 f.write(sgf)
         except Exception as exc:
-            self.log_line(f"[yellow]Autosave to '{self.autosave_file}' failed: {exc}[/yellow]")
+            self.log_line(f"[yellow]Autosave to '{escape(str(self.autosave_file))}' failed: {escape(str(exc))}[/yellow]")
 
     def _after_move_hooks(self) -> None:
         """Called after every move (any kind, any mode) has been recorded
@@ -2727,7 +2751,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         """Turn 'territory' off and say why."""
         self.territory_enabled = False
         self._territory = None
-        self.log_line(f"[yellow]{reason}[/yellow]")
+        self.log_line(f"[yellow]{escape(str(reason))}[/yellow]")
         self.refresh_board()
 
     def toggle_territory(self) -> None:
@@ -2814,7 +2838,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
                 found = [m for line in self._quick_analysis(engine, color) for m in _INFO_RE.findall(line)[:1]]
                 move = found[-1][0] if found else None
         except EngineError as exc:
-            self.log_line(f"[bold red]hint failed:[/bold red] {exc}")
+            self.log_line(f"[bold red]hint failed:[/bold red] {escape(str(exc))}")
             self.game_over = True
             self._engine_failure_pending = True
             return
@@ -2822,7 +2846,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             self.log_line("[yellow]This engine can't give a hint (no 'reg_genmove', no analysis).[/yellow]")
             return
         shown = move.lower() if move.lower() in ("pass", "resign") else move.upper()
-        self.log_line(f"Hint for {self._color_name(color)}: [bold green]{shown}[/bold green] (not played)")
+        self.log_line(f"Hint for {self._color_name(color)}: [bold green]{escape(str(shown))}[/bold green] (not played)")
 
     def show_score(self) -> None:
         """The 'score' command: who is ahead by how much right now - GNU
@@ -2847,7 +2871,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
                         # KataGo reports from the view of the side to move.
                         lead = float(match.group(1)) * (1 if color == "B" else -1)
         except EngineError as exc:
-            self.log_line(f"[bold red]score failed:[/bold red] {exc}")
+            self.log_line(f"[bold red]score failed:[/bold red] {escape(str(exc))}")
             self.game_over = True
             self._engine_failure_pending = True
             return
@@ -2882,7 +2906,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             with open(backup, "w", encoding="utf-8") as f:
                 f.write(self._generate_sgf())
         except Exception as exc:
-            self.log_line(f"[bold red]Could not save the old game, nothing changed:[/bold red] {exc}")
+            self.log_line(f"[bold red]Could not save the old game, nothing changed:[/bold red] {escape(str(exc))}")
             return
         self._stop_clock_and_deduct()
         #: moves the old and the new game share
@@ -2905,7 +2929,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
                 self.game_over = True
                 self.log_line(
                     "[bold red]The engine rejected the replay - use 'restart', or "
-                    f"'loadsgf {backup}' to get the old game back.[/bold red]"
+                    f"'loadsgf {escape(str(backup))}' to get the old game back.[/bold red]"
                 )
                 return
         self.move_history[:] = kept
@@ -2934,7 +2958,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         self._update_territory()
         self.log_line(
             f"[green]Playing on from move {ply}: {dropped} later move(s) dropped. "
-            f"The old game is in '{backup}'.[/green]"
+            f"The old game is in '{escape(str(backup))}'.[/green]"
         )
         self._start_clock(self.side_to_move)
         if not self.spectator_mode and self.side_to_move != self.human_color:
@@ -2977,7 +3001,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             # The last number: how many plies deep the restriction holds.
             suffix = f" {mode} {analyze_color} {','.join(points)} 1"
             shown = " ".join(points[:12]) + (f" ... ({len(points)} points)" if len(points) > 12 else "")
-            self.log_line(f"[dim]Next move {'without' if mode == 'avoid' else 'only from'}: {shown}[/dim]")
+            self.log_line(f"[dim]Next move {'without' if mode == 'avoid' else 'only from'}: {escape(str(shown))}[/dim]")
 
         use_live = self.live_graph_enabled
         if use_live:
@@ -3009,7 +3033,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
                     on_info=on_info if use_live else None,
                 )
             except EngineError as exc:
-                self.log_line(f"[bold red]analysis failed:[/bold red] {exc}")
+                self.log_line(f"[bold red]analysis failed:[/bold red] {escape(str(exc))}")
                 self.log_line(
                     "[yellow]The engine process may have died - use 'restart' before "
                     "continuing to play, rather than waiting to find out on your next move.[/yellow]"
@@ -3029,7 +3053,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             answer = f" It answered: {board_resp.text}" if board_resp is not None and board_resp.text else ""
             self.log_line(
                 "[yellow]This engine can't restrict the analysis (avoid/allow needs "
-                f"KataGo's 'kata-analyze').{answer}[/yellow]"
+                f"KataGo's 'kata-analyze').{escape(str(answer))}[/yellow]"
             )
             self.refresh_board()
             return
@@ -3038,7 +3062,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             tried = ", ".join(cmds_to_try)
             self.log_line(
                 f"[yellow]This engine doesn't support streaming analysis "
-                f"(tried: {tried}).[/yellow]"
+                f"(tried: {escape(str(tried))}).[/yellow]"
             )
             self.refresh_board()  # no follow_up was sent, so fetch the board ourselves
             return
@@ -3046,14 +3070,14 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         if used_cmd != self.analyze_cmd and not restriction:
             # Remember it for next time this session, and let the person know.
             self.log_line(
-                f"[dim](this engine uses '{used_cmd}', not '{self.analyze_cmd}' - "
+                f"[dim](this engine uses '{escape(str(used_cmd))}', not '{escape(str(self.analyze_cmd))}' - "
                 f"switching for the rest of this session.)[/dim]"
             )
             self.analyze_cmd = used_cmd
 
         if not info_lines:
             self.log_line(
-                f"[yellow]No analysis output from '{self.analyze_cmd}'.[/yellow]"
+                f"[yellow]No analysis output from '{escape(str(self.analyze_cmd))}'.[/yellow]"
             )
         else:
             self.log_line(self._format_analysis(info_lines[-1]))
@@ -3219,7 +3243,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         panel."""
         matches = _INFO_RE.findall(line)
         if not matches:
-            return f"[dim]{line}[/dim]"
+            return f"[dim]{escape(line)}[/dim]"
         rows = []
         for mv, visits, winrate, score in matches[:5]:
             wr_pct = self._winrate_to_pct(winrate)
@@ -3250,7 +3274,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         if not text:
             return
 
-        self.log_line(f"[bold cyan]> {text}[/bold cyan]")
+        self.log_line(f"[bold cyan]> {escape(str(text))}[/bold cyan]")
 
         if text.lower() in ("quit", "exit", "q"):
             self.action_quit()
@@ -3396,7 +3420,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
                 try:
                     ply = int(parts[1].strip())
                 except ValueError:
-                    self.log_line(f"[red]Invalid move number: '{parts[1].strip()}'[/red]")
+                    self.log_line(f"[red]Invalid move number: '{escape(str(parts[1].strip()))}'[/red]")
                     return
             self._enter_review(ply)
             return
@@ -3410,7 +3434,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
                 try:
                     step = int(parts[1].strip())
                 except ValueError:
-                    self.log_line(f"[red]Invalid step count: '{parts[1].strip()}'[/red]")
+                    self.log_line(f"[red]Invalid step count: '{escape(str(parts[1].strip()))}'[/red]")
                     return
             self._review_goto(self.review_ply - step)
             return
@@ -3424,7 +3448,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
                 try:
                     step = int(parts[1].strip())
                 except ValueError:
-                    self.log_line(f"[red]Invalid step count: '{parts[1].strip()}'[/red]")
+                    self.log_line(f"[red]Invalid step count: '{escape(str(parts[1].strip()))}'[/red]")
                     return
             self._review_goto(self.review_ply + step)
             return
@@ -3453,7 +3477,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             state = "on" if self.autosave else "off"
             self.log_line(
                 f"[dim]Autosave turned {state}"
-                + (f" (writing to '{self.autosave_file}' after every move).[/dim]" if self.autosave else ".[/dim]")
+                + (f" (writing to '{escape(str(self.autosave_file))}' after every move).[/dim]" if self.autosave else ".[/dim]")
             )
             return
         if low in ("ex", "export", "savesgf") or low.startswith(("ex ", "export ", "savesgf ")):
@@ -3498,7 +3522,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             self.human_move(text.upper())
             return
 
-        self.log_line(f"[red]Not a recognized coordinate or command:[/red] {text}")
+        self.log_line(f"[red]Not a recognized coordinate or command:[/red] {escape(str(text))}")
 
     # -- key bindings ---------------------------------------------------
 

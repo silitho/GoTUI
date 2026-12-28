@@ -26,7 +26,7 @@ class MatchCommands:
     def _needs_two_engines(self, command: str) -> bool:
         if self.engine2 is None:
             self.log_line(
-                f"[yellow]'{command}' needs two engines - start with --engine2 "
+                f"[yellow]'{escape(str(command))}' needs two engines - start with --engine2 "
                 "(see spectator mode).[/yellow]"
             )
             return True
@@ -62,7 +62,7 @@ class MatchCommands:
             try:
                 lines = self._quick_analysis(engine, color, duration=duration)
             except EngineError as exc:
-                self.log_line(f"[bold red]compare failed:[/bold red] {exc}")
+                self.log_line(f"[bold red]compare failed:[/bold red] {escape(str(exc))}")
                 self.game_over = True
                 self._engine_failure_pending = True
                 return
@@ -148,7 +148,7 @@ class MatchCommands:
                     with open(filename, "w", encoding="utf-8") as f:
                         f.write(self._generate_sgf())
                 except OSError as exc:
-                    self.log_line(f"[yellow]Could not save '{filename}': {exc}[/yellow]")
+                    self.log_line(f"[yellow]Could not save '{escape(str(filename))}': {escape(str(exc))}[/yellow]")
                 line = f"Game {number + 1}: Black {names[first]} - {outcome}"
                 results.append(line)
                 self.log_line(escape(line))

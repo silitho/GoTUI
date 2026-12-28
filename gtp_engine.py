@@ -34,6 +34,7 @@ didn't have a line yet", never "stop and reread from the pipe again".
 
 from __future__ import annotations
 
+import collections
 import queue
 import re
 import subprocess
@@ -48,6 +49,9 @@ from typing import Callable
 #: one of the two got updated) fails with a clear message instead of a
 #: raw TypeError/AttributeError deep inside some call.
 API_VERSION = 5
+
+#: How many lines of the engine's stderr are kept.
+STDERR_LINES = 40
 
 
 class EngineError(RuntimeError):
@@ -90,6 +94,9 @@ class GTPEngine:
         self._lines: "queue.Queue[str]" = queue.Queue()
         self._reader_thread: threading.Thread | None = None
         self._eof = threading.Event()
+        #: The engine's latest stderr lines, for diagnostics.
+        self._stderr: "collections.deque[str]" = collections.deque(maxlen=STDERR_LINES)
+        self._stderr_thread: threading.Thread | None = None
 
     def start(self) -> None:
         """Spawn the engine process and start the background reader
@@ -104,6 +111,7 @@ class GTPEngine:
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
+                errors="replace",  # a stray byte must not end a reader thread
                 bufsize=1,  # line buffered
             )
         except FileNotFoundError as exc:
@@ -112,6 +120,19 @@ class GTPEngine:
             ) from exc
         self._reader_thread = threading.Thread(target=self._reader_loop, daemon=True)
         self._reader_thread.start()
+        self._stderr_thread = threading.Thread(target=self._stderr_loop, daemon=True)
+        self._stderr_thread.start()
+
+    def _stderr_loop(self) -> None:
+        """Reads stderr for as long as the engine runs. Without this the
+        pipe fills up and a talkative engine blocks in the middle of a
+        command."""
+        assert self.proc is not None and self.proc.stderr is not None
+        try:
+            for line in iter(lambda: self.proc.stderr.readline(4096), ""):
+                self._stderr.append(line)
+        except Exception:
+            pass
 
     def _reader_loop(self) -> None:
         """Runs in a dedicated background thread for the engine's whole
@@ -159,16 +180,16 @@ class GTPEngine:
             raise self._crash_error(f"failed writing to engine: {exc}") from exc
 
     def read_stderr(self) -> str:
-        """Read whatever stderr output is currently available (non-
-        blocking-ish: only reads what the process has already written, not
-        an ongoing stream). Useful for diagnosing a process that spawned
-        successfully but then died almost immediately - e.g. a bad model/
-        config path - before any GTP command was even sent."""
-        try:
-            if self.proc is not None and self.proc.stderr is not None:
-                return self.proc.stderr.read()
-        except Exception:
-            pass
+        """The last lines the engine wrote to stderr. Useful for diagnosing
+        a process that spawned successfully but then died almost
+        immediately - e.g. a bad model/config path."""
+        if self._stderr_thread is not None and self.proc is not None and self.proc.poll() is not None:
+            self._stderr_thread.join(timeout=1.0)  # let it catch the last words
+        for _ in range(3):
+            try:
+                return "".join(self._stderr)
+            except RuntimeError:  # appended to while joining
+                continue
         return ""
 
     def _crash_error(self, context: str) -> EngineError:

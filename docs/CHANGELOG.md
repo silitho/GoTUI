@@ -3,6 +3,18 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.49.0] - 2026-12-28
+
+### Fixed
+- An engine that writes much to stderr no longer hangs: the output is read all
+  the time, and its last lines are shown when the engine fails.
+- Input, engine answers and file names with square brackets (e.g. `[/]`) are
+  shown as they are instead of ending the app.
+- A review engine that dies no longer ends the app: review mode is left and
+  the running game goes on.
+- `set` of a time control value takes effect with the next game; it no longer
+  causes an instant loss on time.
+
 ## [1.48.0] - 2026-12-28
 
 ### Added

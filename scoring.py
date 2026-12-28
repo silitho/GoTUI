@@ -6,6 +6,8 @@ the moves, which also gives the number of prisoners for Japanese scoring.
 """
 from __future__ import annotations
 
+from rich.markup import escape
+
 import os
 
 COLUMNS = "ABCDEFGHJKLMNOPQRSTUVWXYZ"
@@ -145,7 +147,7 @@ class ScoringCommands:
             for word in argument.replace(",", " ").split():
                 p = point(word, size)
                 if p is None or p not in board:
-                    self.log_line(f"[yellow]No stone at '{word}'. Usage: dead [points|none|off][/yellow]")
+                    self.log_line(f"[yellow]No stone at '{escape(str(word))}'. Usage: dead [points|none|off][/yellow]")
                     return
                 chain, _ = region(board, size, p)
                 dead = dead - chain if p in dead else dead | chain

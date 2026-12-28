@@ -2,7 +2,7 @@
 
 *[Deutsche Version](./README_de.md)*
 
-**Version 1.48.0** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
+**Version 1.49.0** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
 
 A lightweight terminal UI for playing Go against any engine that speaks the
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/): Pachi,
@@ -712,8 +712,8 @@ match the long-form flag names with dashes replaced by underscores (e.g.
 
 Two in-app commands manage this without hand-editing JSON:
 - `set <key> <value>` changes a setting in this session (e.g. `set size 19`,
-  `set komi 0.5`, `set main-time 600`, `set notify bell`). `size`, `komi` and
-  `handicap` apply to the next game (`new`); the running game and its SGF
+  `set komi 0.5`, `set main-time 600`, `set notify bell`). `size`, `komi`,
+  `handicap` and the time control apply to the next game (`new`); the running game and its SGF
   stay as they are, also across a `restart`.
 - `saveconfig [filename]` writes the current session's settings to the
   config file (default path, or the filename you give), so they become
@@ -1000,7 +1000,8 @@ GoTUI/
 └── testing/
     ├── mock_engine.py
     ├── mock_engine2.py
-    └── fake_katago.py
+    ├── fake_katago.py
+    └── noisy_engine.py
 ```
 
 - `gtp_engine.py` — minimal GTP client (subprocess wrapper,
