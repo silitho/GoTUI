@@ -134,3 +134,6 @@ header .top picture img{border-radius:10px;box-shadow:0 14px 34px #0007}
 .copy .ok{color:#3f7d3f}
 
 header.band.dark .lead,header.page.dark .lead{color:var(--mat-ink)}
+/* text on the mat: heavier, with a light halo against the straw */
+header .top p.plain,header.band.dark .lead,header .top .free,.get-band .lead{font-weight:700;color:#0b0c06;text-shadow:0 0 3px #eef2d6,0 0 8px #eef2d6,0 0 14px #eef2d6}
+header .top p.plain{font-size:21px}
