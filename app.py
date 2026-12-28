@@ -24,6 +24,7 @@ Controls:
     "compare" [auto] - both engines analyze the position (spectator mode)
     "tournament" <n> - games between the two engines (spectator mode)
     "dead" [points|none|off] - count with the dead stones you mark
+    "nextmistake" / "prevmistake" - in review: jump between marked moves
     "numbers" [n|off] - number the last n moves on the board
     "hint" - name a good move without playing it
     "score" - estimated score right now (GNU Go, KataGo)
@@ -52,7 +53,7 @@ Controls:
     "quit" / "q" / Ctrl+C - exit
 
 Shorthands (type + Enter, same as the full word): g p u a n c q h b f, and
-ap br aa gr lg te ht so pf mn cm gu cp to dd ex im as rv er sc.
+ap br aa gr lg te ht so pf mn cm gu cp to dd nm pm ex im as rv er sc.
 See the in-app help panel ('h') for the full reference.
 
 After every human move the engine is automatically asked for its reply
@@ -210,7 +211,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.51.0"
+__version__ = "1.52.0"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -232,6 +233,9 @@ COORD_RE = re.compile(r"^[A-HJ-Za-hj-z](?:[1-9]|1[0-9]|2[0-5])$")
 # current KataGo sends "visits N edgeVisits N utility X winrate Y ..." - so
 # those are skipped, without running on into the next candidate.
 _SKIP = r"(?: (?!info |pv )\S+ \S+)*?"
+#: The mark 'autoanalyze' and --batch-review put into a move's comment.
+_MARKED_RE = re.compile(r"\[(Inaccuracy|Mistake|Blunder), -")
+
 _INFO_RE = re.compile(
     rf"move (\S+) visits (\d+){_SKIP} winrate ([\d.eE+-]+)"
     rf"(?:{_SKIP} scoreLead (-?[\d.eE+-]+))?"
@@ -495,6 +499,10 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         self._last_board_text: str | None = None
         #: Size of the graphic board on screen, None while it shows text.
         self._drawn_size: int | None = None
+        #: (moves it belongs to, {coordinate: letter}) of the last 'analyze'.
+        self._candidates: tuple[tuple, dict[str, str]] | None = None
+        #: (ply, coordinate) of a blunder the human may want to take back.
+        self._blunder: tuple[int, str] | None = None
         #: How many of the latest moves carry their number on the board.
         self.move_numbers = move_numbers
         #: "japanese", "chinese" or "" (the engine's own default), and the
@@ -1006,7 +1014,13 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             if self.move_numbers:
                 first = max(0, len(history) - self.move_numbers)
                 numbers = {coord: i + 1 for i, (_, coord) in enumerate(history) if i >= first}
-            drawn = board_view.render(board_text, last_move, ownership, numbers)
+            letters = None
+            if (
+                not self.review_mode and self._candidates is not None
+                and self._candidates[0] == tuple(self.move_history)
+            ):
+                letters = self._candidates[1]
+            drawn = board_view.render(board_text, last_move, ownership, numbers, letters)
             if drawn is not None:
                 self._drawn_size = len(board_view.parse(board_text)[0])
             board.update(drawn or RichText(board_text))
@@ -1062,6 +1076,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         self.game_result = None
         self.loaded_result = None
         self.scoring = None
+        self._candidates = None
         for color in ("B", "W"):
             c = self.clocks[color]
             c["main"] = self._initial_main_time
@@ -1717,9 +1732,16 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         other_color = "W" if acting_color == "B" else "B"
         self.side_to_move = other_color
         self._start_clock(other_color)
+        self._blunder = None
         self._after_move_hooks()
+        blunder = self._blunder  # of this move: the engine's reply comes next
         if not self.spectator_mode:
             self._genmove_for(other_color)
+            if blunder is not None:
+                self.log_line(
+                    f"[bold yellow]{blunder[1]} was a blunder.[/bold yellow] 'undo' takes it "
+                    "back, so you can try another move."
+                )
 
     def _genmove_for(self, color: str) -> bool:
         """Ask the engine responsible for `color` to generate and play a
@@ -2254,6 +2276,24 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
                 names.append(f"{i}) {coord}" + (" (shown)" if child is following else ""))
             self.log_line(f"Variations from here: {', '.join(names)} - 'var <n>' switches.")
 
+    def jump_to_mistake(self, step: int) -> None:
+        """'nextmistake'/'prevmistake': go to the next (step 1) or previous
+        (-1) move of the reviewed line that analysis marked."""
+        if not self.review_mode:
+            self.log_line("[yellow]Not in review mode - use 'review' first.[/yellow]")
+            return
+        ply = self.review_ply + step
+        while 0 < ply < len(self.review_path):
+            if _MARKED_RE.search(self.review_path[ply].comment):
+                self._review_goto(ply)
+                return
+            ply += step
+        where = "later" if step > 0 else "earlier"
+        hint = "" if any(_MARKED_RE.search(n.comment) for n in self.review_path) else (
+            " No move here is marked - 'autoanalyze' while playing or --batch-review does that."
+        )
+        self.log_line(f"[yellow]No {where} inaccuracy, mistake or blunder.{hint}[/yellow]")
+
     def choose_variation(self, argument: str) -> None:
         """The 'var <n>' command: follow variation n from the shown move."""
         if not self.review_mode:
@@ -2770,6 +2810,8 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             if quality is not None:
                 quality_note = f" [{quality}, -{drop:.1f}%]"
                 mover_color, mover_coord = self.move_history[move_idx]
+                if quality == "Blunder":
+                    self._blunder = (move_idx + 1, mover_coord)
                 self.log_line(
                     f"[yellow]{quality}: {self._color_name(mover_color)}'s "
                     f"{mover_coord} cost {drop:.1f}% winrate.[/yellow]"
@@ -3180,6 +3222,12 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
                 f"[yellow]No analysis output from '{escape(str(self.analyze_cmd))}'.[/yellow]"
             )
         else:
+            self._candidates = None
+            if self._graphic_board():
+                moves = [m[0].upper() for m in _INFO_RE.findall(info_lines[-1])[:5]]
+                self._candidates = (
+                    tuple(self.move_history), dict(zip(moves, "ABCDE")),
+                )
             self.log_line(self._format_analysis(info_lines[-1]))
             if restriction:
                 mode, points = restriction
@@ -3345,10 +3393,12 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         if not matches:
             return f"[dim]{escape(line)}[/dim]"
         rows = []
+        lettered = self._candidates[1] if self._candidates is not None else {}
         for mv, visits, winrate, score in matches[:5]:
             wr_pct = self._winrate_to_pct(winrate)
             extra = f", scoreLead {score}" if score else ""
-            rows.append(f"  {mv:<4}  winrate {wr_pct:5.1f}%   visits {visits}{extra}")
+            letter = f"{lettered[mv.upper()]}  " if mv.upper() in lettered else ""
+            rows.append(f"  {letter}{mv:<4}  winrate {wr_pct:5.1f}%   visits {visits}{extra}")
         header = f"[bold]Top candidates for {self._color_name(self.side_to_move)}:[/bold]"
         return header + "\n" + "\n".join(rows)
 
@@ -3443,6 +3493,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         if self.review_mode and low not in (
             "back", "b", "forward", "f", "exitreview", "er", "endreview", "review",
             "rv", "help", "h", "clear", "cls", "c", "graph", "gr", "playfrom", "pf", "numbers", "mn", "comment", "cm",
+            "nextmistake", "nm", "prevmistake", "pm",
         ) and not low.startswith(("back ", "b ", "forward ", "f ", "review ", "rv ", "numbers ", "mn ", "comment ", "cm ", "var ", "set ")):
             self.log_line(
                 "[yellow]You're in review mode - use 'exitreview' first to "
@@ -3478,6 +3529,9 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
                 )
                 return
             self.run_analysis(restriction)
+            return
+        if low in ("nm", "nextmistake", "pm", "prevmistake"):
+            self.jump_to_mistake(1 if low in ("nm", "nextmistake") else -1)
             return
         if low in ("cm", "comment") or low.startswith(("cm ", "comment ")):
             parts = text.split(maxsplit=1)
@@ -3726,6 +3780,7 @@ In-app commands (type into the input field + Enter):
   compare [auto] (cp)  both engines analyze the position (spectator mode)
   tournament <n> (to)  n games between the two engines, colors alternating; 'break' stops
   dead [points|none|off] (dd)  count with the dead stones you mark (groups toggle)
+  nextmistake (nm), prevmistake (pm)  in review: jump to the next/previous marked move
   numbers [n|off] (mn)  number the last n moves on the board (default 5)
   territory (te)    toggle the estimated territory on the board (KataGo)
   autoanalyze (aa)  toggle silent analysis after every move, saved as SGF comments; flags costly moves (Blunder/Mistake/Inaccuracy)
@@ -3748,7 +3803,7 @@ In-app commands (type into the input field + Enter):
   help  (h)         toggle the help panel
   quit  (q)         exit (Ctrl+C always works too, even if the engine hangs)
 
-Shorthands (g p u a n c q h b f, ap br aa gr lg te ht so pf mn cm gu cp to dd ex im as rv er sc) type
+Shorthands (g p u a n c q h b f, ap br aa gr lg te ht so pf mn cm gu cp to dd nm pm ex im as rv er sc) type
 visibly like any other text; whether it counts as a shorthand or as the start
 of a coordinate/word is decided once you press Enter and the app can see the
 whole input - see the in-app help panel ('h') for more detail.

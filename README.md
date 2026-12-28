@@ -2,7 +2,7 @@
 
 *[Deutsche Version](./README_de.md)*
 
-**Version 1.51.0** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
+**Version 1.52.0** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
 
 A lightweight terminal UI for playing Go against any engine that speaks the
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/): Pachi,
@@ -213,6 +213,7 @@ python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
 - `compare` [auto] → both engines analyze the same position (see [Comparing two engines and tournaments](#comparing-two-engines-and-tournaments))
 - `tournament` <n> → n games between the two engines
 - `dead` [points|none|off] → count with the dead stones you mark (see [Counting with dead stones](#counting-with-dead-stones))
+- `nextmistake` / `prevmistake` → in review mode, jump to the next or previous move marked as inaccuracy, mistake or blunder
 - `territory` → toggle the estimated territory on the board (KataGo; see [Territory estimate](#territory-estimate))
 - `autoanalyze` → toggle silent per-move analysis saved as SGF comments (see [Automatic per-move analysis](#automatic-per-move-analysis))
 - `graph` → toggle the whole-game winrate graph, right-aligned in the analysis bar (see [Winrate graph](#winrate-graph); needs `autoanalyze`) - stays on until toggled off again
@@ -253,6 +254,7 @@ Shorthands, each followed by `Enter`, exactly like the full word:
 | `mn` | `numbers` | `cm` | `comment` |
 | `gu` | `guess` | `cp` | `compare` |
 | `to` | `tournament` | `dd` | `dead` |
+| `nm` | `nextmistake` | `pm` | `prevmistake` |
 
 `resign` and `restart` deliberately have none.
 
@@ -971,6 +973,14 @@ and writes the same comments as `autoanalyze` (with Blunder/Mistake/Inaccuracy)
 into `game1_review.sgf`, or into the file itself with `--batch-overwrite`.
 Variations and existing comments are kept; comments of an earlier review are
 replaced. The engine needs `kata-analyze` or `lz-analyze`.
+
+## Learning from mistakes
+
+On the graphic board `analyze` marks the best candidates (up to five) with the
+letters A to E, matching the list in the log; they disappear with the next move.
+With `autoanalyze` on, if your move is a blunder GoTUI offers, after the
+engine's reply, to take it back with `undo`. In review mode `nextmistake` (`nm`)
+and `prevmistake` (`pm`) jump between the marked moves.
 
 ## Tests
 

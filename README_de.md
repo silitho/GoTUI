@@ -2,7 +2,7 @@
 
 *[English version](./README.md)*
 
-**Version 1.51.0** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
+**Version 1.52.0** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
 
 Eine schlanke Terminal-UI zum Go-Spielen gegen jede Engine, die das
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/) spricht:
@@ -216,6 +216,7 @@ python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
 - `compare` [auto] → beide Engines analysieren dieselbe Stellung (siehe [Engines vergleichen und Turniere](#engines-vergleichen-und-turniere))
 - `tournament` <n> → n Partien zwischen den beiden Engines
 - `dead` [Punkte|none|off] → mit selbst markierten toten Steinen zählen (siehe [Zählen mit toten Steinen](#zählen-mit-toten-steinen))
+- `nextmistake` / `prevmistake` → im Review zum nächsten oder vorigen Zug springen, der als Inaccuracy, Mistake oder Blunder markiert ist
 - `territory` → geschätztes Gebiet auf dem Brett ein-/ausschalten (KataGo; siehe [Gebietsanzeige](#gebietsanzeige))
 - `autoanalyze` → stille Zuganalyse als SGF-Kommentare ein-/ausschalten (siehe [Automatische Zuganalyse](#automatische-zuganalyse))
 - `graph` → Ganzpartie-Winrate-Graph rechtsbündig im Analyse-Balken ein-/ausschalten (siehe [Winrate-Graph](#winrate-graph); braucht `autoanalyze`) - bleibt an, bis erneut ausgeschaltet
@@ -257,6 +258,7 @@ Kommando:
 | `mn` | `numbers` | `cm` | `comment` |
 | `gu` | `guess` | `cp` | `compare` |
 | `to` | `tournament` | `dd` | `dead` |
+| `nm` | `nextmistake` | `pm` | `prevmistake` |
 
 `resign` und `restart` haben absichtlich keines.
 
@@ -1028,6 +1030,14 @@ Blunder/Mistake/Inaccuracy) nach `partie1_review.sgf`, mit `--batch-overwrite`
 in die Datei selbst. Varianten und vorhandene Kommentare bleiben erhalten,
 Kommentare einer früheren Analyse werden ersetzt. Die Engine braucht
 `kata-analyze` oder `lz-analyze`.
+
+## Aus Fehlern lernen
+
+Auf dem grafischen Brett markiert `analyze` die besten Kandidaten (bis zu fünf)
+mit den Buchstaben A bis E, passend zur Liste im Log; mit dem nächsten Zug
+verschwinden sie. Ist `autoanalyze` an und dein Zug ein Blunder, bietet GoTUI
+nach der Antwort der Engine an, ihn mit `undo` zurückzunehmen. Im Review springen
+`nextmistake` (`nm`) und `prevmistake` (`pm`) zwischen den markierten Zügen.
 
 ## Tests
 

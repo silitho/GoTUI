@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.52.0] - 2026-12-28
+
+### Added
+- `analyze` marks its candidates on the graphic board with the letters A to E.
+- After a blunder of yours (with `autoanalyze`) GoTUI offers to take it back.
+- `nextmistake` (`nm`) and `prevmistake` (`pm`) jump between marked moves in
+  review mode.
+
 ## [1.51.0] - 2026-12-28
 
 ### Added

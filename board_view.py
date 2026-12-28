@@ -37,6 +37,7 @@ MARK_LABEL = "bold #ff5a4a"
 SURE = 0.6
 LIKELY = 0.3
 DEAD = "✕"  # a stone expected to end up as the other side's territory
+CANDIDATE = "bold #ffffff on #1d5f8a"  # letter of a move 'analyze' suggests
 
 
 def point_at(column: int, line: int, size: int) -> str | None:
@@ -139,13 +140,15 @@ def render(
     last_move: str | None = None,
     ownership: list[float] | None = None,
     numbers: dict[str, int] | None = None,
+    letters: dict[str, str] | None = None,
 ) -> Text | None:
     """Draw the board found in `showboard` output `text`, highlighting
     the stone at `last_move` (a GTP coordinate such as "D4"; "pass" or None highlight
     nothing). `ownership` adds a territory estimate: one value per point, row
     by row from the top left, +1 meaning Black's and -1 White's. `numbers`
-    maps coordinates to move numbers, written on those stones. Returns None
-    if the text can't be read - see `parse()`."""
+    maps coordinates to move numbers, written on those stones, `letters`
+    empty points to the letter marking them. Returns None if the text can't
+    be read - see `parse()`."""
     parsed = parse(text)
     if parsed is None:
         return None
@@ -175,8 +178,12 @@ def render(
                 if abs(owner) >= LIKELY:
                     glyph = "■" if abs(owner) >= SURE else "▪"
                     color = BLACK if owner > 0 else WHITE
+                style = f"{color} on {WOOD}"
+                letter = letters.get(f"{_LETTERS[x]}{number}") if letters else None
+                if letter:
+                    glyph, style = letter, CANDIDATE
                 out.append("─" if x else " ", f"{LINE} on {WOOD}")
-                out.append(glyph, f"{color} on {WOOD}")
+                out.append(glyph, style)
             else:
                 last = (x, y) == (mark_x, mark_y)
                 if cell == "X":

@@ -22,6 +22,7 @@ its own (see the README for why).
 - **compare** (cp) *[auto]* - both engines analyze the position, side by side with a winrate history each (spectator mode)
 - **tournament** (to) *<n>* - n games between the two engines with alternating colors and a tally (spectator mode); `break` stops
 - **dead** (dd) *[points|none|off]* - count the board with the dead stones you mark: each point toggles its group
+- **nextmistake** (nm) / **prevmistake** (pm) - in review mode: jump to the next or previous move marked as inaccuracy, mistake or blunder
 - **numbers** (mn) *[n|off]* - number the last n moves on the board (default 5)
 - **territory** (te) - toggle who is likely to own which point, drawn on the board and updated after every move (KataGo)
 - **autoanalyze** (aa) - toggle silent analysis after every move, saved as SGF comments; also flags costly moves (Blunder/Mistake/Inaccuracy)
@@ -50,7 +51,9 @@ its own (see the README for why).
 ---
 
 *Up/Down bring back earlier input. On the graphic board (`--board graphic`)
-a mouse click on a point plays there.*
+a mouse click on a point plays there, and `analyze` marks its candidates
+with the letters A to E. With `autoanalyze` on, a blunder of yours comes with
+the offer to `undo` it.*
 
 *Tip: PageUp/PageDown scroll the log panel right from this input field
 (clicking the scrollbar itself is unreliable in many terminals). This
