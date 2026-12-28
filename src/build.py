@@ -18,14 +18,15 @@ GH = "https://github.com/silitho/GoTUI"
 SITE = "https://silitho.github.io/GoTUI/"
 VERSION = re.search(r'__version__ = "([^"]+)"', (repo / "app.py").read_text()).group(1)
 
-# ---- logo: the tile of SiCE/BenchLab as a corner of a wooden Go board ----
+# ---- logo: a small wooden Go board: grid with a margin, stones on the crossings ----
 LOGO = (
-    '<rect width="48" height="48" rx="5" fill="#e6bd76"/>'
-    '<path d="M0 24h24v24H5a5 5 0 0 1-5-5zM24 0h19a5 5 0 0 1 5 5v19H24z" fill="#f0cf92"/>'
-    '<path d="M14 4v40M34 4v40M4 14h40M4 34h40" stroke="#5a3d17" stroke-width="1.6" stroke-linecap="round"/>'
-    '<circle cx="14" cy="14" r="8.6" fill="#111"/><circle cx="34" cy="34" r="8.6" fill="#111"/>'
-    '<circle cx="34" cy="14" r="8.1" fill="#fff" stroke="#5a3d17" stroke-width="1"/>'
-    '<circle cx="14" cy="34" r="8.1" fill="#fff" stroke="#5a3d17" stroke-width="1"/>'
+    '<rect width="48" height="48" rx="5" fill="#e8bf78"/>'
+    '<path d="M16 8v32M24 8v32M32 8v32M8 16h32M8 24h32M8 32h32" stroke="#3b2a12" stroke-width="1"/>'
+    '<path d="M8 8h32v32H8z" fill="none" stroke="#3b2a12" stroke-width="1.8"/>'
+    '<circle cx="24" cy="24" r="2" fill="#3b2a12"/>'
+    '<circle cx="16" cy="16" r="5.6" fill="#111"/><circle cx="32" cy="32" r="5.6" fill="#111"/>'
+    '<circle cx="32" cy="16" r="5.2" fill="#fff" stroke="#3b2a12" stroke-width=".9"/>'
+    '<circle cx="16" cy="32" r="5.2" fill="#fff" stroke="#3b2a12" stroke-width=".9"/>'
 )
 
 GITHUB = ('<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>')
