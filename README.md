@@ -2,7 +2,7 @@
 
 *[Deutsche Version](./README_de.md)*
 
-**Version 1.42.0** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
+**Version 1.42.1** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
 
 A lightweight terminal UI for playing Go against any engine that speaks the
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/): Pachi,
@@ -224,8 +224,8 @@ Shorthands, each followed by `Enter`, exactly like the full word:
 | `p` | `pass` | `aa` | `autoanalyze` |
 | `u` | `undo` | `gr` | `graph` |
 | `g` | `genmove` | `lg` | `livegraph` |
-| `ap` | `autoplay` | `sgf` | `savesgf` / `export` |
-| `br` | `break` | `lo` | `loadsgf` / `import` |
+| `ap` | `autoplay` | `ex` | `savesgf` / `export` |
+| `br` | `break` | `im` | `loadsgf` / `import` |
 | `a` | `analyze` | `as` | `autosave` |
 | `n` | `new` | `rv` | `review` |
 | `c` | `clear` | `b` / `f` | `back` / `forward` |

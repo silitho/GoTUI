@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.42.1] - 2026-12-28
+
+### Changed
+- **Shorthands renamed**: `ex` (instead of `sgf`) for savesgf / export and
+  `im` (instead of `lo`) for loadsgf / import. The old two are gone.
+
 ## [1.42.0] - 2026-12-28
 
 ### Added

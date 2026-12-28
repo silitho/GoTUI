@@ -40,7 +40,7 @@ Controls:
     "quit" / "q" / Ctrl+C - exit
 
 Shorthands (type + Enter, same as the full word): g p u a n c q h b f, and
-ap br aa gr lg sgf lo as rv er sc.
+ap br aa gr lg ex im as rv er sc.
 See the in-app help panel ('h') for the full reference.
 
 After every human move the engine is automatically asked for its reply
@@ -188,7 +188,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.42.0"
+__version__ = "1.42.1"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -1853,7 +1853,7 @@ class GoTUI(App):
 
     def export_sgf(self, filename: str | None = None) -> None:
         """Write the game so far to an SGF file - auto-timestamped if no
-        filename is given. Bound to the `sgf`/`export`/`savesgf` commands."""
+        filename is given. Bound to the `ex`/`export`/`savesgf` commands."""
         if not self.move_history:
             self.log_line("[yellow]No moves played yet - nothing to export.[/yellow]")
             return
@@ -2814,16 +2814,16 @@ class GoTUI(App):
                 + (f" (writing to '{self.autosave_file}' after every move).[/dim]" if self.autosave else ".[/dim]")
             )
             return
-        if low in ("sgf", "export", "savesgf") or low.startswith(("sgf ", "export ", "savesgf ")):
+        if low in ("ex", "export", "savesgf") or low.startswith(("ex ", "export ", "savesgf ")):
             parts = text.split(maxsplit=1)
             filename = parts[1].strip() if len(parts) > 1 else None
             self.export_sgf(filename)
             return
-        if low.startswith(("lo ", "loadsgf ", "import ")):
+        if low.startswith(("im ", "loadsgf ", "import ")):
             filename = text.split(maxsplit=1)[1].strip()
             self.load_sgf(filename)
             return
-        if low in ("lo", "loadsgf", "import"):
+        if low in ("im", "loadsgf", "import"):
             self.log_line("[yellow]Usage: loadsgf <filename.sgf> (or: import <filename.sgf>)[/yellow]")
             return
         if low.startswith("set "):
@@ -2941,8 +2941,8 @@ In-app commands (type into the input field + Enter):
   graph    (gr)     toggle the whole-game winrate graph, right-aligned in the analysis bar
   new / newgame (n) start a fresh game (board + clock reset)
   restart           restart the engine process (e.g. after a crash), replaying the game so far (not a new game)
-  savesgf/export/sgf [f] save the game so far as an SGF file
-  loadsgf/import/lo <file> load an SGF file and replay it (resume or step through)
+  savesgf/export/ex [f]  save the game so far as an SGF file
+  loadsgf/import/im <file> load an SGF file and replay it (resume or step through)
   autosave (as)     toggle saving the game to a fixed file after every move
   review [n] (rv)   enter review mode at move n (default: latest), non-destructively
   back/forward [n] (b/f)  step n plies back/forward in review mode (default: 1)
@@ -2957,7 +2957,7 @@ In-app commands (type into the input field + Enter):
   help  (h)         toggle the help panel
   quit  (q)         exit (Ctrl+C always works too, even if the engine hangs)
 
-Shorthands (g p u a n c q h b f, ap br aa gr lg sgf lo as rv er sc) type
+Shorthands (g p u a n c q h b f, ap br aa gr lg ex im as rv er sc) type
 visibly like any other text; whether it counts as a shorthand or as the start
 of a coordinate/word is decided once you press Enter and the app can see the
 whole input - see the in-app help panel ('h') for more detail.

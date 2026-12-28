@@ -16,8 +16,8 @@ its own (see the README for why).
 - **graph** (gr) - toggle the whole-game winrate graph, shown right-aligned in the analysis bar (needs autoanalyze); stays on and keeps updating until toggled off again
 - **new / newgame** (n) - start a fresh game (board + clock reset)
 - **restart** - restart the engine process (if it crashed; no shortcut), replaying the game so far (not a new game)
-- **savesgf / export** (sgf) - save the game so far as an SGF file (optional filename arg)
-- **loadsgf / import** (lo) *<file>* - load an SGF file and replay it (resume or step through a game)
+- **savesgf / export** (ex) - save the game so far as an SGF file (optional filename arg)
+- **loadsgf / import** (im) *<file>* - load an SGF file and replay it (resume or step through a game)
 - **autosave** (as) - toggle saving the game to a fixed file after every move
 - **review** (rv) *[n]* - enter review mode at move n (default: the latest), non-destructively
 - **back / forward** (b / f) *[n]* - step n plies back/forward while in review mode (default: 1)

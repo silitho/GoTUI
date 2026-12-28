@@ -2,7 +2,7 @@
 
 *[English version](./README.md)*
 
-**Version 1.42.0** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
+**Version 1.42.1** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
 
 Eine schlanke Terminal-UI zum Go-Spielen gegen jede Engine, die das
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/) spricht:
@@ -228,8 +228,8 @@ Kommando:
 | `p` | `pass` | `aa` | `autoanalyze` |
 | `u` | `undo` | `gr` | `graph` |
 | `g` | `genmove` | `lg` | `livegraph` |
-| `ap` | `autoplay` | `sgf` | `savesgf` / `export` |
-| `br` | `break` | `lo` | `loadsgf` / `import` |
+| `ap` | `autoplay` | `ex` | `savesgf` / `export` |
+| `br` | `break` | `im` | `loadsgf` / `import` |
 | `a` | `analyze` | `as` | `autosave` |
 | `n` | `new` | `rv` | `review` |
 | `c` | `clear` | `b` / `f` | `back` / `forward` |
