@@ -2,7 +2,7 @@
 
 *[Deutsche Version](./README_de.md)*
 
-**Version 1.39.5** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
+**Version 1.40.0** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
 
 A lightweight terminal UI for playing Go against any engine that speaks the
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/): Pachi,
@@ -188,7 +188,7 @@ python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
 
 - Type a coordinate (e.g. `D4`) → plays your move, the engine replies automatically.
 - `pass` → pass
-- `undo` → undo the last exchange (your move + the engine's reply)
+- `undo` → undo the last exchange (your move + the engine's reply); also revokes a resignation
 - `resign` [`b`/`w`] → resign; in spectator mode, specify which side (`resign b` / `resign w`) - there's no single "your side" when both are just engines playing each other
 - `genmove` → play one move for whoever is currently to move (press again for the other side)
 - `autoplay` → repeatedly genmove until the game ends or `break` stops it - the engine plays both sides in normal mode, both engines alternate in spectator mode (see [Autoplay](#autoplay))
@@ -652,9 +652,10 @@ match the long-form flag names with dashes replaced by underscores (e.g.
 `--byoyomi-time` → `byoyomi_time`).
 
 Two in-app commands manage this without hand-editing JSON:
-- `set <key> <value>` changes a setting for the *next* `new`/`restart` in
-  this session (e.g. `set size 19`, `set komi 0.5`, `set main-time 600`,
-  `set notify bell`).
+- `set <key> <value>` changes a setting in this session (e.g. `set size 19`,
+  `set komi 0.5`, `set main-time 600`, `set notify bell`). `size`, `komi` and
+  `handicap` apply to the next game (`new`); the running game and its SGF
+  stay as they are, also across a `restart`.
 - `saveconfig [filename]` writes the current session's settings to the
   config file (default path, or the filename you give), so they become
   the defaults next time you launch without matching CLI flags. This

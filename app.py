@@ -166,7 +166,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.39.5"
+__version__ = "1.40.0"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -403,6 +403,10 @@ class GoTUI(App):
         self._log_file_handle = None
         self.board_size = size
         self.komi = komi
+        #: Size/komi for the *next* game ('set', saveconfig). board_size and
+        #: komi above belong to the running game and its SGF.
+        self.next_board_size = size
+        self.next_komi = komi
         self.handicap = handicap
         self.genmove_timeout = genmove_timeout
         self.handicap_stones: list[str] = []
@@ -523,6 +527,9 @@ class GoTUI(App):
         #: distinguish "the engine itself failed" from other reasons
         #: game_over might be True (which don't set this flag).
         self._engine_failure_pending = False
+        #: Set once the app is shutting down: killing the engines then makes
+        #: whatever a worker thread is waiting for fail, which is expected.
+        self._quitting = False
         self._winrate_history: list[float] = []
 
     # -- layout -------------------------------------------------------
@@ -604,7 +611,10 @@ class GoTUI(App):
     def log_line(self, text: str) -> None:
         """Thread-safe entry point for writing to the log panel - safe to
         call from a worker thread doing engine I/O, unlike touching the
-        widget directly. Actual writing happens in `_log_line_now()`."""
+        widget directly. Actual writing happens in `_log_line_now()`.
+        Silent while quitting (see `_quitting`)."""
+        if self._quitting:
+            return
         self._ui(self._log_line_now, text)
 
     def _log_line_now(self, text: str) -> None:
@@ -949,6 +959,7 @@ class GoTUI(App):
         case they were changed via 'set' since the last game - otherwise
         those changes would silently not take effect."""
         self.clear_log()
+        self._apply_next_settings()
         self._gtp_mirrored(f"boardsize {self.board_size}")
         self._gtp_mirrored(f"komi {self.komi}")
         if self.time_control_enabled:
@@ -967,6 +978,12 @@ class GoTUI(App):
         self._start_clock(self.side_to_move)
         if not self.spectator_mode and self.side_to_move != self.human_color:
             self._genmove_for(self.side_to_move)
+
+    def _apply_next_settings(self) -> None:
+        """Make the size/komi chosen with 'set' those of the current game.
+        Only call this when a new game is about to start."""
+        self.board_size = self.next_board_size
+        self.komi = self.next_komi
 
     def action_restart_engine(self) -> None:
         """Dispatch for 'restart'. Deliberately does NOT go through the
@@ -1018,6 +1035,9 @@ class GoTUI(App):
         saved_history = list(self.move_history) if preserve_game else []
         saved_analysis = list(self.move_analysis) if preserve_game else []
         saved_winrates = list(self.move_winrates) if preserve_game else []
+        saved_handicap = list(self.handicap_stones)
+        if not saved_history:
+            self._apply_next_settings()
         self.clear_log()
         self.log_line("[yellow]Restarting engine(s)...[/yellow]")
         self.engine.kill()
@@ -1033,6 +1053,11 @@ class GoTUI(App):
             self.log_line(f"[bold red]failed to restart engine:[/bold red] {exc}")
             self.game_over = True
             return
+        if self._quitting:  # quit arrived while the new processes started
+            self.engine.kill()
+            if self.engine2 is not None:
+                self.engine2.kill()
+            return
         self._gtp_mirrored(f"boardsize {self.board_size}")
         self._gtp_mirrored(f"komi {self.komi}")
         if self.time_control_enabled:
@@ -1043,7 +1068,12 @@ class GoTUI(App):
             )
         self._gtp_mirrored("clear_board")
         self._reset_game_state()
-        self._place_handicap_and_set_first_mover()
+        if saved_history:
+            # The running game keeps its own handicap stones, whatever
+            # 'set handicap' says about the next one.
+            self.handicap_stones = saved_handicap
+        else:
+            self._place_handicap_and_set_first_mover()
         replayed = False
         if saved_history:
             self.log_line(
@@ -1051,7 +1081,8 @@ class GoTUI(App):
                 f"engine(s)...[/dim]"
             )
             replay_ok = True
-            for color, coord in saved_history:
+            stones = [("B", stone) for stone in saved_handicap]
+            for color, coord in stones + saved_history:
                 if self._gtp_mirrored(f"play {color} {coord}") is None:
                     replay_ok = False
                     break
@@ -1655,7 +1686,9 @@ class GoTUI(App):
         comment below) to get back to a playable position. Sends "undo"
         to the engine twice; each corresponding entry is popped from
         move_history too, guarded against underflow if there's less than
-        two plies of history to undo."""
+        two plies of history to undo. Also revokes a resignation or other
+        game result."""
+        had_moves = bool(self.move_history)
         self._gtp_mirrored("undo")
         self._gtp_mirrored("undo")
         if self.move_history:
@@ -1668,6 +1701,7 @@ class GoTUI(App):
             self._refresh_analysis_bar()
         self.pass_streak = 0
         self.game_over = False
+        self.game_result = None
         # Black always moves first, EXCEPT in a handicap game where White
         # does (since Black already got the compensation stones) - so
         # parity of the remaining move count, combined with who actually
@@ -1680,6 +1714,9 @@ class GoTUI(App):
         other_mover = "B" if first_mover == "W" else "W"
         next_color = first_mover if len(self.move_history) % 2 == 0 else other_mover
         self.side_to_move = next_color
+        if self.autosave and had_moves:
+            # Don't leave the old result or the undone moves in the file.
+            self._autosave_game(even_if_empty=True)
         self.refresh_board()
         self._start_clock(next_color)
         self.log_line("[yellow]Undid last exchange.[/yellow]")
@@ -1946,12 +1983,15 @@ class GoTUI(App):
             )
             self.board_size = size
         self.komi = parsed["komi"]
+        self.next_board_size = self.board_size
+        self.next_komi = self.komi
 
         self.clear_log()
         self._gtp_mirrored(f"boardsize {self.board_size}")
         self._gtp_mirrored(f"komi {self.komi}")
         self._gtp_mirrored("clear_board")
         self._reset_game_state()
+        self.handicap_stones = []
 
         if parsed["handicap_stones"]:
             coords = [self._sgf_to_coord(c, self.board_size) for c in parsed["handicap_stones"]]
@@ -2001,8 +2041,8 @@ class GoTUI(App):
         data = {
             "engine": self.engine.path,
             "engine_args": " ".join(self.engine.args),
-            "size": self.board_size,
-            "komi": self.komi,
+            "size": self.next_board_size,
+            "komi": self.next_komi,
             "handicap": self.handicap,
             "genmove_timeout": self.genmove_timeout,
             "autoplay_auto_restart": self.autoplay_auto_restart,
@@ -2044,12 +2084,12 @@ class GoTUI(App):
         )
 
     #: setting name -> (attribute name, type caster). "size"/"komi"/
-    #: "handicap" and the analyze-* ones take effect on the next 'new' or
-    #: 'restart'; time-control keys are handled separately below since they
+    #: "handicap" take effect with the next game, the genmove-timeout and
+    #: analyze-* ones immediately; time-control keys are handled separately below since they
     #: also need to flip time_control_enabled.
     _SETTABLE_KEYS = {
-        "size": ("board_size", int),
-        "komi": ("komi", float),
+        "size": ("next_board_size", int),
+        "komi": ("next_komi", float),
         "handicap": ("handicap", int),
         "analyze-cmd": ("analyze_cmd", str),
         "analyze-interval": ("analyze_interval", int),
@@ -2059,8 +2099,8 @@ class GoTUI(App):
 
     def set_setting(self, key: str, value: str) -> None:
         """Handle the `set <key> <value>` command. Most keys here take
-        effect on the next `new`/`restart` (they configure the next
-        game), but a few - genmove-timeout, notify, and the analyze-*
+        effect with the next game (`new`, or a `restart` with no
+        moves to preserve), but a few - genmove-timeout, notify, and the analyze-*
         keys - apply immediately since they don't need a fresh game to
         matter."""
         key = key.lower()
@@ -2152,7 +2192,7 @@ class GoTUI(App):
         if key in ("genmove-timeout", "analyze-cmd", "analyze-interval", "analyze-duration"):
             self.log_line(f"[dim]{key} set to {casted}. Takes effect immediately.[/dim]")
         else:
-            self.log_line(f"[dim]{key} set to {casted}. Takes effect on the next 'new' or 'restart'.[/dim]")
+            self.log_line(f"[dim]{key} set to {casted}. Takes effect with the next game ('new').[/dim]")
 
     #: The two known streaming-analysis command names in the wild. If the
     #: configured one isn't supported, we automatically try the other
@@ -2261,13 +2301,13 @@ class GoTUI(App):
         if self.graph_enabled:
             self._refresh_analysis_bar()
 
-    def _autosave_game(self) -> None:
+    def _autosave_game(self, even_if_empty: bool = False) -> None:
         """Silently write the game so far to a fixed file (overwritten
         each time), so a crash mid-game doesn't lose progress. Never logs
         on success (would spam the log after every single move); a
         failure IS logged, since a broken safety net is worth knowing
         about."""
-        if not self.move_history:
+        if not self.move_history and not even_if_empty:
             return
         try:
             sgf = self._generate_sgf()
@@ -2796,6 +2836,8 @@ class GoTUI(App):
         stuck, kill it outright so the app can always exit immediately,
         from the main thread, no matter what a worker thread is currently
         blocked on."""
+        self._quitting = True
+        self._autoplay_stop_requested = True  # also rules out an auto-restart
         self.engine.kill()
         if self.engine2 is not None:
             self.engine2.kill()
@@ -2808,6 +2850,8 @@ class GoTUI(App):
         both engine processes (if any), the review engine (if reviewing),
         and the log file handle are cleaned up regardless of how the app
         is exiting."""
+        self._quitting = True
+        self._autoplay_stop_requested = True
         self.engine.kill()
         if self.engine2 is not None:
             self.engine2.kill()

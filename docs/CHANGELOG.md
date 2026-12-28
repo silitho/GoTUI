@@ -3,6 +3,21 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.40.0] - 2026-12-28
+
+### Fixed
+- **`undo` after `resign` kept the result**, which then ended up as `RE[...]`
+  in the SGF. `undo` now revokes it (and rewrites the autosave file).
+- **`set size` / `set komi` changed the running game's SGF and autosave**
+  (wrong `SZ`, `KM` and coordinates). They now apply when the next game
+  starts, as does `set handicap`: a `restart` that preserves the game keeps
+  its size, komi and handicap stones.
+- **`quit` during `autoplay` (or while the engine was thinking) logged an
+  engine error**, and with `--autoplay-auto-restart` even started a new
+  engine while shutting down.
+- **`loadsgf` of a game without handicap stones kept those of the previous
+  game** in later SGF exports.
+
 ## [1.39.5] - 2026-12-28
 
 ### Changed

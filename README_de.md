@@ -2,7 +2,7 @@
 
 *[English version](./README.md)*
 
-**Version 1.39.5** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
+**Version 1.40.0** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
 
 Eine schlanke Terminal-UI zum Go-Spielen gegen jede Engine, die das
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/) spricht:
@@ -191,7 +191,7 @@ python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
 
 - Koordinate eingeben (z.B. `D4`) → spielt deinen Zug, Engine antwortet automatisch.
 - `pass` → passen
-- `undo` → letzten Zugwechsel (dein Zug + Engine-Antwort) zurücknehmen
+- `undo` → letzten Zugwechsel (dein Zug + Engine-Antwort) zurücknehmen; hebt auch eine Aufgabe auf
 - `resign` [`b`/`w`] → aufgeben; im Zuschauermodus die Seite angeben (`resign b` / `resign w`) - es gibt kein einzelnes "deine Seite", wenn beide nur Engines sind, die gegeneinander spielen
 - `genmove` → einen Zug für die aktuell am Zug befindliche Seite spielen (nochmal eingeben für die andere Seite)
 - `autoplay` → wiederholt genmove ausführen, bis die Partie endet oder `break` stoppt - die Engine spielt im Normalmodus beide Seiten, im Zuschauermodus wechseln sich beide Engines ab (siehe [Autoplay](#autoplay))
@@ -687,9 +687,10 @@ für diesen einen Lauf. Die Schlüssel entsprechen den langen Flag-Namen mit
 Unterstrich statt Bindestrich (z.B. `--byoyomi-time` → `byoyomi_time`).
 
 Zwei In-App-Befehle verwalten das, ohne JSON von Hand zu bearbeiten:
-- `set <Schlüssel> <Wert>` ändert eine Einstellung für die *nächste*
-  `new`/`restart`-Aktion in dieser Sitzung (z.B. `set size 19`,
-  `set komi 0.5`, `set main-time 600`, `set notify bell`).
+- `set <Schlüssel> <Wert>` ändert eine Einstellung dieser Sitzung (z.B.
+  `set size 19`, `set komi 0.5`, `set main-time 600`, `set notify bell`).
+  `size`, `komi` und `handicap` gelten ab der nächsten Partie (`new`); die
+  laufende Partie und ihr SGF bleiben unverändert, auch über ein `restart`.
 - `saveconfig [Dateiname]` schreibt die aktuellen Sitzungseinstellungen in
   die Konfigurationsdatei (Standardpfad, oder der angegebene Dateiname),
   sodass sie beim nächsten Start ohne passende CLI-Flags als Standard

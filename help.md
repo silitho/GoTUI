@@ -6,7 +6,7 @@ its own (see the README for why).
 
 - **D4, G16, ...** - play a move at that coordinate
 - **pass** (p) - pass
-- **undo** (u) - undo the last exchange
+- **undo** (u) - undo the last exchange (also revokes a resignation)
 - **resign** *[b|w]* - resign the game (no shortcut - can't resign by accident); in spectator mode, specify which side ("resign b" / "resign w")
 - **genmove** (g) - play one move for whoever is to move (press again for the other side)
 - **autoplay** - repeatedly genmove until the game ends or `break` stops it (both sides in normal mode, alternating engines in spectator mode)
