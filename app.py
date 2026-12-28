@@ -166,7 +166,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.39.1"
+__version__ = "1.39.2"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -276,6 +276,12 @@ class GoTUI(App):
         background: $surface;
         color: $text;
     }
+    #cmd-input {
+        dock: bottom;
+        /* The footer is docked to the bottom too and would otherwise be
+           drawn over the input's lower border. */
+        margin-bottom: 1;
+    }
     #hints {
         height: 1;
         padding: 0 1;
@@ -317,9 +323,6 @@ class GoTUI(App):
     }
     #help-markdown {
         padding: 0 1;
-    }
-    #cmd-input {
-        dock: bottom;
     }
     """
 

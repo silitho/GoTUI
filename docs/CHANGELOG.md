@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.39.2] - 2026-12-28
+
+### Fixed
+- **Lower border of the input line was hidden behind the footer**: both
+  were docked to the bottom edge and overlapped.
+
 ## [1.39.1] - 2026-12-28
 
 ### Fixed
