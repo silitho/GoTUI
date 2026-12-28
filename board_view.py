@@ -37,7 +37,7 @@ MARK_LABEL = "bold #ff5a4a"
 SURE = 0.6
 LIKELY = 0.3
 DEAD = "✕"  # a stone expected to end up as the other side's territory
-CANDIDATE = "bold #ffffff on #1d5f8a"  # letter of a move 'analyze' suggests
+CANDIDATE = "bold #0b3d91"  # blue, straight on the wood  # letter of a move 'analyze' suggests
 
 
 def point_at(column: int, line: int, size: int) -> str | None:
@@ -181,7 +181,7 @@ def render(
                 style = f"{color} on {WOOD}"
                 letter = letters.get(f"{_LETTERS[x]}{number}") if letters else None
                 if letter:
-                    glyph, style = letter, CANDIDATE
+                    glyph, style = letter, f"{CANDIDATE} on {WOOD}"
                 out.append("─" if x else " ", f"{LINE} on {WOOD}")
                 out.append(glyph, style)
             else:

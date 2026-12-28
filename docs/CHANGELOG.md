@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.53.1] - 2026-12-28
+
+### Changed
+- The candidate letters on the graphic board are blue, straight on the wood,
+  instead of white on a blue field.
+
 ## [1.53.0] - 2026-12-28
 
 ### Added
