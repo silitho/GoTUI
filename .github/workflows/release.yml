@@ -1,0 +1,67 @@
+name: Release
+
+# A tag v* runs the tests and publishes the GitHub release, as in SiCE and BenchLab. The tag must be
+# "v" and the newest version in docs/CHANGELOG.md. The text of the release is docs/releases/<tag>.md
+# if that file exists, otherwise the section of the version in the changelog.
+#
+#   git tag -a v1.2.3 -m "GoTUI 1.2.3" origin/main && git push origin v1.2.3
+#
+# A pull request that changes this file runs the tests only.
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths: [.github/workflows/release.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Tag and changelog version must agree
+        if: github.ref_type == 'tag'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(sed -n 's/^## \[\([0-9][0-9.]*\)\].*/\1/p' docs/CHANGELOG.md | head -n 1)
+          echo "tag $TAG, version $version"
+          [ "$TAG" = "v$version" ]
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -t . -v
+        timeout-minutes: 20
+
+  release:
+    name: Release
+    if: github.ref_type == 'tag'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # A release that is there already (made by hand) is left as it is.
+      - name: Publish
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then exit 0; fi
+          notes="docs/releases/$TAG.md"
+          if [ ! -f "$notes" ]; then
+            notes="$RUNNER_TEMP/notes.md"
+            awk -v head="## [${TAG#v}]" 'index($0, head) == 1 {on = 1; next} /^## \[/ {on = 0} on' \
+              docs/CHANGELOG.md > "$notes"
+          fi
+          gh release create "$TAG" --verify-tag --title "GoTUI ${TAG#v}" --notes-file "$notes"
