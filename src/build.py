@@ -89,6 +89,38 @@ def copyable(body, lang):
     return body
 
 
+# name, page, brew formula, sentence (en, de), network download
+ENGINES = [
+    ("GNU Go", "https://www.gnu.org/software/gnugo/", "gnu-go",
+     ("A light opponent without a neural network. No analysis.", "Ein leichter Gegner ohne neuronales Netz. Keine Analyse."), None),
+    ("Pachi", "https://github.com/pasky/pachi", "pachi",
+     ("The default. No GPU needed, with analysis.", "Der Standard. Braucht keine GPU, mit Analyse."), None),
+    ("KataGo", "https://github.com/lightvector/KataGo", "katago",
+     ("The strongest, with the fullest analysis. Needs a network file; Homebrew installs one.",
+      "Die stärkste, mit der umfangreichsten Analyse. Braucht eine Netzdatei; Homebrew bringt eine mit."),
+     "https://katagotraining.org/networks/"),
+    ("Leela Zero", "https://github.com/leela-zero/leela-zero", "leela-zero",
+     ("With analysis. Needs a weights file; Homebrew installs one.",
+      "Mit Analyse. Braucht eine Gewichtsdatei; Homebrew bringt eine mit."),
+     "https://zero.sjeng.org/best-network"),
+]
+
+
+def engine_cards(lang):
+    de = lang == "de"
+    cells = ""
+    for name, url, formula, text, net in ENGINES:
+        link = ""
+        if net:
+            label = ("Netzdatei herunterladen" if name == "KataGo" else "Gewichtsdatei herunterladen") if de else (
+                "Download network file" if name == "KataGo" else "Download weights file")
+            link = f'<p><a href="{net}">{label}</a></p>'
+        cells += (f'<div><h3><a href="{url}">{name}</a></h3><pre><code>brew install {formula}</code></pre>'
+                  f'<p>{text[de]}</p>{link}</div>')
+    head = "Eine Engine holen (macOS)" if de else "Get an engine (macOS)"
+    return f'<h2 id="engines">{head}</h2><div class="engines">{copyable(cells, lang)}</div>'
+
+
 # ---- README -> sections ----
 def slug(text):
     return re.sub(r"[^\w\- ]", "", text.lower()).replace(" ", "-")
@@ -147,7 +179,7 @@ def readme_pages(lang):
     name = "Installieren" if de else "Install"
     clone = f'<h2 id="get">{"GoTUI holen" if de else "Get GoTUI"}</h2><pre><code>git clone {GH}.git\ncd GoTUI</code></pre>'
     shell(lang, "install", name, f'<h1>{name}</h1><p class="lead">{lead}</p>',
-          f'<section class="band"><div class="prose">{copyable(clone + render([b for _, b in inst], "install", anchors), lang)}</div></section>')
+          f'<section class="band"><div class="prose">{engine_cards(lang)}{copyable(clone + render([b for _, b in inst], "install", anchors), lang)}</div></section>')
     toc = "".join(f'<a href="#{slug(t)}">{html.escape(t)}</a>' for t, _ in docs)
     name = "Dokumentation" if de else "Documentation"
     shell(lang, "docs", name, f"<h1>{name}</h1>",
