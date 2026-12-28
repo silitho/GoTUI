@@ -17,6 +17,8 @@ go_tui.log
 
 # Auto-timestamped SGF exports (sgf/export/savesgf without a filename)
 game_*.sgf
+# The default --autosave-file
+autosave.sgf
 
 # Local config file (--config / saveconfig), typically at ~/.gotui.json,
 # but ignore a project-local copy too in case one ends up here (may

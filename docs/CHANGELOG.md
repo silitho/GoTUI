@@ -3,6 +3,18 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.45.0] - 2026-12-28
+
+### Added
+- **Move numbers** on the graphic board: `numbers [n|off]` (`mn`),
+  `--move-numbers`.
+- **`--rules japanese|chinese`** for KataGo and GNU Go, written to the SGF.
+- **`--level <rank>`**: playing strength for KataGo (needs its human model),
+  GNU Go and Pachi (both approximate).
+
+### Changed
+- `autosave.sgf` is ignored by git.
+
 ## [1.44.0] - 2026-12-28
 
 ### Added

@@ -125,12 +125,16 @@ def _append_edge(out: Text, size: int, half_block: str) -> None:
 
 
 def render(
-    text: str, last_move: str | None = None, ownership: list[float] | None = None
+    text: str,
+    last_move: str | None = None,
+    ownership: list[float] | None = None,
+    numbers: dict[str, int] | None = None,
 ) -> Text | None:
     """Draw the board found in `showboard` output `text`, highlighting
     the stone at `last_move` (a GTP coordinate such as "D4"; "pass" or None highlight
     nothing). `ownership` adds a territory estimate: one value per point, row
-    by row from the top left, +1 meaning Black's and -1 White's. Returns None
+    by row from the top left, +1 meaning Black's and -1 White's. `numbers`
+    maps coordinates to move numbers, written on those stones. Returns None
     if the text can't be read - see `parse()`."""
     parsed = parse(text)
     if parsed is None:
@@ -169,8 +173,15 @@ def render(
                     color = LAST_BLACK if last else BLACK
                 else:
                     color = LAST_WHITE if last else WHITE
+                move = numbers.get(f"{_LETTERS[x]}{number}") if numbers else None
                 dead = (owner <= -SURE) if cell == "X" else (owner >= SURE)
-                out.append(f"{DEAD if dead else '⬤'} ", f"{'bold ' if dead else ''}{color} on {WOOD}")
+                if move and not dead:
+                    # A block in the stone's colour with the number on it,
+                    # its last digit on the crossing.
+                    ink = WHITE if cell == "X" else BLACK
+                    out.append(f"{move % 100:>2}", f"bold {ink} on {color}")
+                else:
+                    out.append(f"{DEAD if dead else '⬤'} ", f"{'bold ' if dead else ''}{color} on {WOOD}")
         out.append("  ", f"on {WOOD}")  # room for the last stone, and margin
         out.append(" ")
         out.append(f"{number}", label)

@@ -18,6 +18,7 @@ Controls:
     "resign" [b|w] - resign the game; in spectator mode, specify which side
     "analyze"  - run a short position analysis (KataGo/Leela-Zero style engines)
     "analyze" avoid|allow <points> - analyze without / only these next moves (KataGo)
+    "numbers" [n|off] - number the last n moves on the board
     "hint" - name a good move without playing it
     "score" - estimated score right now (GNU Go, KataGo)
     "playfrom" - in review mode: drop the later moves and play on from there
@@ -45,7 +46,7 @@ Controls:
     "quit" / "q" / Ctrl+C - exit
 
 Shorthands (type + Enter, same as the full word): g p u a n c q h b f, and
-ap br aa gr lg te ht so pf ex im as rv er sc.
+ap br aa gr lg te ht so pf mn ex im as rv er sc.
 See the in-app help panel ('h') for the full reference.
 
 After every human move the engine is automatically asked for its reply
@@ -101,6 +102,7 @@ from rich.text import Text as RichText
 from gtp_engine import EngineError, GTPEngine
 from gtp_engine import API_VERSION as _GTP_ENGINE_API_VERSION
 import board_view
+import engine_options
 
 DEFAULT_CONFIG_PATH = os.path.expanduser("~/.gotui.json")
 #: Named profiles (--profile <name>) are config files in this directory.
@@ -123,6 +125,9 @@ _CONFIGURABLE_DEFAULTS = {
     "black_rank": "",
     "white_rank": "",
     "board": "classic",
+    "move_numbers": 0,
+    "rules": "",
+    "level": "",
     "log_file": "gotui.log",
     "main_time": 0.0,
     "byoyomi_time": 0.0,
@@ -193,7 +198,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.44.0"
+__version__ = "1.45.0"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -410,6 +415,9 @@ class GoTUI(App):
         white_name: str = "",
         black_rank: str = "",
         white_rank: str = "",
+        move_numbers: int = 0,
+        rules: str = "",
+        level: str = "",
     ):
         """All parameters mirror the CLI flags of the same name (see the
         module docstring / `parse_args()`) - this is what `main()` builds
@@ -433,8 +441,21 @@ class GoTUI(App):
         }
         self.game_players = dict(self.configured_players)
         self._last_board_text: str | None = None
-        self.engine = GTPEngine(engine_path, engine_args)
-        self.engine2 = GTPEngine(engine2_path, engine2_args or []) if engine2_path else None
+        #: How many of the latest moves carry their number on the board.
+        self.move_numbers = move_numbers
+        #: "japanese", "chinese" or "" (the engine's own default), and the
+        #: playing strength as a rank like "10k" ("" = full strength).
+        self.rules = rules
+        self.level = level
+        #: --engine-args as given; 'saveconfig' must not pick up the options
+        #: that engine_options adds for rules and level.
+        self._engine_args = list(engine_args)
+        self.engine = GTPEngine(engine_path, engine_options.start_args(engine_path, engine_args, rules, level))
+        self.engine2 = None
+        if engine2_path:
+            self.engine2 = GTPEngine(
+                engine2_path, engine_options.start_args(engine2_path, engine2_args or [], rules, level)
+            )
         self.spectator_mode = self.engine2 is not None
         self.log_file_path = log_file
         self._log_file_handle = None
@@ -845,14 +866,39 @@ class GoTUI(App):
                 out_lines.append(line)
         return "\n".join(out_lines)
 
+    def _graphic_board(self) -> bool:
+        """Territory and move numbers only exist on the graphic board, so
+        that one is used while either is switched on."""
+        return self.board_style == "graphic" or self.territory_enabled or self.move_numbers > 0
+
+    def set_move_numbers(self, argument: str | None) -> None:
+        """The 'numbers' command: toggle, or number the last `argument`
+        moves."""
+        if argument is None:
+            count = 0 if self.move_numbers else 5
+        elif argument.lower() == "off":
+            count = 0
+        elif argument.isdigit():
+            count = int(argument)
+        else:
+            self.log_line("[yellow]Usage: numbers [count|off], e.g. 'numbers 10'[/yellow]")
+            return
+        self.move_numbers = count
+        self.log_line(
+            f"[dim]Move numbers on the last {count} move(s).[/dim]" if count
+            else "[dim]Move numbers turned off.[/dim]"
+        )
+        if self.review_mode:
+            self._review_goto(self.review_ply)
+        else:
+            self.refresh_board()
+
     def _update_board_widget(self, board_text: str | None) -> None:
         """Must run on the main thread - called via `self._ui(...)`,
         never directly from a worker thread doing engine I/O."""
         board = self.query_one("#board", Static)
         self._last_board_text = board_text
-        # The territory overlay only exists on the graphic board, so that one
-        # is used while it is switched on.
-        if board_text and (self.board_style == "graphic" or self.territory_enabled):
+        if board_text and self._graphic_board():
             history = self.move_history
             if self.review_mode:
                 history = history[:self.review_ply]
@@ -862,7 +908,11 @@ class GoTUI(App):
                 parsed = board_view.parse(board_text)
                 if parsed is not None and parsed[0] == self._territory[0]:
                     ownership = self._territory[1]
-            board.update(board_view.render(board_text, last_move, ownership) or board_text)
+            numbers = {}
+            if self.move_numbers:
+                first = max(0, len(history) - self.move_numbers)
+                numbers = {coord: i + 1 for i, (_, coord) in enumerate(history) if i >= first}
+            board.update(board_view.render(board_text, last_move, ownership, numbers) or board_text)
         elif board_text:
             board.update(board_text)
         else:
@@ -984,6 +1034,7 @@ class GoTUI(App):
                 f"{int(self.clocks['B']['byo_time'])} {byo_stones}"
             )
         self._gtp_mirrored("clear_board")
+        self._apply_engine_options()
         self._place_handicap_and_set_first_mover()
         self.refresh_board()
         if self.spectator_mode:
@@ -1001,6 +1052,17 @@ class GoTUI(App):
         self._start_clock(self.side_to_move)
         if not self.spectator_mode and self.side_to_move != self.human_color:
             self._genmove_for(self.side_to_move)
+
+    def _apply_engine_options(self) -> None:
+        """Send --rules and --level to the engine(s), as far as that works
+        over GTP (the rest went into their command line)."""
+        engines = [self.engine] + ([self.engine2] if self.engine2 is not None else [])
+        for engine in engines:
+            try:
+                for message in engine_options.apply(engine, self.rules, self.level):
+                    self.log_line(message)
+            except EngineError as exc:
+                self.log_line(f"[bold red]engine error:[/bold red] {exc}")
 
     def new_game(self) -> None:
         """Reset the board and start a fresh game, without restarting the
@@ -1118,6 +1180,7 @@ class GoTUI(App):
                 f"{int(self._initial_byo_time)} {byo_stones}"
             )
         self._gtp_mirrored("clear_board")
+        self._apply_engine_options()
         self._reset_game_state()
         if saved_history:
             # The running game keeps its own handicap stones, whatever
@@ -1584,7 +1647,7 @@ class GoTUI(App):
             self.log_line(f"{self._color_name(color)} plays [bold]{move.upper()}[/bold].{timing_note}")
             self.pass_streak = 0
             self.move_history.append((color, move.upper()))
-        if self.board_style == "graphic" or self.territory_enabled:
+        if self._graphic_board():
             # The board was fetched before this move was recorded: redraw
             # so the last-move highlight points at it.
             self._ui(self._update_board_widget, self._last_board_text)
@@ -1852,6 +1915,8 @@ class GoTUI(App):
             f"AP[gotui:{__version__}]",
             f"DT[{today}]",
         ]
+        if self.rules:
+            header_props.append(f"RU[{self.rules.capitalize()}]")
         for rank_prop in ("BR", "WR"):
             if self.game_players[rank_prop]:
                 header_props.append(f"{rank_prop}[{self._sgf_escape(self.game_players[rank_prop])}]")
@@ -2112,7 +2177,7 @@ class GoTUI(App):
                 return
         data = {
             "engine": self.engine.path,
-            "engine_args": " ".join(self.engine.args),
+            "engine_args": " ".join(self._engine_args),
             "size": self.next_board_size,
             "komi": self.next_komi,
             "handicap": self.handicap,
@@ -2124,6 +2189,9 @@ class GoTUI(App):
             "black_rank": self.configured_players["BR"],
             "white_rank": self.configured_players["WR"],
             "board": self.board_style,
+            "move_numbers": self.move_numbers,
+            "rules": self.rules,
+            "level": self.level,
             "log_file": self.log_file_path or "",
             "main_time": self._initial_main_time,
             "byoyomi_time": self._initial_byo_time,
@@ -3011,8 +3079,8 @@ class GoTUI(App):
         low = text.lower()
         if self.review_mode and low not in (
             "back", "b", "forward", "f", "exitreview", "er", "endreview", "review",
-            "rv", "help", "h", "clear", "cls", "c", "graph", "gr", "playfrom", "pf",
-        ) and not low.startswith(("back ", "b ", "forward ", "f ", "review ", "rv ")):
+            "rv", "help", "h", "clear", "cls", "c", "graph", "gr", "playfrom", "pf", "numbers", "mn",
+        ) and not low.startswith(("back ", "b ", "forward ", "f ", "review ", "rv ", "numbers ", "mn ")):
             self.log_line(
                 "[yellow]You're in review mode - use 'exitreview' first to "
                 "play, pass, or otherwise touch the live game.[/yellow]"
@@ -3047,6 +3115,10 @@ class GoTUI(App):
                 )
                 return
             self.run_analysis(restriction)
+            return
+        if low in ("mn", "numbers") or low.startswith(("mn ", "numbers ")):
+            parts = text.split(maxsplit=1)
+            self.set_move_numbers(parts[1].strip() if len(parts) > 1 else None)
             return
         if low in ("ht", "hint"):
             self.show_hint()
@@ -3257,6 +3329,7 @@ In-app commands (type into the input field + Enter):
   hint      (ht)    name a good move for whoever is to move, without playing it
   score     (so)    estimated score right now (GNU Go, KataGo)
   playfrom  (pf)    in review mode: drop the later moves and play on from here
+  numbers [n|off] (mn)  number the last n moves on the board (default 5)
   territory (te)    toggle the estimated territory on the board (KataGo)
   autoanalyze (aa)  toggle silent analysis after every move, saved as SGF comments; flags costly moves (Blunder/Mistake/Inaccuracy)
   graph    (gr)     toggle the whole-game winrate graph, right-aligned in the analysis bar
@@ -3278,7 +3351,7 @@ In-app commands (type into the input field + Enter):
   help  (h)         toggle the help panel
   quit  (q)         exit (Ctrl+C always works too, even if the engine hangs)
 
-Shorthands (g p u a n c q h b f, ap br aa gr lg te ht so pf ex im as rv er sc) type
+Shorthands (g p u a n c q h b f, ap br aa gr lg te ht so pf mn ex im as rv er sc) type
 visibly like any other text; whether it counts as a shorthand or as the start
 of a coordinate/word is decided once you press Enter and the app can see the
 whole input - see the in-app help panel ('h') for more detail.
@@ -3432,6 +3505,14 @@ def _validate_and_coerce_args(args: argparse.Namespace) -> None:
         else:
             setattr(args, name, bool(val))
 
+    _as_int("move_numbers", minimum=0)
+    args.rules = str(args.rules or "").strip().lower()
+    if args.rules not in ("", "japanese", "chinese"):
+        errors.append(f"--rules/rules: '{args.rules}' is not one of japanese, chinese")
+    args.level = str(args.level or "").strip().lower()
+    if args.level and engine_options.parse_rank(args.level) is None:
+        errors.append(f"--level/level: '{args.level}' is not a rank from 30k to 9d")
+
     for name in ("black_name", "white_name", "black_rank", "white_rank"):
         value = getattr(args, name)
         setattr(args, name, "" if value is None else str(value).strip())
@@ -3524,6 +3605,19 @@ def parse_args() -> argparse.Namespace:
     for side in ("black", "white"):
         p.add_argument(f"--{side}-name", default=None, help=f"{side.title()} player's name in the SGF export (default: {side.title()})")
         p.add_argument(f"--{side}-rank", default=None, help=f"{side.title()} player's rank in the SGF export, e.g. 5k or 2d (default: none)")
+    p.add_argument(
+        "--move-numbers", type=int, default=None,
+        help="number this many of the latest moves on the board (default: 0 = none)",
+    )
+    p.add_argument(
+        "--rules", type=str.lower, choices=["japanese", "chinese"], default=None,
+        help="game rules (KataGo and GNU Go; default: the engine's own)",
+    )
+    p.add_argument(
+        "--level", type=str.lower, default=None,
+        help="playing strength as a rank, 30k to 9d, e.g. 10k (GNU Go and Pachi: "
+        "approximate; KataGo: needs a -human-model)",
+    )
     p.add_argument(
         "--board",
         type=_board_style,
@@ -3712,6 +3806,9 @@ def main() -> None:
         white_name=args.white_name,
         black_rank=args.black_rank,
         white_rank=args.white_rank,
+        move_numbers=args.move_numbers,
+        rules=args.rules,
+        level=args.level,
         main_time=args.main_time,
         byoyomi_time=args.byoyomi_time,
         byoyomi_periods=args.byoyomi_periods,

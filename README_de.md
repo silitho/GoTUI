@@ -2,7 +2,7 @@
 
 *[English version](./README.md)*
 
-**Version 1.44.0** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
+**Version 1.45.0** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
 
 Eine schlanke Terminal-UI zum Go-Spielen gegen jede Engine, die das
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/) spricht:
@@ -204,6 +204,7 @@ python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
 - `hint` → einen guten Zug für die Seite am Zug nennen, ohne ihn zu spielen (`reg_genmove`; bei KataGo der beste Zug einer Analyse)
 - `score` → geschätzter Punktstand inklusive Komi (GNU Go und KataGo)
 - `playfrom` → im [Durchsicht-Modus](#zug-für-zug-durchsicht): die Züge nach dem gezeigten verwerfen und von dort weiterspielen; die ganze alte Partie wird vorher in `game_<Zeit>_playfrom.sgf` gesichert
+- `numbers` [n|off] → die letzten n Züge auf dem Brett nummerieren (Standard 5; `--move-numbers`); nutzt das grafische Brett
 - `territory` → geschätztes Gebiet auf dem Brett ein-/ausschalten (KataGo; siehe [Gebietsanzeige](#gebietsanzeige))
 - `autoanalyze` → stille Zuganalyse als SGF-Kommentare ein-/ausschalten (siehe [Automatische Zuganalyse](#automatische-zuganalyse))
 - `graph` → Ganzpartie-Winrate-Graph rechtsbündig im Analyse-Balken ein-/ausschalten (siehe [Winrate-Graph](#winrate-graph); braucht `autoanalyze`) - bleibt an, bis erneut ausgeschaltet
@@ -242,6 +243,7 @@ Kommando:
 | `q` | `quit` | `sc` | `saveconfig` |
 | `te` | `territory` | `ht` | `hint` |
 | `so` | `score` | `pf` | `playfrom` |
+| `mn` | `numbers` | | |
 
 `resign` und `restart` haben absichtlich keines.
 
@@ -931,6 +933,25 @@ python app.py --engine python3 --engine-args "testing/mock_engine.py" \
   --engine2 python3 --engine2-args "testing/mock_engine2.py"
 ```
 
+## Regeln und Spielstärke
+
+`--rules japanese|chinese` legt die Regeln fest: KataGo bekommt sie über GTP,
+GNU Go auf der Kommandozeile. Andere Engines bleiben bei ihren Regeln, und das
+Komi ändert sich dadurch nicht (mit `--komi` nach Wunsch setzen). Die Regeln
+stehen auch im SGF (`RU`).
+
+`--level 10k` (30k bis 9d) begrenzt die Spielstärke:
+
+- **KataGo** ahmt einen Menschen dieses Rangs nach. Dafür braucht es KataGos
+  Human-Modell in `--engine-args`: `-human-model b18c384nbt-humanv0.bin.gz`
+  (aus dem
+  [Release v1.15.0](https://github.com/lightvector/KataGo/releases/tag/v1.15.0)).
+- **GNU Go** bekommt `level 1..10`. Nur grob passend: Level 10 ist etwa 9k.
+- **Pachi** bekommt weniger Playouts (`-t`, unter 2k auch `--nodcnn`). Eine
+  grobe Schätzung, nicht mit echtem Pachi ausprobiert.
+
+Beides lässt sich mit `saveconfig` speichern, zum Beispiel in einem Profil.
+
 ## Tests
 
 ```bash
@@ -947,6 +968,7 @@ jedem Push aus.
 GoTUI/
 ├── app.py                  die Textual-App
 ├── gtp_engine.py            minimaler GTP-Client
+├── engine_options.py        --rules / --level je Engine
 ├── board_view.py            grafische Brettansicht (--board graphic)
 ├── help.md                  Inhalt des In-App-Hilfe-Panels
 ├── gotui.example.json       kommentierte Konfigurationsdatei-Vorlage

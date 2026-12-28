@@ -1,0 +1,84 @@
+import json
+import unittest
+
+from tests.helpers import AppTestCase, make_app
+
+import board_view
+import engine_options
+from gtp_engine import GTPResponse
+
+
+class StubEngine:
+    """Answers like an engine that knows `commands`."""
+
+    def __init__(self, path: str, commands=(), models=()):
+        self.path, self.commands, self.models, self.sent = path, commands, models, []
+
+    def send(self, command: str) -> GTPResponse:
+        name, _, argument = command.partition(" ")
+        if name == "known_command":
+            return GTPResponse(True, "true" if argument in self.commands else "false", "")
+        self.sent.append(command)
+        text = json.dumps(list(self.models)) if name == "kata-get-models" else ""
+        return GTPResponse(True, text, "")
+
+
+KATAGO = ("kata-set-rules", "kata-set-param")
+
+
+class OptionsTest(unittest.TestCase):
+    def test_ranks(self):
+        for rank, value in (("30k", 30), ("10K", 10), ("1k", 1), ("1d", 0), ("9d", -8)):
+            self.assertEqual(engine_options.parse_rank(rank), value)
+        for rank in ("0k", "31k", "10d", "10", "k", ""):
+            self.assertIsNone(engine_options.parse_rank(rank))
+
+    def test_command_lines(self):
+        self.assertEqual(
+            engine_options.start_args("/usr/games/gnugo", ["--mode", "gtp"], "chinese", "10k"),
+            ["--mode", "gtp", "--chinese-rules"],
+        )
+        weak = engine_options.start_args("pachi", ["threads=4"], "", "10k")
+        self.assertEqual((weak[:2], weak[-1]), (["--nodcnn", "-t"], "threads=4"))
+        self.assertEqual(engine_options.start_args("pachi", ["-t", "5"], "", "10k"), ["-t", "5"])
+        self.assertEqual(engine_options.start_args("katago", ["gtp"], "japanese", "5k"), ["gtp"])
+
+    def test_katago(self):
+        engine = StubEngine("katago", KATAGO, [{"usesHumanSLProfile": True}])
+        engine_options.apply(engine, "japanese", "5k")
+        self.assertIn("kata-set-rules japanese", engine.sent)
+        self.assertIn("kata-set-param humanSLProfile rank_5k", engine.sent)
+
+    def test_katago_without_human_model(self):
+        engine = StubEngine("katago", KATAGO, [{"usesHumanSLProfile": False}])
+        [message] = engine_options.apply(engine, "", "5k")
+        self.assertIn("human model", message)
+        self.assertEqual(engine.sent, ["kata-get-models"])
+
+    def test_gnugo(self):
+        engine = StubEngine("gnugo", ("level",))
+        engine_options.apply(engine, "", "12k")
+        self.assertEqual(engine.sent, ["level 7"])
+
+
+class MoveNumbersTest(AppTestCase):
+    def test_numbers_on_stones(self):
+        text = "   A B C\n 3 . . .\n 2 . X O\n 1 . . ."
+        plain = board_view.render(text, "C2", numbers={"B2": 7, "C2": 108}).plain
+        self.assertIn(" 7 8", plain)
+        self.assertNotIn("⬤", plain)
+
+    async def test_command(self):
+        gotui = make_app()
+        async with self.run_app(gotui) as pilot:
+            await self.settle(gotui, pilot)
+            await self.command(gotui, pilot, "C3")
+            await self.command(gotui, pilot, "numbers 10")
+            self.assertEqual(gotui.move_numbers, 10)
+            self.assertIn(" 1─", str(gotui.query_one("#board").render()))
+            await self.command(gotui, pilot, "mn")
+            self.assertEqual(gotui.move_numbers, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

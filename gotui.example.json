@@ -43,6 +43,15 @@
   // (wooden board with grid lines and round stones).
   "board": "classic",
 
+  // Number this many of the latest moves on the board (0 = none).
+  "move_numbers": 0,
+
+  // "japanese" or "chinese" (KataGo and GNU Go); "" = the engine's default.
+  "rules": "",
+
+  // Playing strength as a rank, "30k" to "9d"; "" = full strength.
+  "level": "",
+
   // Plain-text copy of the whole log panel, appended on every run.
   // Empty string disables it.
   "log_file": "gotui.log",
