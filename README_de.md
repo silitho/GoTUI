@@ -959,8 +959,8 @@ python -m unittest discover -s tests -t .
 ```
 
 Die Tests starten die App ohne Oberfläche gegen die Fake-Engines in
-`testing/`, es braucht also keine Go-Engine. GitHub Actions führt sie bei
-jedem Push aus.
+`testing/`, es braucht also keine Go-Engine. Auf GitHub führt der Workflow
+"tests" sie aus, wenn man ihn von Hand startet.
 
 ## Aufbau
 

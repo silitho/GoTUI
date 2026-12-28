@@ -14,6 +14,7 @@ All notable changes to this project are documented here. Versioning follows
 
 ### Changed
 - `autosave.sgf` is ignored by git.
+- The GitHub Actions workflow is only started by hand for now.
 
 ## [1.44.0] - 2026-12-28
 

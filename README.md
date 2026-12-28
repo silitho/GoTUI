@@ -907,7 +907,7 @@ python -m unittest discover -s tests -t .
 ```
 
 The tests run the app headless against the fake engines in `testing/`, so no
-Go engine is needed. GitHub Actions runs them on every push.
+Go engine is needed. On GitHub the workflow "tests" runs them when started by hand.
 
 ## Project layout
 

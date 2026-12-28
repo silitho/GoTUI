@@ -1,8 +1,10 @@
 name: tests
 
+# Started by hand only for now (Actions tab, "Run workflow"): the account
+# can't run jobs automatically. Put 'push:' and 'pull_request:' back once it
+# can. Until then run the tests locally: python -m unittest discover -s tests -t .
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 
 jobs:
   unittest:
