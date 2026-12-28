@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>GoTUI Install</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Play Go in your terminal against Pachi, GNU Go, KataGo or any other GTP engine. Free and open source.">
+<link rel="canonical" href="https://silitho.github.io/GoTUI/install.html"><link rel="alternate" hreflang="de" href="de/install.html">
+<meta property="og:type" content="website"><meta property="og:site_name" content="GoTUI"><meta property="og:title" content="GoTUI Install"><meta property="og:description" content="Play Go in your terminal against Pachi, GNU Go, KataGo or any other GTP engine. Free and open source."><meta property="og:url" content="https://silitho.github.io/GoTUI/install.html"><meta property="og:image" content="https://silitho.github.io/GoTUI/img/graphic.png">
+<link rel="icon" type="image/svg+xml" href="favicon.svg"><link rel="stylesheet" href="style.css"></head><body>
+<header class="band dark hero sub page"><nav><a class="logo" href="index.html"><svg aria-hidden="true" viewBox="0 0 48 48"><rect width="48" height="48" rx="5" fill="#4ea8f5"/><path d="M0 24h24v24H5a5 5 0 0 1-5-5zM24 0h19a5 5 0 0 1 5 5v19H24z" fill="#86c5fa"/><path d="M14 7v34M34 7v34M7 14h34M7 34h34" stroke="#0c2236" stroke-width="1.8" stroke-linecap="round"/><circle cx="14" cy="14" r="8.6" fill="#0c2236"/><circle cx="34" cy="34" r="8.6" fill="#0c2236"/><circle cx="34" cy="14" r="8.6" fill="#fff"/><circle cx="14" cy="34" r="8.6" fill="#fff"/></svg>GoTUI</a><a href="install.html" aria-current=page>Install</a><a href="news.html">News</a><a href="features.html">Features</a><a href="docs.html">Docs</a><a href="contribute.html">Contribute</a><a href="about.html">About</a><a id="sw" lang="de" href="de/install.html">Deutsch</a></nav>
+<h1>Install</h1><p class="lead">You need Python 3 and a GTP engine. There is nothing to build.</p></header>
+<section class="band"><div class="prose"><h2 id="get">Get GoTUI</h2><div class="code"><pre><code>git clone https://github.com/silitho/GoTUI.git
+cd GoTUI</code></pre><button type="button" class="copy" title="Copy" aria-label="Copy"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button></div><h2 id="setup">Setup</h2>
+<div class="code"><pre><code class="language-bash"># Install an engine, e.g. Pachi via Homebrew
+brew install pachi
+# or GNU Go
+brew install gnu-go
+
+# Python dependencies
+pip install -r requirements.txt --break-system-packages   # or use a venv instead - see below
+</code></pre><button type="button" class="copy" title="Copy" aria-label="Copy"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button></div>
+<p>See <a href="#supported-engines">Supported engines</a> below for GNU Go, Pachi,
+KataGo, and Leela Zero specifically - any other GTP-speaking engine
+should work too, just untested by this project.</p>
+<h2 id="supported-engines">Supported engines</h2>
+<p>Any engine that speaks GTP works with this app, but these four are the
+ones it's actually been tested against:</p>
+<ul>
+<li><strong><a href="https://github.com/pasky/pachi">Pachi</a></strong> (the default, <code>--engine pachi</code>) - a classical Monte-Carlo tree-search engine, no GPU needed.
+<code>brew install pachi</code> on macOS, or build from source. Supports
+streaming analysis via <code>lz-analyze</code> (not <code>kata-analyze</code> - see
+<a href="docs.html#analysis-mode-katago--leela-zero">Analysis mode</a>).</li>
+<li><strong><a href="https://www.gnu.org/software/gnugo/">GNU Go</a></strong> - a solid, classic
+engine, no neural network needed, good for a lightweight opponent or a
+sanity check. <code>brew install gnu-go</code> on macOS; needs <code>--engine-args &quot;--mode gtp&quot;</code> (see <a href="docs.html#start">Start</a>). Does <strong>not</strong> support streaming
+analysis at all.</li>
+<li><strong><a href="https://github.com/lightvector/KataGo">KataGo</a></strong> - currently the
+strongest freely available engine, with excellent analysis support
+(<code>kata-analyze</code>, this app's default <code>--analyze-cmd</code>). Download a
+precompiled binary for your platform from KataGo's own <a href="https://github.com/lightvector/KataGo/releases">releases
+page</a>, plus a neural
+network from <a href="https://katagotraining.org/">katagotraining.org</a> (a
+small/medium network is enough to get started - the largest ones need
+a capable GPU to run at a reasonable speed). Generate a config file
+once with <code>katago genconfig -model /path/to/model.bin.gz -output gtp.cfg</code>, then run with:<div class="code"><pre><code class="language-bash">python app.py --engine katago --engine-args &quot;gtp -model /path/to/model.bin.gz -config /path/to/gtp.cfg&quot;
+</code></pre><button type="button" class="copy" title="Copy" aria-label="Copy"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button></div>
+</li>
+<li><strong><a href="https://github.com/leela-zero/leela-zero">Leela Zero</a></strong> - the
+open-source project KataGo built on; also supports streaming analysis
+(<code>--analyze-cmd lz-analyze</code>). <code>brew install leela-zero</code> on macOS, or
+build from source elsewhere. Needs a separately-downloaded network
+weights file (see the project's own README for current download
+links, since it's community-maintained and locations change over
+time) - the binary is usually called <code>leelaz</code>:<div class="code"><pre><code class="language-bash">python app.py --engine leelaz --engine-args &quot;--gtp -w /path/to/weights.txt&quot;
+</code></pre><button type="button" class="copy" title="Copy" aria-label="Copy"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button></div>
+</li>
+</ul>
+<h2 id="using-a-virtual-environment-recommended">Using a virtual environment (recommended)</h2>
+<p>A virtual environment (&quot;venv&quot;) gives this project its own isolated copy of
+Python packages, separate from your system-wide Python. That means no
+<code>--break-system-packages</code> flag, no risk of this project's dependencies
+clashing with some other tool's, and an easy, clean way to remove
+everything later (just delete the folder).</p>
+<p><strong>Create one</strong> (once, from inside the project folder):</p>
+<div class="code"><pre><code class="language-bash">python3 -m venv .venv
+</code></pre><button type="button" class="copy" title="Copy" aria-label="Copy"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button></div>
+<p>This creates a <code>.venv</code> folder holding an isolated Python + pip.</p>
+<p><strong>Activate it</strong> - do this once per terminal session, before installing
+anything or running the app:</p>
+<div class="code"><pre><code class="language-bash"># macOS / Linux
+source .venv/bin/activate
+
+# Windows (Command Prompt)
+.venv\Scripts\activate.bat
+
+# Windows (PowerShell)
+.venv\Scripts\Activate.ps1
+</code></pre><button type="button" class="copy" title="Copy" aria-label="Copy"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button></div>
+<p>Your prompt gets a <code>(.venv)</code> prefix once it's active - that's the
+confirmation. From this point on, <code>python</code> and <code>pip</code> refer to the venv's
+own copies, not the system ones.</p>
+<p><strong>Install dependencies</strong> (now no <code>--break-system-packages</code> needed, since a
+venv isn't &quot;externally managed&quot;):</p>
+<div class="code"><pre><code class="language-bash">pip install -r requirements.txt
+</code></pre><button type="button" class="copy" title="Copy" aria-label="Copy"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button></div>
+<p><strong>Run the app</strong> as usual, while still active:</p>
+<div class="code"><pre><code class="language-bash">python app.py --engine pachi
+</code></pre><button type="button" class="copy" title="Copy" aria-label="Copy"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button></div>
+<p><strong>Deactivate it</strong> when you're done, to return your shell to the system Python:</p>
+<div class="code"><pre><code class="language-bash">deactivate
+</code></pre><button type="button" class="copy" title="Copy" aria-label="Copy"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button></div>
+<p>The <code>.venv</code> folder and everything installed into it persist on disk - you
+only need to create it once. Every new terminal session, just <code>activate</code>
+again before running the app; no need to reinstall anything unless you
+change <code>requirements.txt</code>.</p>
+</div></section>
+<div class="band dark foot"><footer><div><h3>GoTUI</h3><p class="plain">Go in your terminal. Free and open source under GPL-3.</p></div><ul><li><span class="social"><a href="https://github.com/silitho/GoTUI" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a></span></li><li><a href="https://github.com/silitho/GoTUI/wiki">Wiki</a></li><li><a href="https://github.com/silitho/GoTUI/blob/main/LICENSE">Licence</a></li><li><a href="https://silitho.github.io/">More from Silitho</a></li></ul></footer></div>
+<script>for(const b of document.querySelectorAll('.copy'))b.onclick=async()=>{const c=b.previousElementSibling.textContent.replace(/\n$/,'');try{await navigator.clipboard.writeText(c)}catch{return}b.classList.add('done');setTimeout(()=>b.classList.remove('done'),1500)}</script>
+</body></html>
