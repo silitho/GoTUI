@@ -101,22 +101,25 @@ def render(text: str, last_move: str | None = None) -> Text | None:
     stars = _star_points(size)
     letters = " ".join(_LETTERS[:size])
     out = Text(no_wrap=True)
-    out.append(f"   {letters}\n", "dim")
+    out.append(f"    {letters}\n", "dim")
     for y, row in enumerate(rows):
         number = size - y
         out.append(f"{number:>2} ", "dim")
+        # Every point is two columns wide: the line coming from the left, then
+        # the crossing. A stone takes both, because most fonts draw the big
+        # circle wider than one column: starting it left of the crossing keeps
+        # it close to centred, and the blank gives it room on the right.
         for x, cell in enumerate(row):
-            marked = cell != "." and last_move == f"{_LETTERS[x]}{number}"
-            back = LAST_MOVE_BG if marked else WOOD
             if cell == ".":
                 glyph = "╋" if (x, y) in stars else _grid_char(x, y, size)
-                out.append(glyph, f"{LINE} on {back}")
+                out.append(("─" if x else " ") + glyph, f"{LINE} on {WOOD}")
             else:
-                out.append("●", f"{BLACK if cell == 'X' else WHITE} on {back}")
-            if x < size - 1:
-                out.append("─", f"{LINE} on {WOOD}")
+                marked = last_move == f"{_LETTERS[x]}{number}"
+                back = LAST_MOVE_BG if marked else WOOD
+                out.append("⬤ ", f"{BLACK if cell == 'X' else WHITE} on {back}")
+        out.append(" ", f"on {WOOD}")
         out.append(f" {number}\n", "dim")
-    out.append(f"   {letters}", "dim")
+    out.append(f"    {letters}", "dim")
     for line in info:
         out.append(f"\n{line}", "dim")
     return out
