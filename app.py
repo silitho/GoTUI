@@ -105,6 +105,7 @@ from textual import events
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.css.query import NoMatches
 from textual.widgets import Footer, Header, Input, Markdown, RichLog, Static
 from rich.markup import MarkupError, escape
 from rich.text import Text as RichText
@@ -214,7 +215,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.53.1"
+__version__ = "1.54.0"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -331,6 +332,12 @@ class CommandInput(Input):
 class BoardView(Static):
     """The board panel; a click on the graphic board plays there."""
 
+    def update(self, content="", *, layout: bool = True) -> None:
+        """A new board may have another height, which the panels follow."""
+        super().update(content, layout=layout)
+        if self.is_attached:
+            self.call_after_refresh(self.app.fit_panels)
+
     def on_click(self, event: events.Click) -> None:
         offset = event.get_content_offset(self)
         if offset is not None:
@@ -384,6 +391,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, stats.StatsCommands,
     }
     #board {
         width: 3fr;
+        height: 100%;
         border: round $primary;
         padding: 1 1;
         content-align: left top;
@@ -391,10 +399,11 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, stats.StatsCommands,
         text-overflow: clip;
         overflow-x: auto;
         overflow-y: auto;
+        scrollbar-background: $background;
     }
     #side {
         width: 1fr;
-        border: round $secondary;
+        border: round $primary;
     }
     #side:focus-within {
         border: heavy $border;
@@ -402,18 +411,24 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, stats.StatsCommands,
     #log {
         height: 1fr;
         overflow-x: hidden;
+        background: $background;
+        padding: 0 1;
+        scrollbar-background: $background;
     }
     #help-panel {
-        max-height: 50%;
-        border: round $accent;
+        /* Takes whatever the board leaves over, see fit_panels(). */
+        height: 1fr;
+        border: round $primary;
         padding: 0 1;
         display: none;
+        scrollbar-background: $background;
     }
     #help-panel:focus, #help-panel:focus-within {
         border: heavy $border;
     }
     #help-markdown {
         padding: 0 1;
+        background: $background;
     }
     """
 
@@ -3737,6 +3752,39 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, stats.StatsCommands,
         `display` property."""
         panel = self.query_one("#help-panel", VerticalScroll)
         panel.display = not panel.display
+        self.call_after_refresh(self.fit_panels)
+
+    #: rows the help panel and the board/log row keep in a small window
+    MIN_HELP_HEIGHT = 4
+    MIN_BODY_HEIGHT = 10
+
+    def fit_panels(self) -> None:
+        """Set the height of the board/log row. With the help open it is
+        just as high as the board needs and the help gets the rest;
+        without it the row fills the window. Board and log are always
+        equally high."""
+        try:
+            body = self.query_one("#body")
+            board = self.query_one("#board", BoardView)
+            panel = self.query_one("#help-panel")
+        except NoMatches:
+            return
+        if not panel.display:
+            body.styles.height = "1fr"
+            return
+        others = self.query("Header, #clock, #analysis-bar, #hints, #cmd-input, Footer")
+        available = self.size.height - sum(
+            w.outer_size.height + w.styles.margin.top + w.styles.margin.bottom for w in others
+        )
+        frame = board.styles.gutter.height
+        content = board.get_content_height(board.container_size, self.size, board.size.width)
+        if board.show_horizontal_scrollbar:
+            content += 1
+        height = min(content + frame, available - self.MIN_HELP_HEIGHT)
+        body.styles.height = max(height, self.MIN_BODY_HEIGHT)
+
+    def on_resize(self) -> None:
+        self.call_after_refresh(self.fit_panels)
 
     def _load_help_markdown(self) -> str:
         """Read help.md (next to this script) for the help panel's

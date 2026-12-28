@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.54.0] - 2026-12-28
+
+### Changed
+- Board, log and help panel share one frame style and background.
+- Board and log are always equally high. With the help open they are as high as
+  the board needs, and the help takes the rest of the window.
+
 ## [1.53.1] - 2026-12-28
 
 ### Changed

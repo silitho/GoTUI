@@ -230,7 +230,9 @@ python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
 - `/<gtp-command>` → send a raw GTP command straight to the engine, e.g.
   `/showboard`, `/final_score`, `/komi 7.5`, `/list_commands`
 
-- `help` / `h` → show/hide the help panel below the play area
+- `help` / `h` → show/hide the help panel below the play area. Board and log are
+  always equally high; with the help open they are as high as the board needs and
+  the help takes the rest of the window
 - `clear` / `cls` → clear the log panel
 - `set` <key> <value> → change a setting for the next game, e.g. `set size 19` (see [Config file](#config-file))
 - `saveconfig` [filename] → save current settings as defaults for next launch

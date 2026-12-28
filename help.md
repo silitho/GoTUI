@@ -58,4 +58,5 @@ the offer to `undo` it.*
 
 *Tip: PageUp/PageDown scroll the log panel right from this input field
 (clicking the scrollbar itself is unreliable in many terminals). This
-help panel scrolls too, if it doesn't all fit at once.*
+help panel scrolls too, if it doesn't all fit at once. It fills the room the
+board leaves free, so it is higher on 9x9 than on 19x19.*
