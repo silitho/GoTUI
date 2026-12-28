@@ -3,6 +3,18 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.50.0] - 2026-12-28
+
+### Fixed
+- Japanese byoyomi: every period a move runs over is used up, and the loss on
+  time is noticed while the player is still thinking.
+- A loss on time is written to the SGF (`RE[W+T]`).
+- `loadsgf` keeps the result of the file until the game is played on.
+- `undo` after the engine resigned takes back only your move, so it is your
+  turn again.
+- `restart` keeps a finished game and its result.
+- `set` rejects invalid values (board size 2 to 25) and works in review mode.
+
 ## [1.49.0] - 2026-12-28
 
 ### Fixed

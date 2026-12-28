@@ -88,6 +88,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -209,7 +210,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.49.0"
+__version__ = "1.50.0"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -494,6 +495,8 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         self.side_to_move = "B"  # Black always moves first in Go
         self.move_history: list[tuple[str, str]] = []
         self.game_result: str | None = None
+        #: RE of a loaded file, with the moves it is the result of.
+        self.loaded_result: tuple[list, str] | None = None
 
         # -- time control --------------------------------------------------
         #: "japanese" (default, backward-compatible): one byoyomi period,
@@ -1011,6 +1014,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         self.move_analysis = []
         self.move_winrates = []
         self.game_result = None
+        self.loaded_result = None
         self.scoring = None
         for color in ("B", "W"):
             c = self.clocks[color]
@@ -1119,8 +1123,14 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         case they were changed via 'set' since the last game - otherwise
         those changes would silently not take effect."""
         self.clear_log()
+        previous_size = self.board_size
         self._apply_next_settings()
-        self._gtp_mirrored(f"boardsize {self.board_size}")
+        if self._gtp_mirrored(f"boardsize {self.board_size}") is None and self.board_size != previous_size:
+            self.log_line(
+                f"[red]The engine rejects board size {self.board_size} - staying with {previous_size}.[/red]"
+            )
+            self.board_size = self.next_board_size = previous_size
+            self._gtp_mirrored(f"boardsize {self.board_size}")
         self._gtp_mirrored(f"komi {self.komi}")
         if self.time_control_enabled:
             byo_stones = self._time_settings_byo_stones()
@@ -1207,6 +1217,9 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         saved_analysis = list(self.move_analysis) if preserve_game else []
         saved_winrates = list(self.move_winrates) if preserve_game else []
         saved_handicap = list(self.handicap_stones)
+        saved_result, saved_loaded = self.game_result, self.loaded_result
+        saved_passes = self.pass_streak
+        saved_time_up = [c for c in ("B", "W") if self.clocks[c]["time_up"]]
         if not saved_history:
             self._apply_next_settings()
         self.clear_log()
@@ -1264,6 +1277,13 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
                 self.move_analysis = saved_analysis
                 self.move_winrates = saved_winrates
                 self.side_to_move = "W" if saved_history[-1][0] == "B" else "B"
+                self.pass_streak = saved_passes
+                self.loaded_result = saved_loaded
+                if saved_result or saved_passes >= 2:
+                    self.game_result = saved_result
+                    self.game_over = True
+                    for color in saved_time_up:
+                        self.clocks[color]["time_up"] = True
                 replayed = True
             else:
                 self.log_line(
@@ -1289,6 +1309,10 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             self.log_line(
                 f"[bold]Engine restarted.[/bold] You are {self._color_name(self.human_color)}."
             )
+        if self.game_over:
+            if self.game_result:
+                self.log_line(f"[dim]The game had ended: {escape(self.game_result)}[/dim]")
+            return
         self._start_clock(self.side_to_move)
         if not self.spectator_mode and self.side_to_move != self.human_color:
             self._genmove_for(self.side_to_move)
@@ -1367,25 +1391,16 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
                 if elapsed > c["byo_time"]:
                     out_of_time = True
         else:
-            # Japanese (default).
-            if c["main"] > 0:
-                # Sudden death (no byoyomi cushion configured): forfeit as
-                # soon as elapsed thinking time blows through the
-                # remaining main time.
-                if c["byo_periods"] <= 0 and elapsed > c["main"]:
-                    out_of_time = True
-            else:
-                # Main time already spent in an earlier move; if there's no
-                # byoyomi period left either, there is nothing left to
-                # think with at all.
-                if c["byo_periods"] <= 0:
-                    out_of_time = True
+            # Japanese (default): out once this move is past main time and
+            # has used up every period that was left.
+            over = elapsed - c["main"]
+            if over > 0:
+                out_of_time = c["byo_periods"] <= 0 or self._periods_used_up(c, over) >= c["byo_periods"]
+            elif c["main"] <= 0 and c["byo_periods"] <= 0:
+                out_of_time = True
         self._check_low_time(self.turn_color)
         if out_of_time:
-            self.log_line(
-                f"[bold red]{self._color_name(self.turn_color)} lost on time![/bold red]"
-            )
-            self.game_over = True
+            self._lose_on_time(self.turn_color)
 
     def _notify_turn(self) -> None:
         """Alert that it's now the human's turn - handy with a long time
@@ -1547,15 +1562,19 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
                 c["byo_time"] = self._initial_byo_time
                 c["byo_stones_left"] = self.byoyomi_stones
         else:
-            # Japanese: one period, one move, no partial credit for
-            # finishing early - a fresh byo_time budget every single move.
+            # Japanese: a fresh byo_time for every move; each full period a
+            # move runs over is gone for good.
+            c["byo_periods"] = max(0, c["byo_periods"] - self._periods_used_up(c, elapsed))
             if c["byo_periods"] <= 0:
                 c["time_up"] = True
-                return
-            if elapsed > c["byo_time"]:
-                c["byo_periods"] -= 1
-                if c["byo_periods"] <= 0:
-                    c["time_up"] = True
+
+    @staticmethod
+    def _periods_used_up(clock: dict, elapsed: float) -> int:
+        """How many Japanese byoyomi periods one move of `elapsed` seconds
+        (past main time) costs. All of them if there is nothing to spend."""
+        if clock["byo_periods"] <= 0 or clock["byo_time"] <= 0:
+            return clock["byo_periods"] if elapsed > 0 else 0
+        return max(0, math.ceil(elapsed / clock["byo_time"]) - 1)
 
     def _time_settings_byo_stones(self) -> int:
         """The 'byo_yomi_stones' value to send with GTP `time_settings`,
@@ -1590,10 +1609,32 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         if not self.time_control_enabled:
             return False
         if self.clocks[color]["time_up"]:
-            self.log_line(f"[bold red]{self._color_name(color)} lost on time![/bold red]")
-            self.game_over = True
+            self._lose_on_time(color)
             return True
         return False
+
+    def _lose_on_time(self, color: str) -> None:
+        """End the game with `color` out of time (once)."""
+        self.clocks[color]["time_up"] = True
+        result = f"{'W' if color == 'B' else 'B'}+T"
+        self.game_over = True
+        if self.game_result == result:
+            return
+        self.game_result = result
+        self.log_line(f"[bold red]{self._color_name(color)} lost on time![/bold red]")
+        if self.autosave:
+            self._autosave_game(even_if_empty=True)
+
+    def _revive_clocks(self) -> None:
+        """For taking back moves: a side that had run out of time gets a
+        full clock again, or the game would end at once."""
+        for clock in self.clocks.values():
+            if clock["time_up"]:
+                clock.update(
+                    main=self._initial_main_time, byo_time=self._initial_byo_time,
+                    byo_periods=self._initial_byo_periods,
+                    byo_stones_left=self.byoyomi_stones, time_up=False,
+                )
 
     # -- game actions ---------------------------------------------------
 
@@ -1857,45 +1898,39 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             self._genmove_for(other_color)
 
     def human_undo(self) -> None:
-        """Undo the last two plies (engine's move + human's move, or
-        whatever the last two actually were - see the side-to-move
-        comment below) to get back to a playable position. Sends "undo"
-        to the engine twice; each corresponding entry is popped from
-        move_history too, guarded against underflow if there's less than
-        two plies of history to undo. Also revokes a resignation or other
-        game result."""
+        """Take back the last exchange: the human's last move and the
+        engine's answer to it, if there was one (the engine may have
+        resigned instead). Also revokes a resignation or other result."""
         had_moves = bool(self.move_history)
-        self._gtp_mirrored("undo")
-        self._gtp_mirrored("undo")
-        if self.move_history:
-            self.move_history.pop()
-        if self.move_history:
-            self.move_history.pop()
-        del self.move_analysis[len(self.move_history):]
-        del self.move_winrates[len(self.move_history):]
+        # Back to the human's turn: their last move, and what came after
+        # it. Spectators have no turn of their own - take back two.
+        history = self.move_history
+        if self.spectator_mode:
+            count = min(2, len(history))
+        else:
+            count = next(
+                (len(history) - i for i in range(len(history) - 1, -1, -1)
+                 if history[i][0] == self.human_color), 0,
+            )
+            count = min(count, 2)
+        for _ in range(count):
+            self._gtp_mirrored("undo")
+            self.side_to_move = history.pop()[0]
+        del self.move_analysis[len(history):]
+        del self.move_winrates[len(history):]
+        self.loaded_result = None
+        self._revive_clocks()
         if self.graph_enabled:
             self._refresh_analysis_bar()
         self.pass_streak = 0
         self.game_over = False
         self.game_result = None
-        # Black always moves first, EXCEPT in a handicap game where White
-        # does (since Black already got the compensation stones) - so
-        # parity of the remaining move count, combined with who actually
-        # started, tells us whose turn it is now. NOT necessarily
-        # human_color: if 'g' was used to step through moves manually
-        # (letting the engine play the human's own color too, or in
-        # spectator mode where human_color is arbitrary), undo can land
-        # on either side.
-        first_mover = "W" if self.handicap_stones else "B"
-        other_mover = "B" if first_mover == "W" else "W"
-        next_color = first_mover if len(self.move_history) % 2 == 0 else other_mover
-        self.side_to_move = next_color
         if self.autosave and had_moves:
             # Don't leave the old result or the undone moves in the file.
             self._autosave_game(even_if_empty=True)
         self.refresh_board()
         self._update_territory()
-        self._start_clock(next_color)
+        self._start_clock(self.side_to_move)
         self.log_line("[yellow]Undid last exchange.[/yellow]")
 
     def human_resign(self, color: str | None = None) -> None:
@@ -1971,8 +2006,11 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         for rank_prop in ("BR", "WR"):
             if self.game_players[rank_prop]:
                 props[rank_prop] = [self.game_players[rank_prop]]
-        if self.game_result:
-            props["RE"] = [self.game_result]
+        result = self.game_result
+        if not result and self.loaded_result and self.loaded_result[0] == self.move_history:
+            result = self.loaded_result[1]
+        if result:
+            props["RE"] = [result]
         if self.handicap_stones:
             props["HA"] = [str(len(self.handicap_stones))]
             props["AB"] = [self._coord_to_sgf(c) for c in self.handicap_stones]
@@ -2375,6 +2413,9 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             self.side_to_move = "W" if color == "B" else "B"
             replayed += 1
 
+        result = self.sgf_root.props.get("RE", [""])[0].strip()
+        if result and replayed == len(parsed["moves"]):
+            self.loaded_result = (list(self.move_history), result)
         self.refresh_board()
         self._log_comment(self.sgf_root.main_line()[replayed])
         self.log_line(
@@ -2478,6 +2519,15 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         "genmove-timeout": ("genmove_timeout", float),
     }
 
+    #: (smallest, largest) value 'set' accepts; None = no limit.
+    _SETTING_RANGES = {
+        "size": (2, 25),  # GTP has 25 column letters
+        "handicap": (0, None),
+        "analyze-interval": (1, None),
+        "analyze-duration": (0.001, None),
+        "genmove-timeout": (0, None),
+    }
+
     def set_setting(self, key: str, value: str) -> None:
         """Handle the `set <key> <value>` command. Most keys here take
         effect with the next game (`new`, or a `restart` with no
@@ -2499,6 +2549,8 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             else:
                 try:
                     parsed = int(value) if key in ("byoyomi-periods", "byoyomi-stones") else float(value)
+                    if not (1 if key == "byoyomi-stones" else 0) <= parsed < float("inf"):
+                        raise ValueError(value)
                 except ValueError:
                     self.log_line(f"[red]Invalid value for {escape(str(key))}: '{escape(str(value))}'[/red]")
                     return
@@ -2562,6 +2614,14 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             casted = caster(value)
         except ValueError:
             self.log_line(f"[red]Invalid value for {escape(str(key))}: '{escape(str(value))}'[/red]")
+            return
+        low, high = self._SETTING_RANGES.get(key, (None, None))
+        if (
+            (low is not None and not casted >= low) or (high is not None and not casted <= high)
+            or (isinstance(casted, float) and not math.isfinite(casted))
+        ):
+            wanted = f"{low} to {high}" if high is not None else f"at least {low}" if low is not None else "a number"
+            self.log_line(f"[red]Invalid value for {escape(str(key))}: '{escape(str(value))}' ({wanted})[/red]")
             return
         setattr(self, attr, casted)
         if key in ("genmove-timeout", "analyze-cmd", "analyze-interval", "analyze-duration"):
@@ -2942,14 +3002,8 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             self.side_to_move = "W" if kept[-1][0] == "B" else "B"
         else:
             self.side_to_move = "W" if self.handicap_stones else "B"
-        for color in ("B", "W"):
-            clock = self.clocks[color]
-            if clock["time_up"]:  # a game lost on time would end again at once
-                clock.update(
-                    main=self._initial_main_time, byo_time=self._initial_byo_time,
-                    byo_periods=self._initial_byo_periods,
-                    byo_stones_left=self.byoyomi_stones, time_up=False,
-                )
+        self.loaded_result = None
+        self._revive_clocks()
         if self.graph_enabled:
             self._refresh_analysis_bar()
         if self.autosave:
@@ -3330,7 +3384,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         if self.review_mode and low not in (
             "back", "b", "forward", "f", "exitreview", "er", "endreview", "review",
             "rv", "help", "h", "clear", "cls", "c", "graph", "gr", "playfrom", "pf", "numbers", "mn", "comment", "cm",
-        ) and not low.startswith(("back ", "b ", "forward ", "f ", "review ", "rv ", "numbers ", "mn ", "comment ", "cm ", "var ")):
+        ) and not low.startswith(("back ", "b ", "forward ", "f ", "review ", "rv ", "numbers ", "mn ", "comment ", "cm ", "var ", "set ")):
             self.log_line(
                 "[yellow]You're in review mode - use 'exitreview' first to "
                 "play, pass, or otherwise touch the live game.[/yellow]"
@@ -3740,7 +3794,9 @@ def _validate_and_coerce_args(args: argparse.Namespace) -> None:
     if args.board not in ("classic", "graphic"):
         errors.append(f"board must be 'classic' or 'graphic', got {args.board!r}")
 
-    _as_int("size", minimum=1)
+    _as_int("size", minimum=2)
+    if isinstance(args.size, int) and args.size > 25:
+        errors.append(f"size must be <= 25, got {args.size}")
     _as_float("komi")
     _as_int("handicap", minimum=0)
     _as_float("genmove_timeout", minimum=0)
