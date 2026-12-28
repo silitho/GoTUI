@@ -2,7 +2,7 @@
 
 *[English version](./README.md)*
 
-**Version 1.53.1** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
+**Version 1.54.1** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
 
 Eine schlanke Terminal-UI zum Go-Spielen gegen jede Engine, die das
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/) spricht:
@@ -1127,3 +1127,17 @@ vollständigen Befehlsübersicht, statt abzustürzen.
 
 ## Nächste Ausbaustufen (falls gewünscht)
 
+
+## Lizenz
+
+Copyright (C) 2026 silitho
+
+GoTUI ist freie Software: Du kannst es unter den Bedingungen der GNU General
+Public License, wie von der Free Software Foundation veröffentlicht,
+weitergeben und/oder ändern, entweder nach Version 3 der Lizenz oder (nach
+deiner Wahl) jeder späteren Version. Es wird in der Hoffnung verbreitet, dass
+es nützlich ist, aber OHNE JEDE GEWÄHRLEISTUNG, auch ohne die implizite
+Gewährleistung der MARKTFÄHIGKEIT oder EIGNUNG FÜR EINEN BESTIMMTEN ZWECK. Den
+vollständigen (englischen) Text enthält [LICENSE](./LICENSE).
+
+Die angebundenen Go-Engines sind eigene Programme mit eigenen Lizenzen.

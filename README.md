@@ -2,7 +2,7 @@
 
 *[Deutsche Version](./README_de.md)*
 
-**Version 1.53.1** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
+**Version 1.54.1** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
 
 A lightweight terminal UI for playing Go against any engine that speaks the
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/): Pachi,
@@ -1066,3 +1066,16 @@ fallback message instead of the full command reference, rather than crashing.
 
 ## Possible next steps (if wanted)
 
+
+## License
+
+Copyright (C) 2026 silitho
+
+GoTUI is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version. It is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See [LICENSE](./LICENSE) for the full text.
+
+The Go engines you connect are separate programs under their own licenses.

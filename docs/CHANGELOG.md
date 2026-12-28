@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.54.1] - 2026-12-28
+
+### Added
+- GoTUI is now licensed under the GNU General Public License, version 3 or
+  later (`LICENSE`).
+
 ## [1.54.0] - 2026-12-28
 
 ### Changed
