@@ -183,8 +183,14 @@ if _GTP_ENGINE_API_VERSION != _REQUIRED_GTP_ENGINE_API_VERSION:
     )
 
 COORD_RE = re.compile(r"^[A-HJ-Za-hj-z](?:[1-9]|1[0-9]|2[0-5])$")
+# One candidate in a kata-analyze/lz-analyze line: move, visits, winrate and
+# (KataGo only) scoreLead. Engines put other "key value" pairs in between -
+# current KataGo sends "visits N edgeVisits N utility X winrate Y ..." - so
+# those are skipped, without running on into the next candidate.
+_SKIP = r"(?: (?!info |pv )\S+ \S+)*?"
 _INFO_RE = re.compile(
-    r"move (\S+) visits (\d+) winrate ([\d.]+)(?: scoreLead (-?[\d.]+))?"
+    rf"move (\S+) visits (\d+){_SKIP} winrate ([\d.eE+-]+)"
+    rf"(?:{_SKIP} scoreLead (-?[\d.eE+-]+))?"
 )
 # Matches a showboard row like "19 . . . X . ..." or " 9 . . . O . ..." -
 # leading whitespace, a row number, then the rest of the line.

@@ -40,8 +40,8 @@ def analyze_loop(color: str, cmd_name: str):
             wr_d4 = round(winrate_d4, 4)
             wr_q16 = round(winrate_q16, 4)
         info_content = (
-            f"info move D4 visits {tick * 50} winrate {wr_d4} scoreLead {0.1 * tick:.2f} "
-            f"info move Q16 visits {tick * 30} winrate {wr_q16} scoreLead {-0.05 * tick:.2f}"
+            f"info move D4 visits {tick * 50} edgeVisits {tick * 50} utility 0.1 winrate {wr_d4} scoreLead {0.1 * tick:.2f} "
+            f"info move Q16 visits {tick * 30} edgeVisits {tick * 30} utility 0.1 winrate {wr_q16} scoreLead {-0.05 * tick:.2f}"
         )
         # Per KataGo's own GTP extension spec, only the VERY FIRST streamed
         # line carries the standard "=" GTP-success marker (the whole

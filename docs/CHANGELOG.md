@@ -14,6 +14,12 @@ All notable changes to this project are documented here. Versioning follows
   before. Default stays `classic`. Also settable as `"board"` in the config
   file and written by `saveconfig`.
 
+### Fixed
+- **No winrate graph, move rating or formatted `analyze` table with current
+  KataGo versions**: KataGo sends `edgeVisits` and `utility` between
+  `visits` and `winrate`, which the parser didn't allow for, so analysis
+  results were silently discarded.
+
 ## [1.38.0] - 2026-07-24
 
 ### Changed
