@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.42.2] - 2026-12-28
+
+### Fixed
+- **`docs/Feature_request.md` listed features as missing that exist**: the
+  graphic board, player names/ranks and named profiles.
+
 ## [1.42.1] - 2026-12-28
 
 ### Changed

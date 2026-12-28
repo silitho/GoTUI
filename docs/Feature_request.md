@@ -25,14 +25,14 @@ nachzubauen, sondern die *relevanten* Lücken zu identifizieren.
 | **Winrate-/Score-Graph über die ganze Partie** | ❌ | ✅ | ❌ | ✅ (Kernfeature) | ✅ | ✅ (`graph`, seit 1.32.0) |
 | Zug-Qualitäts-Einstufung (Blunder/Mistake) | ❌ | ✅ | ❌ | ✅ (LizzieYzy: "Hawk Eye") | teilweise | ✅ (seit 1.35.0) |
 | SGF-Varianten/Spielbaum | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ (bereits TODO) |
-| Spielernamen/Ränge im SGF | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ (bereits TODO) |
+| Spielernamen/Ränge im SGF | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ (seit 1.41.0) |
 | Zwei-/Mehr-Engine-Analyse-Vergleich | ❌ | ❌ | ✅ | ✅ ("watch two engines... real-time comparison") | ✅ (separate Graphen pro Engine/Komi) | ❌ (bereits TODO) |
 | **Zug-Einschränkung für Analyse** (nur Region/bestimmte Züge betrachten) | ❌ | ✅ (seit 1.7) | ❌ | ✅ (Alt+Drag Region) | ❌ | ❌ |
-| **Benannte Engine-/Einstellungs-Profile** (schnell wechseln) | teilweise | ✅ | ❌ | ✅ ("configurable presets") | teilweise | ❌ |
+| **Benannte Engine-/Einstellungs-Profile** (schnell wechseln) | teilweise | ✅ | ❌ | ✅ ("configurable presets") | teilweise | ✅ (`--profile`, seit 1.41.0) |
 | Territorium-/Besitz-Overlay | ✅ | ✅ | teilweise | ✅ (KataEstimate) | teilweise | ❌ (bereits TODO) |
 | Turnier-/Batch-Runner | ❌ | ❌ | ✅ (`gogui-twogtp`) | teilweise (Batch Analyze) | ✅ (Batch-Analyse mehrerer SGFs) | ❌ (bereits TODO) |
 | Interaktive Zählung (tote Steine markieren) | ✅ | ✅ | teilweise | ✅ | ✅ | ❌ (bereits TODO) |
-| Eigenes Board-Rendering (Grafik) | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ (bereits TODO, bewusste Abwägung fürs Terminal) |
+| Eigenes Board-Rendering (Grafik) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ (`--board graphic`, seit 1.39.0) |
 | Datenbank-/Pattern-Suche | ❌ | ❌ | ❌ | ❌ | ✅ | — (außerhalb des Projektumfangs) |
 | Online-Server-Client (IGS etc.) | ❌ | ❌ | ❌ | ❌ | ✅ | — (außerhalb des Projektumfangs) |
 | Zeitkontrolle (Byoyomi-Stile) | teilweise | ❌ | ✅ | ✅ | ✅ (inkl. Canadian-Durchschnittszeit-Warnung) | ✅ (bereits umgesetzt, 1.28.0) |
@@ -99,11 +99,10 @@ grundsätzliche Nische, in der sich dieses Projekt bewegt.
 
 Diese standen schon vor dieser Runde in der README unter "Possible next
 steps" — durch diesen Abgleich zusätzlich bestätigt, aber nicht neu
-(Zug-Qualitäts-Einstufung inzwischen umgesetzt, siehe oben in der
-Tabelle):
-SGF-Varianten, Spielernamen/Ränge, Zwei-Engine-Vergleich,
-Territorium-Overlay, Turnier-Runner, interaktive Zählung, eigenes
-Board-Rendering.
+(Zug-Qualitäts-Einstufung, Spielernamen/Ränge und eigenes Board-Rendering
+inzwischen umgesetzt, siehe oben in der Tabelle). Offen sind noch:
+SGF-Varianten, Zwei-Engine-Vergleich, Territorium-Overlay, Turnier-Runner,
+interaktive Zählung.
 
 ## Neue Vorschläge aus dieser Runde
 
