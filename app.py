@@ -418,7 +418,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, stats.StatsCommands,
     #help-panel {
         /* Takes whatever the board leaves over, see fit_panels(). */
         height: 1fr;
-        border: round $primary;
+        border: round $accent;
         padding: 0 1;
         display: none;
         scrollbar-background: $background;

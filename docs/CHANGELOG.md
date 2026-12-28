@@ -6,7 +6,8 @@ All notable changes to this project are documented here. Versioning follows
 ## [1.54.0] - 2026-12-28
 
 ### Changed
-- Board, log and help panel share one frame style and background.
+- Board and log share one frame colour, and board, log and help panel one
+  background. The help panel keeps its own frame colour.
 - Board and log are always equally high. With the help open they are as high as
   the board needs, and the help takes the rest of the window.
 
