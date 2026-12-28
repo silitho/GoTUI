@@ -2,7 +2,7 @@
 
 *[English version](./README.md)*
 
-**Version 1.40.1** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
+**Version 1.41.0** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
 
 Eine schlanke Terminal-UI zum Go-Spielen gegen jede Engine, die das
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/) spricht:
@@ -147,6 +147,7 @@ Optionen:
 | `-h`, `--help`      | –            | Bedienung, Parameter und Beispiele ausgeben und beenden |
 | `--version`         | –            | Versionsnummer ausgeben und beenden              |
 | `--config`          | ~/.gotui.json| JSON-Datei mit Standardwerten für die Optionen unten (jedes CLI-Flag überschreibt sie; siehe [Konfigurationsdatei](#konfigurationsdatei)) |
+| `--profile`         | –            | benanntes Einstellungsprofil `~/.gotui/<Name>.json` statt der Konfigurationsdatei nutzen (siehe [Profile](#profile)) |
 | `--engine`          | pachi        | Binary-Name oder Pfad der GTP-Engine             |
 | `--engine-args`     | –            | zusätzliche CLI-Argumente für die Engine, als EIN gequoteter String |
 | `--engine2`         | –            | eine ZWEITE Engine für Weiß — aktiviert den Zuschauermodus (siehe [Zuschauermodus](#zuschauermodus-engine-gegen-engine)) |
@@ -157,6 +158,8 @@ Optionen:
 | `--genmove-timeout` | 0 (aus)      | Wartezeit auf einen einzelnen `genmove` in Sekunden, statt unbegrenzt zu warten (siehe [Umgang mit hängender Engine](#umgang-mit-hängender-engine)) |
 | `--autoplay-auto-restart` | aus    | wenn die Engine während `autoplay` versagt (Absturz/Timeout), neu starten und die Partie fortsetzen statt zu stoppen (siehe [Autoplay](#autoplay)) |
 | `--color`           | b            | deine Farbe (`b` oder `w`)                       |
+| `--black-name`, `--white-name` | Black, White | Spielernamen im SGF-Export |
+| `--black-rank`, `--white-rank` | – | Ränge der Spieler im SGF-Export, z.B. `5k` |
 | `--board`           | classic      | `classic` zeigt den `showboard`-Text der Engine, `graphic` zeichnet ein Holzbrett mit Gitterlinien, runden Steinen und markiertem letztem Zug (roter Stein und rote Koordinaten: dunkelrot ist Schwarz, lachsrot Weiß) (auch `klassisch`/`grafisch`; liest GNU Go, Pachi, KataGo und Leela Zero, sonst erscheint der Text) |
 | `--log-file`        | gotui.log    | Datei, in die eine Klartext-Kopie des kompletten Log-Panels (Eingaben, Meldungen, GTP-Verkehr) angehängt wird (leerer String = deaktiviert) |
 | `--main-time`       | 0 (aus)      | Grundbedenkzeit pro Seite in Sekunden            |
@@ -196,7 +199,7 @@ python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
 - `genmove` → einen Zug für die aktuell am Zug befindliche Seite spielen (nochmal eingeben für die andere Seite)
 - `autoplay` → wiederholt genmove ausführen, bis die Partie endet oder `break` stoppt - die Engine spielt im Normalmodus beide Seiten, im Zuschauermodus wechseln sich beide Engines ab (siehe [Autoplay](#autoplay))
 - `break` → laufendes `autoplay` stoppen, nach Abschluss des aktuellen Zugs
-- `analyze` → kurze Stellungsanalyse (siehe unten, nur mit KataGo/Leela Zero)
+- `analyze` → kurze Stellungsanalyse (siehe unten; KataGo, Leela Zero und Pachi)
 - `autoanalyze` → stille Zuganalyse als SGF-Kommentare ein-/ausschalten (siehe [Automatische Zuganalyse](#automatische-zuganalyse))
 - `graph` → Ganzpartie-Winrate-Graph rechtsbündig im Analyse-Balken ein-/ausschalten (siehe [Winrate-Graph](#winrate-graph); braucht `autoanalyze`) - bleibt an, bis erneut ausgeschaltet
 - `new` / `newgame` → neues Spiel starten (Brett + Uhr zurückgesetzt, gleiche Engine-Sitzung/-Einstellungen)
@@ -349,8 +352,8 @@ Engines/Konfigurationen vor): Die Fehlermeldung im Log enthält dann die
 stderr-Ausgabe der Engine zur Diagnose, die Partie wird sofort als beendet
 markiert (statt erst beim nächsten Zug zu bemerken, dass die Engine weg
 ist), und die App weist dich an, `restart` einzugeben — das startet einen
-frischen Engine-Prozess, ohne die App zu beenden; Brett, Uhr und
-Einstellungen werden dabei zurückgesetzt.
+frischen Engine-Prozess, ohne die App zu beenden. Die bisherige Partie
+wird dort nachgespielt; die Uhren beginnen neu.
 
 Ein konkret beobachteter Fall bei einem bestimmten Pachi-Build ("Pachi
 12.90 (Jowa)" mit eingebettetem externen KataGo): ein Absturz mit
@@ -703,6 +706,24 @@ Zwei In-App-Befehle verwalten das, ohne JSON von Hand zu bearbeiten:
 versehentlich zum Standard wird, wenn man beim nächsten Mal eigentlich
 selbst spielen möchte.
 
+## Profile
+
+Um zwischen ganzen Aufbauten zu wechseln („schnelle Pachi-Partie", „starkes
+KataGo"), jeden als benanntes Profil speichern und beim Start auswählen:
+
+```bash
+# in der laufenden App
+saveconfig --profile katago19
+# später
+python app.py --profile katago19
+```
+
+Ein Profil ist eine gewöhnliche Konfigurationsdatei unter
+`~/.gotui/<Name>.json` und lässt sich auch von Hand bearbeiten. Es gilt
+*anstelle von* `~/.gotui.json`, CLI-Flags haben weiterhin Vorrang, und
+`saveconfig` ohne Namen schreibt in das Profil zurück, mit dem du gestartet
+hast. `--profile` und `--config` schließen sich aus.
+
 ## Zug-Benachrichtigung
 
 Bei langer Zeitkontrolle kann eine Engine durchaus mehrere Minuten
@@ -876,7 +897,6 @@ GoTUI/
 ├── gotui.example.json       kommentierte Konfigurationsdatei-Vorlage
 ├── requirements.txt         die eine Python-Abhängigkeit (textual)
 ├── .gitignore
-├── CLAUDE.md                Projektzusammenfassung für KI-unterstützte Entwicklung
 ├── docs/
 │   ├── CHANGELOG.md
 │   └── Feature_request.md
@@ -904,21 +924,6 @@ GoTUI/
 - `.gitignore` — schließt `.venv/`, Caches, zur Laufzeit erzeugte Logs/
   SGF-Exporte/Konfiguration sowie Editor-/OS-Datenmüll von der
   Versionskontrolle aus
-- `CLAUDE.md` — laufende Projektzusammenfassung (Ziel, Architektur,
-  erledigte Arbeit, offene TODOs, wichtige Design-Entscheidungen) für die
-  KI-unterstützte Entwicklung; wird bei jedem Entwicklungsdurchgang
-  aktualisiert. **Bewusst im Projekt-Root belassen, nicht nach `docs/`
-  verschoben**: Claude Code (und ähnliche Tools, die eine `AGENTS.md`
-  lesen) laden diese Dateien beim Sitzungsstart nur automatisch aus dem
-  Root (bzw. rekursiv von dort, wo das Tool aufgerufen wird) — Kopien in
-  Unterverzeichnissen werden nur bei Bedarf nachgeladen, wenn das Tool
-  während der Sitzung zufällig eine Datei in genau diesem Unterordner
-  liest. Das würde den Zweck bei einem selten direkt bearbeiteten Ordner
-  wie `docs/` verfehlen. Wer eine `AGENTS.md` für ein anderes
-  KI-Coding-Tool nutzt, sollte sie aus demselben Grund ebenfalls im Root
-  belassen — beide können problemlos nebeneinander existieren (Claude
-  Code liest `AGENTS.md` sogar selbst als Fallback, falls keine
-  `CLAUDE.md` vorhanden ist).
 - `docs/Feature_request.md` — Ergebnisse des Feature-Abgleichs gegen andere
   Go-GUIs (Sabaki, KaTrain, GoGUI, Lizzie/LizGoban, q5Go), mit
   Lücken-Analyse und priorisierten neuen Feature-Vorschlägen
@@ -951,10 +956,6 @@ abzustürzen.
   Baum-Datenstruktur statt einer flachen Zugliste, eine größere Änderung
   als es klingt, da so vieles in der App aktuell von einer einzigen
   linearen Partie ausgeht.
-- **Spielernamen/Ränge im SGF-Export**: aktuell fest `PB[Black]`/
-  `PW[White]` verdrahtet, ohne Rang-Info — Sabaki, KaTrain und GoGUI
-  erlauben das alle. Bräuchte neue CLI-Flags (z.B. `--black-name`,
-  `--white-rank`), durchgereicht bis zu `_generate_sgf()`.
 - **Zwei-Engine-Analyse-Vergleich** (inspiriert von GoGUI): im
   Zuschauermodus (oder mit einer separaten, reinen Analyse-Drittengine)
   beide Engines dieselbe Stellung analysieren lassen und ihre Meinungen

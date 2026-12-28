@@ -3,6 +3,20 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.41.0] - 2026-12-28
+
+### Added
+- **Named profiles**: `--profile <name>` reads `~/.gotui/<name>.json`,
+  `saveconfig --profile <name>` writes it.
+- **Player names and ranks in the SGF**: `--black-name`, `--white-name`,
+  `--black-rank`, `--white-rank` (also as config keys). `loadsgf` keeps the
+  names and ranks of the loaded file.
+
+### Fixed
+- Outdated statements in help texts and READMEs: analysis also works with
+  Pachi, `restart` replays the game, the default analyze interval is 10, and
+  `CLAUDE.md` is not part of the repository.
+
 ## [1.40.1] - 2026-12-28
 
 ### Changed

@@ -142,7 +142,7 @@ akzeptieren (z.B. `analyze avoid D4 Q16`), die KataGos native
 unterstützt) — mit klarer Fehlermeldung, falls die Engine dieses
 GTP-Detail nicht unterstützt.
 
-### 3. Benannte Engine-/Einstellungs-Profile
+### 3. ~~Benannte Engine-/Einstellungs-Profile~~ — UMGESETZT (1.41.0)
 
 KaTrain und Lizzie erlauben, mehrere komplette Konfigurationen
 ("schnelle Pachi-Analyse", "starkes KataGo", "9x9-Übungspartie") anzulegen
@@ -183,7 +183,7 @@ Vorschlag 1 (Winrate-/Score-Verlauf) ist inzwischen als `graph`-Befehl
 umgesetzt (siehe oben). Am ehesten als Nächstes lohnend, da es ebenfalls
 auf bereits vorhandener Infrastruktur aufbaut:
 
-1. Benannte Engine-/Einstellungs-Profile (Vorschlag 3)
+1. ~~Benannte Engine-/Einstellungs-Profile (Vorschlag 3)~~ — umgesetzt (1.41.0)
 
 Die übrigen (Zug-Einschränkung, Batch-Review) sind sinnvoll, aber mit
 mehr Abhängigkeit von Engine-seitiger Unterstützung bzw. eigenem

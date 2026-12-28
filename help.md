@@ -11,7 +11,7 @@ its own (see the README for why).
 - **genmove** (g) - play one move for whoever is to move (press again for the other side)
 - **autoplay** - repeatedly genmove until the game ends or `break` stops it (both sides in normal mode, alternating engines in spectator mode)
 - **break** - stop a running autoplay after the current move finishes
-- **analyze** (a) - short position analysis (KataGo/Leela Zero only)
+- **analyze** (a) - short position analysis (KataGo, Leela Zero, Pachi)
 - **autoanalyze** - toggle silent analysis after every move, saved as SGF comments; also flags costly moves (Blunder/Mistake/Inaccuracy)
 - **graph** - toggle the whole-game winrate graph, shown right-aligned in the analysis bar (needs autoanalyze); stays on and keeps updating until toggled off again
 - **new / newgame** (n) - start a fresh game (board + clock reset)
@@ -29,6 +29,7 @@ its own (see the README for why).
 - **clear / cls** (c) - clear the log panel
 - **set** *<key> <val>* - change a setting for the next game, e.g. `set size 19`
 - **saveconfig** - save current settings as defaults for next launch
+- **saveconfig --profile** *<name>* - save them as a named profile (start with `--profile <name>`)
 - **livegraph** - toggle the live winrate bar/sparkline during analyze
 - **set notify** *<val>* - alert when it's your turn again: off/bell/os/both
 - **help** (h) - toggle this panel

@@ -63,8 +63,9 @@ byoyomi at all - the increment is added back after every completed move.
 Analysis mode (KataGo / Leela Zero):
     Sends a streaming analyze command (kata-analyze / lz-analyze) for a
     fixed duration, then interrupts it and shows the top candidate moves
-    with winrate/visits for the human's color. Requires an engine that
-    actually implements that GTP extension; GNU Go and Pachi do not.
+    with winrate/visits for the side to move. Requires an engine that
+    implements that GTP extension: KataGo, Leela Zero and Pachi (through
+    lz-analyze) do, GNU Go does not.
     A live winrate bar + sparkline is shown above the board while the
     analysis runs (--live-graph/--no-live-graph, or the 'livegraph'
     command to toggle at runtime).
@@ -96,6 +97,9 @@ from gtp_engine import API_VERSION as _GTP_ENGINE_API_VERSION
 import board_view
 
 DEFAULT_CONFIG_PATH = os.path.expanduser("~/.gotui.json")
+#: Named profiles (--profile <name>) are config files in this directory.
+PROFILE_DIR = os.path.expanduser("~/.gotui")
+_PROFILE_NAME_RE = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*")
 
 #: Hardcoded fallback defaults for every CLI option that can also come from
 #: the config file. Precedence: explicit CLI flag > config file > this.
@@ -108,6 +112,10 @@ _CONFIGURABLE_DEFAULTS = {
     "genmove_timeout": 0.0,
     "autoplay_auto_restart": False,
     "color": "b",
+    "black_name": "",
+    "white_name": "",
+    "black_rank": "",
+    "white_rank": "",
     "board": "classic",
     "log_file": "gotui.log",
     "main_time": 0.0,
@@ -149,6 +157,19 @@ def _strip_jsonc_comments(text: str) -> str:
     return _JSONC_COMMENT_RE.sub("", text)
 
 
+def _profile_path(name: str) -> str | None:
+    """Config file of the profile `name`, or None if the name is not usable
+    as a plain file name (path separators, leading dot, spaces...)."""
+    if not _PROFILE_NAME_RE.fullmatch(name):
+        return None
+    return os.path.join(PROFILE_DIR, f"{name}.json")
+
+
+def _profile_names() -> list[str]:
+    """Names of the saved profiles, sorted."""
+    return sorted(p.stem for p in Path(PROFILE_DIR).glob("*.json"))
+
+
 def _load_config_file(path: str) -> dict:
     """Load and JSONC-decomment the config file, if it exists. Returns an
     empty dict (not an error) for a missing file or any parse failure -
@@ -166,7 +187,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.40.1"
+__version__ = "1.41.0"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -379,6 +400,10 @@ class GoTUI(App):
         board_style: str = "classic",
         engine2_path: str | None = None,
         engine2_args: list[str] | None = None,
+        black_name: str = "",
+        white_name: str = "",
+        black_rank: str = "",
+        white_rank: str = "",
     ):
         """All parameters mirror the CLI flags of the same name (see the
         module docstring / `parse_args()`) - this is what `main()` builds
@@ -395,6 +420,12 @@ class GoTUI(App):
         self.config_path = config_path
         #: "classic" (the engine's showboard text) or "graphic" (board_view).
         self.board_style = board_style
+        #: SGF PB/PW/BR/WR as configured, and those of the current game
+        #: (which differ after 'loadsgf').
+        self.configured_players = {
+            "PB": black_name, "PW": white_name, "BR": black_rank, "WR": white_rank,
+        }
+        self.game_players = dict(self.configured_players)
         self._last_board_text: str | None = None
         self.engine = GTPEngine(engine_path, engine_args)
         self.engine2 = GTPEngine(engine2_path, engine2_args or []) if engine2_path else None
@@ -515,7 +546,7 @@ class GoTUI(App):
         #: until the game ends or 'break' sets the stop flag below.
         self._autoplay_active = False
         self._autoplay_stop_requested = False
-        #: If True, autoplay auto-restarts the engine and starts a fresh
+        #: If True, autoplay auto-restarts the engine and replays the
         #: game to keep going when the engine fails (crash/timeout)
         #: mid-autoplay, rather than stopping - useful for stress-testing
         #: engine stability over many games unattended. Never applies to
@@ -984,6 +1015,7 @@ class GoTUI(App):
         Only call this when a new game is about to start."""
         self.board_size = self.next_board_size
         self.komi = self.next_komi
+        self.game_players = dict(self.configured_players)
 
     def action_restart_engine(self) -> None:
         """Dispatch for 'restart'. Deliberately does NOT go through the
@@ -1580,7 +1612,7 @@ class GoTUI(App):
         If `autoplay_auto_restart` is on and the engine itself fails
         (crash or genmove timeout - see `_engine_failure_pending`) rather
         than the game ending normally (resign, double pass, time
-        forfeit), this restarts the engine with a fresh game and keeps
+        forfeit), this restarts the engine, replays the game and keeps
         autoplaying instead of stopping - useful for unattended
         stress-testing of engine stability over many games."""
         if self.game_over:
@@ -1604,7 +1636,7 @@ class GoTUI(App):
                         restart_count += 1
                         self.log_line(
                             f"[yellow]Engine failure during autoplay (auto-restart "
-                            f"#{restart_count}) - restarting with a fresh game and "
+                            f"#{restart_count}) - restarting the engine and "
                             f"resuming...[/yellow]"
                         )
                         self.restart_engine()
@@ -1794,11 +1826,14 @@ class GoTUI(App):
             "CA[UTF-8]",
             f"SZ[{self.board_size}]",
             f"KM[{self.komi}]",
-            "PB[Black]",
-            "PW[White]",
+            f"PB[{self._sgf_escape(self.game_players['PB'] or 'Black')}]",
+            f"PW[{self._sgf_escape(self.game_players['PW'] or 'White')}]",
             f"AP[gotui:{__version__}]",
             f"DT[{today}]",
         ]
+        for rank_prop in ("BR", "WR"):
+            if self.game_players[rank_prop]:
+                header_props.append(f"{rank_prop}[{self._sgf_escape(self.game_players[rank_prop])}]")
         if self.game_result:
             header_props.append(f"RE[{self.game_result}]")
         if self.handicap_stones:
@@ -1855,7 +1890,7 @@ class GoTUI(App):
         return f"{self._SGF_GTP_COLS[col_idx]}{row_num}"
 
     def _parse_sgf(self, text: str) -> dict:
-        """A deliberately simple SGF reader: pulls out SZ/KM/HA/AB from
+        """A deliberately simple SGF reader: pulls out SZ/KM/HA/AB/PB/PW/BR/WR from
         anywhere in the text and reads the main line of B[]/W[] moves in
         order. Does not support variations (branches) - it just follows
         whichever nodes appear first, which is exactly the game as
@@ -1873,7 +1908,12 @@ class GoTUI(App):
         for group in ab_stones:
             handicap_stones.extend(re.findall(r"\[([a-z]{0,2})\]", group))
         moves = [(m.group(1), m.group(2)) for m in re.finditer(r";([BW])\[([a-z]{0,2})\]", text)]
+        players = {}
+        for prop in ("PB", "PW", "BR", "WR"):
+            m = re.search(rf"(?<![A-Z]){prop}\[((?:\\.|[^\]\\])*)\]", text)
+            players[prop] = re.sub(r"\\(.)", r"\1", m.group(1)) if m else ""
         return {
+            "players": players,
             "size": size,
             "komi": komi,
             "handicap": handicap,
@@ -1992,6 +2032,7 @@ class GoTUI(App):
         self._gtp_mirrored("clear_board")
         self._reset_game_state()
         self.handicap_stones = []
+        self.game_players = parsed["players"]
 
         if parsed["handicap_stones"]:
             coords = [self._sgf_to_coord(c, self.board_size) for c in parsed["handicap_stones"]]
@@ -2038,6 +2079,15 @@ class GoTUI(App):
         so a one-off spectator session never silently becomes the
         default for a future normal game."""
         path = filename or self.config_path
+        words = (filename or "").split()
+        if words and words[0] == "--profile":
+            path = _profile_path(words[1]) if len(words) == 2 else None
+            if path is None:
+                self.log_line(
+                    "[yellow]Usage: saveconfig --profile <name> (letters, digits, "
+                    "'-', '_', '.')[/yellow]"
+                )
+                return
         data = {
             "engine": self.engine.path,
             "engine_args": " ".join(self.engine.args),
@@ -2047,6 +2097,10 @@ class GoTUI(App):
             "genmove_timeout": self.genmove_timeout,
             "autoplay_auto_restart": self.autoplay_auto_restart,
             "color": self.human_color.lower(),
+            "black_name": self.configured_players["PB"],
+            "white_name": self.configured_players["PW"],
+            "black_rank": self.configured_players["BR"],
+            "white_rank": self.configured_players["WR"],
             "board": self.board_style,
             "log_file": self.log_file_path or "",
             "main_time": self._initial_main_time,
@@ -2072,11 +2126,19 @@ class GoTUI(App):
             "autosave_file": self.autosave_file,
         }
         try:
+            if words and words[0] == "--profile":
+                os.makedirs(PROFILE_DIR, exist_ok=True)
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=2)
                 f.write("\n")
         except Exception as exc:
             self.log_line(f"[bold red]Failed to save config:[/bold red] {exc}")
+            return
+        if words and words[0] == "--profile":
+            self.log_line(
+                f"[green]Profile saved to '{path}' - start it with "
+                f"--profile {words[1]}.[/green]"
+            )
             return
         self.log_line(
             f"[green]Settings saved to '{path}' - used as defaults next time "
@@ -2873,7 +2935,7 @@ In-app commands (type into the input field + Enter):
   genmove  (g)      play one move for whoever is to move (press again for the other side)
   autoplay          repeatedly genmove until the game ends or 'break' stops it
   break             stop a running autoplay after the current move finishes
-  analyze  (a)      short position analysis (KataGo/Leela Zero only)
+  analyze  (a)      short position analysis (KataGo, Leela Zero, Pachi)
   autoanalyze       toggle silent analysis after every move, saved as SGF comments; flags costly moves (Blunder/Mistake/Inaccuracy)
   graph             toggle the whole-game winrate graph, right-aligned in the analysis bar
   new / newgame (n) start a fresh game (board + clock reset)
@@ -2889,6 +2951,7 @@ In-app commands (type into the input field + Enter):
   clear / cls  (c)  clear the log panel
   set <key> <val>   change a setting for the next game, e.g. 'set size 19'
   saveconfig        save current settings as defaults for next launch
+  saveconfig --profile <name>  save them as a named profile (start with --profile <name>)
   livegraph         toggle the live winrate bar/sparkline shown during analyze
   help  (h)         toggle the help panel
   quit  (q)         exit (Ctrl+C always works too, even if the engine hangs)
@@ -3047,6 +3110,10 @@ def _validate_and_coerce_args(args: argparse.Namespace) -> None:
         else:
             setattr(args, name, bool(val))
 
+    for name in ("black_name", "white_name", "black_rank", "white_rank"):
+        value = getattr(args, name)
+        setattr(args, name, "" if value is None else str(value).strip())
+
     _as_bool("live_graph")
     _as_bool("autoplay_auto_restart")
     _as_bool("graph")
@@ -3085,9 +3152,17 @@ def parse_args() -> argparse.Namespace:
     p.add_argument(
         "--version", action="version", version=f"%(prog)s {__version__}"
     )
-    p.add_argument(
+    source = p.add_mutually_exclusive_group()
+    source.add_argument(
+        "--profile",
+        default=None,
+        help=f"use the named settings profile {PROFILE_DIR}/<name>.json instead "
+        f"of the default config file; create one with the in-app command "
+        f"'saveconfig --profile <name>'",
+    )
+    source.add_argument(
         "--config",
-        default=DEFAULT_CONFIG_PATH,
+        default=None,
         help=f"JSON config file providing defaults for the options below "
         f"(default: {DEFAULT_CONFIG_PATH}); any CLI flag you pass always "
         f"overrides it. Use the in-app 'saveconfig' command to write your "
@@ -3124,6 +3199,9 @@ def parse_args() -> argparse.Namespace:
         "'fixed_handicap' (default: 0 = even game); White moves first when set",
     )
     p.add_argument("--color", choices=["b", "w"], default=None, help="your color (default: b)")
+    for side in ("black", "white"):
+        p.add_argument(f"--{side}-name", default=None, help=f"{side.title()} player's name in the SGF export (default: {side.title()})")
+        p.add_argument(f"--{side}-rank", default=None, help=f"{side.title()} player's rank in the SGF export, e.g. 5k or 2d (default: none)")
     p.add_argument(
         "--board",
         type=_board_style,
@@ -3148,7 +3226,7 @@ def parse_args() -> argparse.Namespace:
         action=argparse.BooleanOptionalAction,
         default=None,
         help="if the engine itself fails (crash or genmove timeout) during "
-        "'autoplay', automatically restart it with a fresh game and keep "
+        "'autoplay', automatically restart it, replay the game and keep "
         "autoplaying instead of stopping (default: off) - useful for "
         "unattended stress-testing of engine stability over many games; "
         "never applies to a normal game end (resign, double pass, time "
@@ -3181,7 +3259,7 @@ def parse_args() -> argparse.Namespace:
     tc.add_argument("--low-time-stones", type=int, default=None, help="alert (via --notify) once down to this many stones left in a canadian period (default: 3)")
     tc.add_argument("--low-time-seconds", type=float, default=None, help="alert (via --notify) once main time drops to this many seconds (fischer), or once in the last japanese period (default: 30)")
 
-    an = p.add_argument_group("analysis mode (KataGo / Leela Zero)")
+    an = p.add_argument_group("analysis mode (KataGo, Leela Zero, Pachi)")
     an.add_argument(
         "--analyze-cmd",
         default=None,
@@ -3191,7 +3269,7 @@ def parse_args() -> argparse.Namespace:
         "--analyze-interval",
         type=int,
         default=None,
-        help="engine-side analysis update interval in centiseconds (default: 50 = 0.5s)",
+        help="engine-side analysis update interval in centiseconds (default: 10 = 0.1s)",
     )
     an.add_argument(
         "--analyze-duration",
@@ -3275,6 +3353,18 @@ def parse_args() -> argparse.Namespace:
     )
 
     args = p.parse_args()
+    if args.profile is not None:
+        args.config = _profile_path(args.profile)
+        if args.config is None:
+            p.error(f"invalid profile name '{args.profile}' (use letters, digits, '-', '_', '.')")
+        if not os.path.exists(args.config):
+            known = ", ".join(_profile_names()) or "none yet"
+            p.error(
+                f"no profile '{args.profile}' (saved profiles: {known}). Start without "
+                f"--profile and type 'saveconfig --profile {args.profile}' to create it."
+            )
+    elif args.config is None:
+        args.config = DEFAULT_CONFIG_PATH
     config = _load_config_file(args.config)
     for name, hardcoded in _CONFIGURABLE_DEFAULTS.items():
         if getattr(args, name, None) is None:
@@ -3296,6 +3386,10 @@ def main() -> None:
         autoplay_auto_restart=args.autoplay_auto_restart,
         human_color=args.color,
         board_style=args.board,
+        black_name=args.black_name,
+        white_name=args.white_name,
+        black_rank=args.black_rank,
+        white_rank=args.white_rank,
         main_time=args.main_time,
         byoyomi_time=args.byoyomi_time,
         byoyomi_periods=args.byoyomi_periods,

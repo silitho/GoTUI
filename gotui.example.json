@@ -32,6 +32,13 @@
   // Your color: "b" or "w".
   "color": "b",
 
+  // Player names and ranks for the SGF export (PB/PW/BR/WR). Empty
+  // names are written as "Black"/"White", empty ranks are left out.
+  "black_name": "",
+  "white_name": "",
+  "black_rank": "",
+  "white_rank": "",
+
   // Board view: "classic" (the engine's showboard text) or "graphic"
   // (wooden board with grid lines and round stones).
   "board": "classic",
@@ -65,7 +72,7 @@
   "genmove_timeout": 0,
 
   // If the engine itself fails (crash or genmove_timeout) during
-  // 'autoplay', automatically restart it with a fresh game and keep
+  // 'autoplay', automatically restart it, replay the game and keep
   // autoplaying instead of stopping - handy for unattended stress-
   // testing of engine stability over many games. Never applies to a
   // normal game end (resign, double pass, time forfeit) or 'break'.
