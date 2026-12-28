@@ -2,7 +2,7 @@
 
 *[Deutsche Version](./README_de.md)*
 
-**Version 1.50.0** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
+**Version 1.51.0** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
 
 A lightweight terminal UI for playing Go against any engine that speaks the
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/): Pachi,
@@ -157,7 +157,7 @@ Options:
 | `--color`           | b            | your color (`b` or `w`)                          |
 | `--black-name`, `--white-name` | Black, White | player names in the SGF export |
 | `--black-rank`, `--white-rank` | – | player ranks in the SGF export, e.g. `5k` |
-| `--board`           | classic      | `classic` shows the engine's `showboard` text, `graphic` draws a wooden board with grid lines, round stones and the last move highlighted (red stone and red coordinates: dark red is Black, salmon is White) (understands GNU Go, Pachi, KataGo and Leela Zero; otherwise the text is shown) |
+| `--board`           | classic      | `classic` shows the engine's `showboard` text, `graphic` draws a wooden board with grid lines, round stones and the last move highlighted (red stone and red coordinates: dark red is Black, salmon is White) (understands GNU Go, Pachi, KataGo and Leela Zero; otherwise the text is shown). On the graphic board a mouse click on a point plays there |
 | `--batch-review`    | –            | analyze saved games without starting the app (see [Batch review](#batch-review)) |
 | `--batch-overwrite` | off          | with `--batch-review`: change the files instead of writing copies |
 | `--move-numbers`    | 0 (off)      | number this many of the latest moves on the board; uses the graphic board (runtime: `numbers`) |
@@ -265,6 +265,9 @@ the space: `b3` or `f3` is a move, not "back 3".
 `Ctrl+C` quits immediately, even if the engine isn't responding. The
 Footer bar at the bottom of the screen deliberately only shows "Quit" -
 everything else lives in the help panel (`h`).
+
+**Earlier input:** `Up`/`Down` step through what you entered before, as in a
+shell.
 
 **Scrolling the log:** `PageUp`/`PageDown` scroll the log panel directly
 from the input field (no Tab needed) - handy since clicking the scrollbar

@@ -210,7 +210,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.50.0"
+__version__ = "1.51.0"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -263,8 +263,34 @@ class CommandInput(Input):
     terminal emulators (needs full mouse-tracking support that isn't
     always forwarded, especially over SSH), so this is the quick path.
     Home/End are left alone since Input already uses those to jump within
-    the typed text.
+    the typed text. Up/Down step through what was entered before, as in a
+    shell.
     """
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.history: list[str] = []
+        self._position: int | None = None  # in history; None = not browsing
+        self._draft = ""  # what was typed before browsing began
+
+    def remember(self, text: str) -> None:
+        if not self.history or self.history[-1] != text:
+            self.history.append(text)
+            del self.history[:-500]
+        self._position = None
+
+    def _browse(self, step: int) -> None:
+        if self._position is None:
+            if step > 0 or not self.history:
+                return
+            self._draft, self._position = self.value, len(self.history)
+        self._position = max(0, self._position + step)
+        if self._position >= len(self.history):
+            self._position = None
+            self.value = self._draft
+        else:
+            self.value = self.history[self._position]
+        self.cursor_position = len(self.value)
 
     def _scroll_log(self, direction: str) -> None:
         """Page the log panel up/down without needing to Tab to it first
@@ -287,7 +313,21 @@ class CommandInput(Input):
             event.prevent_default()
             self._scroll_log("up" if event.key == "pageup" else "down")
             return
+        if event.key in ("up", "down"):
+            event.stop()
+            event.prevent_default()
+            self._browse(-1 if event.key == "up" else 1)
+            return
         await super()._on_key(event)
+
+
+class BoardView(Static):
+    """The board panel; a click on the graphic board plays there."""
+
+    def on_click(self, event: events.Click) -> None:
+        offset = event.get_content_offset(self)
+        if offset is not None:
+            self.app.click_board(offset.x, offset.y)
 
 
 class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
@@ -453,6 +493,8 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         }
         self.game_players = dict(self.configured_players)
         self._last_board_text: str | None = None
+        #: Size of the graphic board on screen, None while it shows text.
+        self._drawn_size: int | None = None
         #: How many of the latest moves carry their number on the board.
         self.move_numbers = move_numbers
         #: "japanese", "chinese" or "" (the engine's own default), and the
@@ -645,7 +687,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         yield Static(self._clock_text(), id="clock")
         yield Static("", id="analysis-bar")
         with Horizontal(id="body"):
-            yield Static("starting engine...", id="board")
+            yield BoardView("starting engine...", id="board")
             with Vertical(id="side"):
                 yield RichLog(id="log", wrap=True, highlight=False, markup=True, min_width=1)
         with VerticalScroll(id="help-panel"):
@@ -944,6 +986,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         never directly from a worker thread doing engine I/O."""
         board = self.query_one("#board", Static)
         self._last_board_text = board_text
+        self._drawn_size = None
         if board_text and self._graphic_board():
             history = self.move_history
             if self.review_mode:
@@ -963,7 +1006,10 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             if self.move_numbers:
                 first = max(0, len(history) - self.move_numbers)
                 numbers = {coord: i + 1 for i, (_, coord) in enumerate(history) if i >= first}
-            board.update(board_view.render(board_text, last_move, ownership, numbers) or RichText(board_text))
+            drawn = board_view.render(board_text, last_move, ownership, numbers)
+            if drawn is not None:
+                self._drawn_size = len(board_view.parse(board_text)[0])
+            board.update(drawn or RichText(board_text))
         elif board_text:
             board.update(RichText(board_text))  # literal, whatever the engine sends
         else:
@@ -3327,6 +3373,19 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         event.input.value = ""
         if not text:
             return
+        event.input.remember(text)
+        self._submit(text)
+
+    def click_board(self, column: int, line: int) -> None:
+        """A click at this text position of the board panel."""
+        if self._drawn_size is None:
+            return
+        coord = board_view.point_at(column, line, self._drawn_size)
+        if coord is not None:
+            self._submit(coord)
+
+    def _submit(self, text: str) -> None:
+        """Act on a line of input, typed or clicked."""
 
         self.log_line(f"[bold cyan]> {escape(str(text))}[/bold cyan]")
 

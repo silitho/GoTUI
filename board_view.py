@@ -39,6 +39,16 @@ LIKELY = 0.3
 DEAD = "✕"  # a stone expected to end up as the other side's territory
 
 
+def point_at(column: int, line: int, size: int) -> str | None:
+    """The GTP coordinate drawn at text position (column, line) of what
+    `render()` returns for a board of `size`, or None beside the grid. A
+    point is two columns wide: the line on its left, then the crossing."""
+    x, y = (column - 4) // 2, line - 2  # row numbers and margin; letters and edge
+    if 0 <= x < size and 0 <= y < size:
+        return f"{_LETTERS[x]}{size - y}"
+    return None
+
+
 def parse(text: str) -> tuple[list[list[str]], list[str]] | None:
     """Return (rows from top to bottom, extra info lines), each row a list of
     'X' (black), 'O' (white) or '.' (empty) - or None if `text` isn't a

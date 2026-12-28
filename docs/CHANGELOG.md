@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.51.0] - 2026-12-28
+
+### Added
+- A mouse click on the graphic board plays at that point.
+- Up/Down in the input line bring back earlier input.
+
 ## [1.50.0] - 2026-12-28
 
 ### Fixed

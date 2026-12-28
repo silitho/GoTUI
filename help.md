@@ -49,6 +49,9 @@ its own (see the README for why).
 
 ---
 
+*Up/Down bring back earlier input. On the graphic board (`--board graphic`)
+a mouse click on a point plays there.*
+
 *Tip: PageUp/PageDown scroll the log panel right from this input field
 (clicking the scrollbar itself is unreliable in many terminals). This
 help panel scrolls too, if it doesn't all fit at once.*

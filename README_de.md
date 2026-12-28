@@ -2,7 +2,7 @@
 
 *[English version](./README.md)*
 
-**Version 1.50.0** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
+**Version 1.51.0** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
 
 Eine schlanke Terminal-UI zum Go-Spielen gegen jede Engine, die das
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/) spricht:
@@ -160,7 +160,7 @@ Optionen:
 | `--color`           | b            | deine Farbe (`b` oder `w`)                       |
 | `--black-name`, `--white-name` | Black, White | Spielernamen im SGF-Export |
 | `--black-rank`, `--white-rank` | – | Ränge der Spieler im SGF-Export, z.B. `5k` |
-| `--board`           | classic      | `classic` zeigt den `showboard`-Text der Engine, `graphic` zeichnet ein Holzbrett mit Gitterlinien, runden Steinen und markiertem letztem Zug (roter Stein und rote Koordinaten: dunkelrot ist Schwarz, lachsrot Weiß) (auch `klassisch`/`grafisch`; liest GNU Go, Pachi, KataGo und Leela Zero, sonst erscheint der Text) |
+| `--board`           | classic      | `classic` zeigt den `showboard`-Text der Engine, `graphic` zeichnet ein Holzbrett mit Gitterlinien, runden Steinen und markiertem letztem Zug (roter Stein und rote Koordinaten: dunkelrot ist Schwarz, lachsrot Weiß) (auch `klassisch`/`grafisch`; liest GNU Go, Pachi, KataGo und Leela Zero, sonst erscheint der Text). Auf dem grafischen Brett setzt ein Mausklick auf einen Punkt dort einen Stein |
 | `--batch-review`    | –            | gespeicherte Partien analysieren, ohne die App zu starten (siehe [Stapelanalyse](#stapelanalyse)) |
 | `--batch-overwrite` | aus          | mit `--batch-review`: die Dateien selbst ändern statt Kopien zu schreiben |
 | `--move-numbers`    | 0 (aus)      | so viele der letzten Züge auf dem Brett nummerieren; nutzt das grafische Brett (zur Laufzeit: `numbers`) |
@@ -270,6 +270,9 @@ verarbeitet. Auf das Leerzeichen achten: `b3` oder `f3` ist ein Zug, nicht
 Ctrl+C beendet die App sofort, auch falls die Engine gerade nicht
 antwortet. Die Footer-Leiste am unteren Bildschirmrand zeigt bewusst nur
 noch "Quit" — alle anderen Kommandos findest du im Hilfe-Panel (`h`).
+
+**Frühere Eingaben:** `Pfeil-hoch`/`Pfeil-runter` blättern wie in einer Shell
+durch das, was du vorher eingegeben hast.
 
 **Log durchscrollen:** `Bild-hoch`/`Bild-runter` scrollen das Log-Panel
 direkt aus dem Eingabefeld heraus (kein Tab nötig) — praktisch, da ein
