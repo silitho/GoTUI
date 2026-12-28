@@ -3,6 +3,15 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.44.0] - 2026-12-28
+
+### Added
+- **`hint`** (`ht`): names a good move without playing it.
+- **`score`** (`so`): estimated score right now (GNU Go, KataGo).
+- **`playfrom`** (`pf`): continue from the position shown in review mode; the
+  old game is saved to an SGF file first.
+- **Unit tests** in `tests/`, run by GitHub Actions on every push.
+
 ## [1.43.0] - 2026-12-28
 
 ### Added

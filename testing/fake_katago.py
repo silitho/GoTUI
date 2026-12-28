@@ -30,6 +30,16 @@ def stones() -> dict[tuple[int, int], str]:
     return found
 
 
+KNOWN = ("boardsize", "komi", "clear_board", "play", "genmove", "reg_genmove", "undo", "showboard")
+
+
+def free_point() -> str:
+    """The toy engine's "best" move."""
+    taken = stones()
+    free = [f"{COLUMNS[x]}{size - y}" for y in range(size) for x in range(size) if (x, y) not in taken]
+    return "Q4" if "Q4" in free else free[len(free) // 2] if free else "pass"
+
+
 def showboard() -> str:
     """A plain KataGo-like grid."""
     board = stones()
@@ -93,6 +103,8 @@ def analyze_loop(color: str, cmd_name: str, args: list[str]):
                 for move in others
             )
         )
+        if "rootInfo" in args:
+            info_content += f" rootInfo visits {tick * 80} winrate {wr_d4} scoreLead 3.5"
         if "ownership" in args:
             info_content += " ownership " + ownership(color)
         # Per KataGo's own GTP extension spec, only the VERY FIRST streamed
@@ -141,11 +153,13 @@ def handle(line: str) -> str | None:
         moves.append((args[0], args[1]))
         return "="
     if cmd == "genmove":
-        taken = stones()
-        free = [f"{COLUMNS[x]}{size - y}" for y in range(size) for x in range(size) if (x, y) not in taken]
-        move = "Q4" if "Q4" in free else free[len(free) // 2] if free else "pass"
+        move = free_point()
         moves.append((args[0], move))
         return f"= {move}"
+    if cmd == "known_command":
+        return "= " + ("true" if args[0] in KNOWN else "false")
+    if cmd == "reg_genmove":
+        return "= " + free_point()
     if cmd == "undo":
         if moves:
             moves.pop()

@@ -13,6 +13,9 @@ its own (see the README for why).
 - **break** (br) - stop a running autoplay after the current move finishes
 - **analyze** (a) - short position analysis (KataGo, Leela Zero, Pachi)
 - **analyze avoid / allow** *<points>* - analyze without these next moves, or only these (KataGo), e.g. `a avoid D4 E5`, `a allow A1:E5`
+- **hint** (ht) - name a good move for whoever is to move, without playing it
+- **score** (so) - estimated score right now (GNU Go, KataGo)
+- **playfrom** (pf) - in review mode: drop the later moves and play on from there (the old game is saved first)
 - **territory** (te) - toggle who is likely to own which point, drawn on the board and updated after every move (KataGo)
 - **autoanalyze** (aa) - toggle silent analysis after every move, saved as SGF comments; also flags costly moves (Blunder/Mistake/Inaccuracy)
 - **graph** (gr) - toggle the whole-game winrate graph, shown right-aligned in the analysis bar (needs autoanalyze); stays on and keeps updating until toggled off again

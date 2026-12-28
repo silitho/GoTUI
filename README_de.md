@@ -2,7 +2,7 @@
 
 *[English version](./README.md)*
 
-**Version 1.43.0** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
+**Version 1.44.0** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
 
 Eine schlanke Terminal-UI zum Go-Spielen gegen jede Engine, die das
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/) spricht:
@@ -201,6 +201,9 @@ python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
 - `break` → laufendes `autoplay` stoppen, nach Abschluss des aktuellen Zugs
 - `analyze` → kurze Stellungsanalyse (siehe unten; KataGo, Leela Zero und Pachi)
 - `analyze avoid <Punkte>` / `analyze allow <Punkte>` → ohne diese nächsten Züge analysieren, oder nur diese (KataGo; siehe [Analyse einschränken](#analyse-einschränken))
+- `hint` → einen guten Zug für die Seite am Zug nennen, ohne ihn zu spielen (`reg_genmove`; bei KataGo der beste Zug einer Analyse)
+- `score` → geschätzter Punktstand inklusive Komi (GNU Go und KataGo)
+- `playfrom` → im [Durchsicht-Modus](#zug-für-zug-durchsicht): die Züge nach dem gezeigten verwerfen und von dort weiterspielen; die ganze alte Partie wird vorher in `game_<Zeit>_playfrom.sgf` gesichert
 - `territory` → geschätztes Gebiet auf dem Brett ein-/ausschalten (KataGo; siehe [Gebietsanzeige](#gebietsanzeige))
 - `autoanalyze` → stille Zuganalyse als SGF-Kommentare ein-/ausschalten (siehe [Automatische Zuganalyse](#automatische-zuganalyse))
 - `graph` → Ganzpartie-Winrate-Graph rechtsbündig im Analyse-Balken ein-/ausschalten (siehe [Winrate-Graph](#winrate-graph); braucht `autoanalyze`) - bleibt an, bis erneut ausgeschaltet
@@ -237,7 +240,8 @@ Kommando:
 | `c` | `clear` | `b` / `f` | `back` / `forward` |
 | `h` | `help` | `er` | `exitreview` |
 | `q` | `quit` | `sc` | `saveconfig` |
-| `te` | `territory` | | |
+| `te` | `territory` | `ht` | `hint` |
+| `so` | `score` | `pf` | `playfrom` |
 
 `resign` und `restart` haben absichtlich keines.
 
@@ -927,6 +931,16 @@ python app.py --engine python3 --engine-args "testing/mock_engine.py" \
   --engine2 python3 --engine2-args "testing/mock_engine2.py"
 ```
 
+## Tests
+
+```bash
+python -m unittest discover -s tests -t .
+```
+
+Die Tests starten die App ohne Oberfläche gegen die Fake-Engines in
+`testing/`, es braucht also keine Go-Engine. GitHub Actions führt sie bei
+jedem Push aus.
+
 ## Aufbau
 
 ```
@@ -940,6 +954,7 @@ GoTUI/
 ├── .gitignore
 ├── docs/
 │   └── CHANGELOG.md
+├── tests/                   Unit-Tests (python -m unittest)
 └── testing/
     ├── mock_engine.py
     ├── mock_engine2.py

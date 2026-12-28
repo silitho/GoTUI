@@ -2,7 +2,7 @@
 
 *[Deutsche Version](./README_de.md)*
 
-**Version 1.43.0** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
+**Version 1.44.0** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
 
 A lightweight terminal UI for playing Go against any engine that speaks the
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/): Pachi,
@@ -198,6 +198,9 @@ python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
 - `break` → stop a running autoplay, after the current move finishes
 - `analyze` → a short position analysis (see below; KataGo, Leela Zero and Pachi)
 - `analyze avoid <points>` / `analyze allow <points>` → analyze without these next moves, or only these (KataGo; see [Restricting the analysis](#restricting-the-analysis))
+- `hint` → name a good move for whoever is to move, without playing it (`reg_genmove`; with KataGo the best move of an analysis)
+- `score` → estimated score right now, komi included (GNU Go and KataGo)
+- `playfrom` → in [review mode](#review-mode): drop the moves after the one shown and play on from there; the whole old game is first saved to `game_<time>_playfrom.sgf`
 - `territory` → toggle the estimated territory on the board (KataGo; see [Territory estimate](#territory-estimate))
 - `autoanalyze` → toggle silent per-move analysis saved as SGF comments (see [Automatic per-move analysis](#automatic-per-move-analysis))
 - `graph` → toggle the whole-game winrate graph, right-aligned in the analysis bar (see [Winrate graph](#winrate-graph); needs `autoanalyze`) - stays on until toggled off again
@@ -233,7 +236,8 @@ Shorthands, each followed by `Enter`, exactly like the full word:
 | `c` | `clear` | `b` / `f` | `back` / `forward` |
 | `h` | `help` | `er` | `exitreview` |
 | `q` | `quit` | `sc` | `saveconfig` |
-| `te` | `territory` | | |
+| `te` | `territory` | `ht` | `hint` |
+| `so` | `score` | `pf` | `playfrom` |
 
 `resign` and `restart` deliberately have none.
 
@@ -877,6 +881,15 @@ python app.py --engine python3 --engine-args "testing/mock_engine.py" \
   --engine2 python3 --engine2-args "testing/mock_engine2.py"
 ```
 
+## Tests
+
+```bash
+python -m unittest discover -s tests -t .
+```
+
+The tests run the app headless against the fake engines in `testing/`, so no
+Go engine is needed. GitHub Actions runs them on every push.
+
 ## Project layout
 
 ```
@@ -890,6 +903,7 @@ GoTUI/
 ├── .gitignore
 ├── docs/
 │   └── CHANGELOG.md
+├── tests/                   unit tests (python -m unittest)
 └── testing/
     ├── mock_engine.py
     ├── mock_engine2.py

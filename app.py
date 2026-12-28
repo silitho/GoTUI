@@ -18,6 +18,9 @@ Controls:
     "resign" [b|w] - resign the game; in spectator mode, specify which side
     "analyze"  - run a short position analysis (KataGo/Leela-Zero style engines)
     "analyze" avoid|allow <points> - analyze without / only these next moves (KataGo)
+    "hint" - name a good move without playing it
+    "score" - estimated score right now (GNU Go, KataGo)
+    "playfrom" - in review mode: drop the later moves and play on from there
     "territory" - toggle the estimated territory on the board (KataGo)
     "genmove"  - force the engine to play one move for whoever is currently to move
     "autoplay" - repeatedly genmove until the game ends or "break" stops it
@@ -42,7 +45,7 @@ Controls:
     "quit" / "q" / Ctrl+C - exit
 
 Shorthands (type + Enter, same as the full word): g p u a n c q h b f, and
-ap br aa gr lg te ex im as rv er sc.
+ap br aa gr lg te ht so pf ex im as rv er sc.
 See the in-app help panel ('h') for the full reference.
 
 After every human move the engine is automatically asked for its reply
@@ -190,7 +193,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.43.0"
+__version__ = "1.44.0"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -2499,6 +2502,160 @@ class GoTUI(App):
                         points.append(name)
         return (mode, points) if points else None
 
+    def _knows(self, engine: "GTPEngine", command: str) -> bool:
+        """Whether `engine` says it has the GTP command `command`."""
+        resp = engine.send(f"known_command {command}")
+        return resp.ok and resp.text.strip().lower() == "true"
+
+    def _quick_analysis(self, engine: "GTPEngine", color: str, extra: str = "") -> list[str]:
+        """One analysis of `--analyze-duration` seconds for `color`: the
+        "info ..." lines, or [] if the engine can't analyze."""
+        commands = [self.analyze_cmd] + [c for c in self.KNOWN_ANALYZE_CMDS if c != self.analyze_cmd]
+        for name in commands:
+            args = extra if name == "kata-analyze" else ""
+            lines, supported, _ = engine.stream_analyze(
+                f"{name} {color} {self.analyze_interval}{args}", self.analyze_duration,
+            )
+            if supported:
+                self.analyze_cmd = name
+                return lines
+        return []
+
+    def show_hint(self) -> None:
+        """The 'hint' command: name a good move for the side to move without
+        playing it. Uses `reg_genmove`, and the best move of an analysis
+        where the engine lacks that (KataGo)."""
+        if self.game_over:
+            self.log_line("[yellow]Game is over - no hint.[/yellow]")
+            return
+        color = self.side_to_move
+        engine = self._engine_for(color)
+        self.log_line(f"[dim]Looking for a hint for {self._color_name(color)}...[/dim]")
+        try:
+            move = None
+            if self._knows(engine, "reg_genmove"):
+                resp = engine.send(f"reg_genmove {color}", timeout=self.genmove_timeout or None)
+                move = resp.text.strip() if resp.ok else None
+            if not move:
+                found = [m for line in self._quick_analysis(engine, color) for m in _INFO_RE.findall(line)[:1]]
+                move = found[-1][0] if found else None
+        except EngineError as exc:
+            self.log_line(f"[bold red]hint failed:[/bold red] {exc}")
+            self.game_over = True
+            self._engine_failure_pending = True
+            return
+        if not move:
+            self.log_line("[yellow]This engine can't give a hint (no 'reg_genmove', no analysis).[/yellow]")
+            return
+        shown = move.lower() if move.lower() in ("pass", "resign") else move.upper()
+        self.log_line(f"Hint for {self._color_name(color)}: [bold green]{shown}[/bold green] (not played)")
+
+    def show_score(self) -> None:
+        """The 'score' command: who is ahead by how much right now - GNU
+        Go's `estimate_score`, or KataGo's `scoreLead`."""
+        color = self.side_to_move
+        engine = self._engine_for(color)
+        lead = None  # points Black is ahead
+        try:
+            if self._knows(engine, "estimate_score"):
+                resp = engine.send("estimate_score", timeout=self.genmove_timeout or None)
+                match = re.match(r"\s*(?:([BW])\+([\d.]+)|0(?:\.0)?\b)", resp.text) if resp.ok else None
+                if match:
+                    points = float(match.group(2) or 0)
+                    lead = -points if match.group(1) == "W" else points
+            else:
+                self.log_line("[dim]Estimating the score...[/dim]")
+                lines = self._quick_analysis(engine, color, " rootInfo true")
+                if lines:
+                    root = lines[-1].partition(" rootInfo ")[2] or lines[-1]
+                    match = re.search(r"\bscore(?:Lead|Mean) (-?[\d.]+(?:e-?\d+)?)", root)
+                    if match:
+                        # KataGo reports from the view of the side to move.
+                        lead = float(match.group(1)) * (1 if color == "B" else -1)
+        except EngineError as exc:
+            self.log_line(f"[bold red]score failed:[/bold red] {exc}")
+            self.game_over = True
+            self._engine_failure_pending = True
+            return
+        if lead is None:
+            self.log_line(
+                "[yellow]This engine can't estimate the score (it needs GNU Go's "
+                "'estimate_score' or KataGo's analysis).[/yellow]"
+            )
+        elif round(lead, 1) == 0:
+            self.log_line("Score estimate: [bold]even[/bold].")
+        else:
+            leader = "Black" if lead > 0 else "White"
+            self.log_line(f"Score estimate: [bold]{leader} ahead by {abs(lead):.1f} points[/bold] (komi included).")
+
+    def play_from_review(self) -> None:
+        """The 'playfrom' command: continue the game from the position shown
+        in review mode. The moves after it are dropped, after the whole game
+        has been saved to an SGF file."""
+        if not self.review_mode:
+            self.log_line("[yellow]Not in review mode - use 'review <move>' first, then 'playfrom'.[/yellow]")
+            return
+        ply = self.review_ply
+        dropped = len(self.move_history) - ply
+        if not dropped:
+            self.log_line("[yellow]This is the last move already - nothing to drop. Use 'exitreview' to play on.[/yellow]")
+            return
+        backup = f"game_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}_playfrom.sgf"
+        try:
+            with open(backup, "w", encoding="utf-8") as f:
+                f.write(self._generate_sgf())
+        except Exception as exc:
+            self.log_line(f"[bold red]Could not save the old game, nothing changed:[/bold red] {exc}")
+            return
+        self._stop_clock_and_deduct()
+        self.review_mode = False
+        self.review_ply = 0
+        if self.review_engine is not None:
+            self.review_engine.kill()
+            self.review_engine = None
+
+        kept = self.move_history[:ply]
+        self._gtp_mirrored("clear_board")
+        for color, coord in [("B", stone) for stone in self.handicap_stones] + kept:
+            if self._gtp_mirrored(f"play {color} {coord}") is None:
+                self.game_over = True
+                self.log_line(
+                    "[bold red]The engine rejected the replay - use 'restart', or "
+                    f"'loadsgf {backup}' to get the old game back.[/bold red]"
+                )
+                return
+        del self.move_history[ply:]
+        del self.move_analysis[ply:]
+        del self.move_winrates[ply:]
+        self.game_over = False
+        self.game_result = None
+        self.pass_streak = 1 if kept and kept[-1][1] == "pass" else 0
+        if kept:
+            self.side_to_move = "W" if kept[-1][0] == "B" else "B"
+        else:
+            self.side_to_move = "W" if self.handicap_stones else "B"
+        for color in ("B", "W"):
+            clock = self.clocks[color]
+            if clock["time_up"]:  # a game lost on time would end again at once
+                clock.update(
+                    main=self._initial_main_time, byo_time=self._initial_byo_time,
+                    byo_periods=self._initial_byo_periods,
+                    byo_stones_left=self.byoyomi_stones, time_up=False,
+                )
+        if self.graph_enabled:
+            self._refresh_analysis_bar()
+        if self.autosave:
+            self._autosave_game(even_if_empty=True)
+        self.refresh_board()
+        self._update_territory()
+        self.log_line(
+            f"[green]Playing on from move {ply}: {dropped} later move(s) dropped. "
+            f"The old game is in '{backup}'.[/green]"
+        )
+        self._start_clock(self.side_to_move)
+        if not self.spectator_mode and self.side_to_move != self.human_color:
+            self._genmove_for(self.side_to_move)
+
     def run_analysis(self, restriction: tuple[str, list[str]] | None = None) -> None:
         """The 'analyze' command: run a streaming kata-analyze/lz-analyze
         for `self.analyze_duration` seconds and show the top candidate
@@ -2854,7 +3011,7 @@ class GoTUI(App):
         low = text.lower()
         if self.review_mode and low not in (
             "back", "b", "forward", "f", "exitreview", "er", "endreview", "review",
-            "rv", "help", "h", "clear", "cls", "c", "graph", "gr",
+            "rv", "help", "h", "clear", "cls", "c", "graph", "gr", "playfrom", "pf",
         ) and not low.startswith(("back ", "b ", "forward ", "f ", "review ", "rv ")):
             self.log_line(
                 "[yellow]You're in review mode - use 'exitreview' first to "
@@ -2890,6 +3047,15 @@ class GoTUI(App):
                 )
                 return
             self.run_analysis(restriction)
+            return
+        if low in ("ht", "hint"):
+            self.show_hint()
+            return
+        if low in ("so", "score"):
+            self.show_score()
+            return
+        if low in ("pf", "playfrom"):
+            self.play_from_review()
             return
         if low in ("te", "territory"):
             self.toggle_territory()
@@ -3088,6 +3254,9 @@ In-app commands (type into the input field + Enter):
   break    (br)     stop a running autoplay after the current move finishes
   analyze  (a)      short position analysis (KataGo, Leela Zero, Pachi)
   analyze avoid|allow <points>  analyze without / only these next moves (KataGo), e.g. 'a allow A1:E5'
+  hint      (ht)    name a good move for whoever is to move, without playing it
+  score     (so)    estimated score right now (GNU Go, KataGo)
+  playfrom  (pf)    in review mode: drop the later moves and play on from here
   territory (te)    toggle the estimated territory on the board (KataGo)
   autoanalyze (aa)  toggle silent analysis after every move, saved as SGF comments; flags costly moves (Blunder/Mistake/Inaccuracy)
   graph    (gr)     toggle the whole-game winrate graph, right-aligned in the analysis bar
@@ -3109,7 +3278,7 @@ In-app commands (type into the input field + Enter):
   help  (h)         toggle the help panel
   quit  (q)         exit (Ctrl+C always works too, even if the engine hangs)
 
-Shorthands (g p u a n c q h b f, ap br aa gr lg te ex im as rv er sc) type
+Shorthands (g p u a n c q h b f, ap br aa gr lg te ht so pf ex im as rv er sc) type
 visibly like any other text; whether it counts as a shorthand or as the start
 of a coordinate/word is decided once you press Enter and the app can see the
 whole input - see the in-app help panel ('h') for more detail.
