@@ -2,6 +2,8 @@
 
 *[Deutsche Version](./README_de.md)*
 
+**Website:** <https://silitho.github.io/GoTUI/>
+
 **Version 1.54.1** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
 
 A lightweight terminal UI for playing Go against any engine that speaks the

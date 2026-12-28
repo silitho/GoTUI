@@ -2,6 +2,8 @@
 
 *[English version](./README.md)*
 
+**Webseite:** <https://silitho.github.io/GoTUI/de/>
+
 **Version 1.54.1** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
 
 Eine schlanke Terminal-UI zum Go-Spielen gegen jede Engine, die das
