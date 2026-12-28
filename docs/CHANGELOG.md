@@ -3,6 +3,21 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.46.0] - 2026-12-28
+
+### Added
+- **SGF variations**: `loadsgf` keeps the whole game tree, `savesgf` writes it
+  back; in review mode `var <n>` follows a variation.
+- **Comments**: shown in review and after loading; `comment <text>` (`cm`)
+  writes one.
+- **`guess <file> [b|w]`** (`gu`): replay a game and guess each next move.
+
+### Changed
+- `playfrom` keeps the dropped moves as a variation of the game.
+
+### Fixed
+- Loading an SGF file with variations replayed all branches one after another.
+
 ## [1.45.0] - 2026-12-28
 
 ### Added

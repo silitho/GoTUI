@@ -16,6 +16,9 @@ its own (see the README for why).
 - **hint** (ht) - name a good move for whoever is to move, without playing it
 - **score** (so) - estimated score right now (GNU Go, KataGo)
 - **playfrom** (pf) - in review mode: drop the later moves and play on from there (the old game is saved first)
+- **comment** (cm) *[text|-]* - show, write or delete the comment of the last move (or the one shown in review)
+- **var** *<n>* - in review mode: follow variation n of a loaded SGF
+- **guess** (gu) *<file> [b|w]* - replay a game and guess each next move; `exitreview` stops
 - **numbers** (mn) *[n|off]* - number the last n moves on the board (default 5)
 - **territory** (te) - toggle who is likely to own which point, drawn on the board and updated after every move (KataGo)
 - **autoanalyze** (aa) - toggle silent analysis after every move, saved as SGF comments; also flags costly moves (Blunder/Mistake/Inaccuracy)

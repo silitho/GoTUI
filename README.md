@@ -2,7 +2,7 @@
 
 *[Deutsche Version](./README_de.md)*
 
-**Version 1.45.0** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
+**Version 1.46.0** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
 
 A lightweight terminal UI for playing Go against any engine that speaks the
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/): Pachi,
@@ -202,6 +202,9 @@ python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
 - `score` → estimated score right now, komi included (GNU Go and KataGo)
 - `playfrom` → in [review mode](#review-mode): drop the moves after the one shown and play on from there; the whole old game is first saved to `game_<time>_playfrom.sgf`
 - `numbers` [n|off] → number the last n moves on the board (default 5; `--move-numbers`); uses the graphic board
+- `comment` [text|-] → show, write or delete the comment of the last move, or of the move shown in review
+- `var` <n> → in review mode: follow variation n (see [SGF variations, comments and guessing](#sgf-variations-comments-and-guessing))
+- `guess` <file> [b|w] → replay a game and guess each next move
 - `territory` → toggle the estimated territory on the board (KataGo; see [Territory estimate](#territory-estimate))
 - `autoanalyze` → toggle silent per-move analysis saved as SGF comments (see [Automatic per-move analysis](#automatic-per-move-analysis))
 - `graph` → toggle the whole-game winrate graph, right-aligned in the analysis bar (see [Winrate graph](#winrate-graph); needs `autoanalyze`) - stays on until toggled off again
@@ -239,7 +242,8 @@ Shorthands, each followed by `Enter`, exactly like the full word:
 | `q` | `quit` | `sc` | `saveconfig` |
 | `te` | `territory` | `ht` | `hint` |
 | `so` | `score` | `pf` | `playfrom` |
-| `mn` | `numbers` | | |
+| `mn` | `numbers` | `cm` | `comment` |
+| `gu` | `guess` | | |
 
 `resign` and `restart` deliberately have none.
 
@@ -565,12 +569,11 @@ import my_game.sgf
 ```
 
 If the file's board size differs from the current session, the board
-switches size to match. This is a deliberately simple reader: it follows
-the main line of moves in order and does not support variations
-(branches) - which is exactly what this app's own export produces, and
-covers typical single-line game records generally. After loading, it's
-whoever's turn it naturally is - press `g` to let the engine continue, or
-type your own move.
+switches size to match. The main line is replayed; variations and comments are kept (see
+[SGF variations, comments and guessing](#sgf-variations-comments-and-guessing)).
+Setup stones other than the handicap (`AW`, later `AB`) are not supported.
+After loading, it's whoever's turn it naturally is - press `g` to let the
+engine continue, or type your own move.
 
 ## Review mode
 
@@ -900,6 +903,23 @@ with them (set `--komi` as you like it). The rules also go into the SGF (`RU`).
 
 Both can also be stored with `saveconfig`, for example in a profile.
 
+## SGF variations, comments and guessing
+
+`loadsgf` reads the whole game tree. It replays the main line; the other
+variations, the comments and further properties (event, date, labels) are kept
+and written again by `savesgf` and autosave. The game you play is always the
+main line of the saved file.
+
+In review mode, comments are shown with their moves. Where a game branches, the
+continuations are listed and `var 2` follows the second one; `playfrom` then
+plays on from there. `comment <text>` writes a comment on the last move (or the
+move shown in review), `comment -` deletes it.
+
+`guess pro_game.sgf` replays a game while you guess each next move and counts
+your hits; `guess pro_game.sgf b` asks for Black's moves only. Your running
+game is not touched; `exitreview` returns to it. It needs no rules knowledge
+beyond what the engine shows on the board.
+
 ## Tests
 
 ```bash
@@ -915,6 +935,7 @@ Go engine is needed. On GitHub the workflow "tests" runs them when started by ha
 GoTUI/
 ├── app.py                  the Textual app
 ├── gtp_engine.py            minimal GTP client
+├── sgf_tree.py              SGF with variations
 ├── engine_options.py        --rules / --level per engine
 ├── board_view.py            graphic board view (--board graphic)
 ├── help.md                  in-app help panel content
@@ -964,12 +985,6 @@ rather than crashing.
   games automatically between two (or more) engines with alternating
   colors, tracking a win/loss/score tally - useful for comparing engine
   strength more rigorously than a single game.
-- **SGF variations/game-tree support**: `loadsgf` currently only replays
-  the main line (see [SGF import](#sgf-import) for the current
-  limitation) - a real gap next to Sabaki/GoGUI, which both support
-  full branching trees. Would need a proper tree data structure instead
-  of a flat move list, a bigger change than it sounds given how much of
-  the app currently assumes a single linear game.
 - **Twin-engine analysis comparison** (inspired by GoGUI): in spectator
   mode (or with a separate analysis-only third engine), run `analyze` on
   *both* engines for the same position and show their opinions side by

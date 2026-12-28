@@ -18,6 +18,9 @@ Controls:
     "resign" [b|w] - resign the game; in spectator mode, specify which side
     "analyze"  - run a short position analysis (KataGo/Leela-Zero style engines)
     "analyze" avoid|allow <points> - analyze without / only these next moves (KataGo)
+    "comment" [text|-] - comment of the last (or reviewed) move
+    "var" <n> - in review mode: follow another variation
+    "guess" <file> [b|w] - replay a game, guessing each move
     "numbers" [n|off] - number the last n moves on the board
     "hint" - name a good move without playing it
     "score" - estimated score right now (GNU Go, KataGo)
@@ -46,7 +49,7 @@ Controls:
     "quit" / "q" / Ctrl+C - exit
 
 Shorthands (type + Enter, same as the full word): g p u a n c q h b f, and
-ap br aa gr lg te ht so pf mn ex im as rv er sc.
+ap br aa gr lg te ht so pf mn cm gu ex im as rv er sc.
 See the in-app help panel ('h') for the full reference.
 
 After every human move the engine is automatically asked for its reply
@@ -97,12 +100,14 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Footer, Header, Input, Markdown, RichLog, Static
+from rich.markup import escape
 from rich.text import Text as RichText
 
 from gtp_engine import EngineError, GTPEngine
 from gtp_engine import API_VERSION as _GTP_ENGINE_API_VERSION
 import board_view
 import engine_options
+import sgf_tree
 
 DEFAULT_CONFIG_PATH = os.path.expanduser("~/.gotui.json")
 #: Named profiles (--profile <name>) are config files in this directory.
@@ -198,7 +203,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.45.0"
+__version__ = "1.46.0"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -568,6 +573,16 @@ class GoTUI(App):
         self.review_mode = False
         self.review_engine: "GTPEngine | None" = None
         self.review_ply = 0
+        #: The game tree under review and the line shown in it: path[0] is
+        #: the root, path[n] the node of move n. `review_setup` is
+        #: (board size, komi, handicap stones) of that game.
+        self.review_path: list[sgf_tree.Node] = []
+        self.review_setup: tuple[int, float, list[str]] = (size, komi, [])
+        #: 'guess': the color guessed ("" = both) and the score, else None.
+        self.guess: dict | None = None
+        #: What the running game keeps beyond move_history: variations,
+        #: comments and other properties of a loaded SGF file.
+        self.sgf_root: sgf_tree.Node | None = None
         #: 'autoplay': repeatedly genmove for whoever's to move (both
         #: sides in normal mode, alternating engines in spectator mode)
         #: until the game ends or 'break' sets the stop flag below.
@@ -901,7 +916,7 @@ class GoTUI(App):
         if board_text and self._graphic_board():
             history = self.move_history
             if self.review_mode:
-                history = history[:self.review_ply]
+                history = self._review_moves()[:self.review_ply]
             last_move = history[-1][1] if history else None
             ownership = None
             if self.territory_enabled and self._territory is not None:
@@ -1081,6 +1096,7 @@ class GoTUI(App):
             )
         self._gtp_mirrored("clear_board")
         self._reset_game_state()
+        self.sgf_root = None
         self._place_handicap_and_set_first_mover()
         self.refresh_board()
         self.log_line(
@@ -1187,6 +1203,7 @@ class GoTUI(App):
             # 'set handicap' says about the next one.
             self.handicap_stones = saved_handicap
         else:
+            self.sgf_root = None
             self._place_handicap_and_set_first_mover()
         replayed = False
         if saved_history:
@@ -1870,15 +1887,7 @@ class GoTUI(App):
     #: the 0-based SGF column index too (SGF doesn't skip any letters).
     _SGF_GTP_COLS = "ABCDEFGHJKLMNOPQRSTUVWXYZ"
 
-    @staticmethod
-    def _sgf_escape(text: str) -> str:
-        """Escape a plain string for use inside an SGF text property value
-        (e.g. C[...]) - SGF requires a backslash before a literal
-        backslash or closing bracket, or they'd be misread as part of the
-        property syntax."""
-        return text.replace("\\", "\\\\").replace("]", "\\]")
-
-    def _coord_to_sgf(self, coord: str) -> str:
+    def _coord_to_sgf(self, coord: str, board_size: int | None = None) -> str:
         """GTP coordinate (e.g. "D4", or "pass") -> SGF coordinate (e.g.
         "dg", or "" for a pass). GTP skips the letter "I"; SGF's a-z
         alphabet doesn't skip anything, but since GTP's own column letters
@@ -1894,47 +1903,62 @@ class GoTUI(App):
             col_idx = self._SGF_GTP_COLS.index(col_letter)
         except (ValueError, IndexError):
             return ""  # unrecognized coordinate shape - omit rather than guess
-        row_idx = self.board_size - row_num  # SGF rows run top-to-bottom
+        row_idx = (board_size or self.board_size) - row_num  # SGF rows run top-to-bottom
         if not (0 <= col_idx < 26 and 0 <= row_idx < 26):
             return ""  # out of range for single-letter SGF coordinates
         return chr(ord("a") + col_idx) + chr(ord("a") + row_idx)
 
-    def _generate_sgf(self) -> str:
-        """Build the full SGF text for the game played so far (from
-        `self.move_history`), including handicap stones and the result,
-        when known."""
-        today = datetime.now().strftime("%Y-%m-%d")
-        header_props = [
-            "GM[1]",
-            "FF[4]",
-            "CA[UTF-8]",
-            f"SZ[{self.board_size}]",
-            f"KM[{self.komi}]",
-            f"PB[{self._sgf_escape(self.game_players['PB'] or 'Black')}]",
-            f"PW[{self._sgf_escape(self.game_players['PW'] or 'White')}]",
-            f"AP[gotui:{__version__}]",
-            f"DT[{today}]",
-        ]
+    def _header_props(self) -> dict[str, list[str]]:
+        """The SGF root properties of the running game."""
+        root = self.sgf_root.props if self.sgf_root is not None else {}
+        props = {
+            "GM": ["1"],
+            "FF": ["4"],
+            "CA": ["UTF-8"],
+            "SZ": [str(self.board_size)],
+            "KM": [str(self.komi)],
+            "PB": [self.game_players["PB"] or "Black"],
+            "PW": [self.game_players["PW"] or "White"],
+            "AP": [f"gotui:{__version__}"],
+            "DT": root.get("DT", [datetime.now().strftime("%Y-%m-%d")]),
+        }
         if self.rules:
-            header_props.append(f"RU[{self.rules.capitalize()}]")
+            props["RU"] = [self.rules.capitalize()]
         for rank_prop in ("BR", "WR"):
             if self.game_players[rank_prop]:
-                header_props.append(f"{rank_prop}[{self._sgf_escape(self.game_players[rank_prop])}]")
+                props[rank_prop] = [self.game_players[rank_prop]]
         if self.game_result:
-            header_props.append(f"RE[{self.game_result}]")
+            props["RE"] = [self.game_result]
         if self.handicap_stones:
-            header_props.append(f"HA[{len(self.handicap_stones)}]")
-            ab_coords = "".join(f"[{self._coord_to_sgf(c)}]" for c in self.handicap_stones)
-            header_props.append(f"AB{ab_coords}")
-        parts = [";" + "".join(header_props)]
+            props["HA"] = [str(len(self.handicap_stones))]
+            props["AB"] = [self._coord_to_sgf(c) for c in self.handicap_stones]
+        return props
+
+    def _game_tree(self) -> tuple["sgf_tree.Node", list["sgf_tree.Node"]]:
+        """A copy of the whole game tree in which the running game is the
+        main line, with the analysis comments of 'autoanalyze', and the
+        nodes of that line (root first)."""
+        root = self.sgf_root.copy() if self.sgf_root is not None else sgf_tree.Node()
+        header = self._header_props()
+        for key, values in root.props.items():
+            if key not in ("RE", "HA", "AB"):
+                header.setdefault(key, values)
+        root.props = header
+        path = [root]
         for i, (color, coord) in enumerate(self.move_history):
-            tag = "B" if color == "B" else "W"
-            node = f";{tag}[{self._coord_to_sgf(coord)}]"
-            comment = self.move_analysis[i] if i < len(self.move_analysis) else None
-            if comment:
-                node += f"C[{self._sgf_escape(comment)}]"
-            parts.append(node)
-        return "(" + "".join(parts) + ")\n"
+            parent = path[-1]
+            node = parent.child(color, self._coord_to_sgf(coord))
+            parent.children.remove(node)
+            parent.children.insert(0, node)
+            analysis = self.move_analysis[i] if i < len(self.move_analysis) else None
+            if analysis and analysis not in node.comment:
+                node.comment = "\n".join(filter(None, [node.comment, analysis]))
+            path.append(node)
+        return root, path
+
+    def _generate_sgf(self) -> str:
+        """The SGF text of the game played so far, variations included."""
+        return sgf_tree.serialize(self._game_tree()[0])
 
     def export_sgf(self, filename: str | None = None) -> None:
         """Write the game so far to an SGF file - auto-timestamped if no
@@ -1976,98 +2000,239 @@ class GoTUI(App):
         return f"{self._SGF_GTP_COLS[col_idx]}{row_num}"
 
     def _parse_sgf(self, text: str) -> dict:
-        """A deliberately simple SGF reader: pulls out SZ/KM/HA/AB/PB/PW/BR/WR from
-        anywhere in the text and reads the main line of B[]/W[] moves in
-        order. Does not support variations (branches) - it just follows
-        whichever nodes appear first, which is exactly the game as
-        actually played for any SGF this app itself would have written,
-        and is good enough for typical single-line game records generally.
-        """
-        size_m = re.search(r"SZ\[(\d+)", text)
-        komi_m = re.search(r"KM\[(-?[\d.]+)", text)
-        handicap_m = re.search(r"HA\[(\d+)", text)
-        size = int(size_m.group(1)) if size_m else self.board_size
-        komi = float(komi_m.group(1)) if komi_m else self.komi
-        handicap = int(handicap_m.group(1)) if handicap_m else 0
-        ab_stones = re.findall(r"AB((?:\[[a-z]{0,2}\])+)", text)
-        handicap_stones: list[str] = []
-        for group in ab_stones:
-            handicap_stones.extend(re.findall(r"\[([a-z]{0,2})\]", group))
-        moves = [(m.group(1), m.group(2)) for m in re.finditer(r";([BW])\[([a-z]{0,2})\]", text)]
-        players = {}
-        for prop in ("PB", "PW", "BR", "WR"):
-            m = re.search(rf"(?<![A-Z]){prop}\[((?:\\.|[^\]\\])*)\]", text)
-            players[prop] = re.sub(r"\\(.)", r"\1", m.group(1)) if m else ""
+        """What GoTUI needs from an SGF file, plus its whole tree. Raises
+        ValueError if `text` is no SGF."""
+        root = sgf_tree.parse(text)
+
+        def value(name: str, default: str = "") -> str:
+            return root.props.get(name, [default])[0].strip()
+
+        def number(name: str, kind, default):
+            try:
+                return kind(value(name).split(":")[0])
+            except ValueError:
+                return default
+
         return {
-            "players": players,
-            "size": size,
-            "komi": komi,
-            "handicap": handicap,
-            "handicap_stones": handicap_stones,
-            "moves": moves,
+            "root": root,
+            "players": {prop: value(prop) for prop in ("PB", "PW", "BR", "WR")},
+            "size": number("SZ", int, self.board_size),
+            "komi": number("KM", float, self.komi),
+            "handicap": number("HA", int, 0),
+            "handicap_stones": list(root.props.get("AB", [])),
+            "moves": [node.move for node in root.main_line()[1:]],
         }
 
-    def _enter_review(self, ply: int | None = None) -> None:
-        """Enter (or jump within) non-destructive review mode: spins up a
-        completely separate, throwaway engine instance and replays
-        `move_history` up to `ply` (default: the full game so far) -
-        the live game's own engine/state is never touched by this. Blocks
-        all normal gameplay commands (see `_process_command`'s guard)
-        until `exitreview`."""
-        if not self.move_history:
-            self.log_line("[yellow]No moves played yet - nothing to review.[/yellow]")
-            return
-        if self.review_mode:
-            self._review_goto(len(self.move_history) if ply is None else ply)
-            return
+    # -- review and guess mode ----------------------------------------------
+
+    def _review_moves(self) -> list[tuple[str, str]]:
+        """The moves of the line under review, as in move_history."""
+        size = self.review_setup[0]
+        moves = []
+        for node in self.review_path[1:]:
+            color, point = node.move
+            coord = self._sgf_to_coord(point, size)
+            moves.append((color, coord if coord == "pass" else coord.upper()))
+        return moves
+
+    def _start_review_engine(self) -> bool:
         try:
             self.review_engine = GTPEngine(self.engine.path, self.engine.args)
             self.review_engine.start()
         except EngineError as exc:
             self.log_line(f"[bold red]Failed to start review engine:[/bold red] {exc}")
             self.review_engine = None
+            return False
+        return True
+
+    def _enter_review(self, ply: int | None = None) -> None:
+        """Enter (or jump within) non-destructive review mode: spins up a
+        completely separate, throwaway engine instance and replays
+        the game up to `ply` (default: the full game so far) -
+        the live game's own engine/state is never touched by this. Blocks
+        all normal gameplay commands (see `_process_command`'s guard)
+        until `exitreview`."""
+        if self.review_mode:
+            self._review_goto(len(self.review_path) - 1 if ply is None else ply)
+            return
+        root, path = self._game_tree()
+        if len(path) == 1 and not root.children:
+            self.log_line("[yellow]No moves played yet - nothing to review.[/yellow]")
+            return
+        if not self._start_review_engine():
             return
         self.review_mode = True
-        self._review_goto(len(self.move_history) if ply is None else ply, announce=True)
+        # Moves of a loaded file that lie ahead are there to look at too.
+        self.review_path = path + path[-1].main_line()[1:]
+        self.review_setup = (self.board_size, self.komi, list(self.handicap_stones))
+        self._review_goto(len(path) - 1 if ply is None else ply, announce=True)
 
-    def _review_goto(self, ply: int, announce: bool = False) -> None:
-        """Rebuild the review engine's position from scratch up to `ply`
-        and show its board - rebuilding from scratch (rather than
-        incrementally undoing/redoing) keeps this correct regardless of
-        how many steps are taken at once, or in which direction, at the
-        cost of some redundant GTP traffic that doesn't matter for a
-        manual review action."""
-        if self.review_engine is None:
-            return
-        ply = max(0, min(len(self.move_history), ply))
-        self.review_engine.send(f"boardsize {self.board_size}")
-        self.review_engine.send(f"komi {self.komi}")
+    def _review_show(self, ply: int) -> None:
+        """Set up the review engine's position after `ply` moves and show
+        it - rebuilt from scratch each time, which keeps it correct however
+        far and in whatever direction one jumps."""
+        size, komi, handicap = self.review_setup
+        moves = self._review_moves()
+        self.review_engine.send(f"boardsize {size}")
+        self.review_engine.send(f"komi {komi}")
         self.review_engine.send("clear_board")
-        if self.handicap_stones:
-            self.review_engine.send(f"set_free_handicap {' '.join(self.handicap_stones)}")
-        for color, coord in self.move_history[:ply]:
+        for color, coord in [("B", stone) for stone in handicap] + moves[:ply]:
             self.review_engine.send(f"play {color} {coord}")
         self.review_ply = ply
-        board_resp = self.review_engine.send("showboard")
-        board_text = board_resp.text
+        board_text = self.review_engine.send("showboard").text
         if board_text:
             board_text = self._normalize_board_text(board_text)
             board_text = self._ensure_blank_line_before_header(board_text)
         self._ui(self._update_board_widget, board_text)
+
+    def _log_comment(self, node: "sgf_tree.Node") -> None:
+        if node.comment:
+            self.log_line(f"Comment: {escape(node.comment)}")
+
+    def _review_goto(self, ply: int, announce: bool = False) -> None:
+        """Show move `ply` of the reviewed line, with its comment and the
+        variations that branch off there."""
+        if self.review_engine is None:
+            return
+        total = len(self.review_path) - 1
+        ply = max(0, min(total, ply))
+        self._review_show(ply)
         if announce:
             self.log_line(
-                f"[bold]Entering review mode[/bold] at move {ply}/{len(self.move_history)}. "
+                f"[bold]Entering review mode[/bold] at move {ply}/{total}. "
                 f"Use 'back'/'forward' [n] to navigate, 'exitreview' to return to live play."
             )
         else:
-            self.log_line(f"[dim]Review: move {ply}/{len(self.move_history)}[/dim]")
+            self.log_line(f"[dim]Review: move {ply}/{total}[/dim]")
         if ply > 0:
-            last_color, last_coord = self.move_history[ply - 1]
-            line = f"[dim]Last move: {self._color_name(last_color)} {last_coord}[/dim]"
-            self.log_line(line)
-            comment = self.move_analysis[ply - 1] if ply - 1 < len(self.move_analysis) else None
-            if comment:
-                self.log_line(f"[dim]Analysis: {comment}[/dim]")
+            last_color, last_coord = self._review_moves()[ply - 1]
+            self.log_line(f"[dim]Last move: {self._color_name(last_color)} {last_coord}[/dim]")
+        node = self.review_path[ply]
+        self._log_comment(node)
+        if len(node.children) > 1:
+            following = self.review_path[ply + 1] if ply < total else None
+            names = []
+            for i, child in enumerate(node.children, start=1):
+                coord = self._sgf_to_coord(child.move[1], self.review_setup[0])
+                names.append(f"{i}) {coord}" + (" (shown)" if child is following else ""))
+            self.log_line(f"Variations from here: {', '.join(names)} - 'var <n>' switches.")
+
+    def choose_variation(self, argument: str) -> None:
+        """The 'var <n>' command: follow variation n from the shown move."""
+        if not self.review_mode:
+            self.log_line("[yellow]Not in review mode - use 'review' first.[/yellow]")
+            return
+        node = self.review_path[self.review_ply]
+        if not argument.isdigit() or not 1 <= int(argument) <= len(node.children):
+            self.log_line(
+                f"[yellow]No variation '{argument}' here - this move has "
+                f"{len(node.children)} continuation(s).[/yellow]"
+            )
+            return
+        chosen = node.children[int(argument) - 1]
+        self.review_path = self.review_path[: self.review_ply + 1] + chosen.main_line()
+        self._review_goto(self.review_ply + 1)
+
+    def comment_command(self, text: str | None) -> None:
+        """'comment': show, write or ('-') delete the comment of the last
+        move, or of the move shown in review mode."""
+        if self.review_mode:
+            moves = self._review_moves()[: self.review_ply]
+            node = self.review_path[self.review_ply]
+        else:
+            moves = self.move_history
+            node = self._game_tree()[1][-1]
+        if text is None:
+            if node.comment:
+                self._log_comment(node)
+            else:
+                self.log_line("[dim]No comment here. Write one with 'comment <text>'.[/dim]")
+            return
+        node.comment = "" if text == "-" else text
+        # Write it into what the game keeps, too.
+        if self.sgf_root is None:
+            self.sgf_root = sgf_tree.Node()
+        kept = self.sgf_root
+        size = self.review_setup[0] if self.review_mode else self.board_size
+        for color, coord in moves:
+            point = "" if coord == "pass" else self._coord_to_sgf(coord, size)
+            kept = kept.child(color, point)
+        kept.comment = node.comment
+        self.log_line("[dim]Comment deleted.[/dim]" if text == "-" else "[dim]Comment saved with this move.[/dim]")
+        if self.autosave and not self.review_mode:
+            self._autosave_game()
+
+    def start_guess(self, argument: str) -> None:
+        """'guess <file> [b|w]': replay a game, guessing every next move (or
+        those of one color). Uses the review engine, so the running game
+        stays as it is."""
+        parts = argument.rsplit(maxsplit=1)
+        color = ""
+        if len(parts) == 2 and parts[1].lower() in ("b", "w"):
+            argument, color = parts[0], parts[1].upper()
+        try:
+            with open(argument, "r", encoding="utf-8", errors="replace") as f:
+                parsed = self._parse_sgf(f.read())
+        except (OSError, ValueError) as exc:
+            self.log_line(f"[bold red]Failed to read SGF file '{argument}':[/bold red] {exc}")
+            return
+        if not parsed["moves"]:
+            self.log_line("[yellow]This file has no moves to guess.[/yellow]")
+            return
+        if not self._start_review_engine():
+            return
+        size = parsed["size"]
+        handicap = [self._sgf_to_coord(c, size).upper() for c in parsed["handicap_stones"]]
+        self.review_mode = True
+        self.review_path = parsed["root"].main_line()
+        self.review_setup = (size, parsed["komi"], handicap)
+        self.guess = {"color": color, "hits": 0, "tries": 0}
+        players = parsed["players"]
+        self.log_line(
+            f"[bold]Guess the next move[/bold] - {escape(players['PB'] or 'Black')} vs. "
+            f"{escape(players['PW'] or 'White')}, {len(parsed['moves'])} moves. Type a coordinate "
+            f"or 'pass'; 'exitreview' stops."
+        )
+        self._log_comment(self.review_path[0])
+        self.review_ply = 0
+        self._guess_advance(0)
+
+    def _guess_advance(self, ply: int) -> None:
+        """Play the moves not to be guessed, show the position and ask for
+        the next one - or sum up at the end."""
+        moves = self._review_moves()
+        wanted = self.guess["color"]
+        start = ply
+        while ply < len(moves) and wanted and moves[ply][0] != wanted:
+            ply += 1
+        self._review_show(ply)
+        for i in range(start, ply):
+            self.log_line(f"[dim]{self._color_name(moves[i][0])} played {moves[i][1]}.[/dim]")
+            self._log_comment(self.review_path[i + 1])
+        if ply >= len(moves):
+            self.log_line(f"[bold green]End of the game. {self._guess_score()}[/bold green]")
+            return
+        self.log_line(f"Move {ply + 1}: {self._color_name(moves[ply][0])} to play - your guess?")
+
+    def _guess_score(self) -> str:
+        hits, tries = self.guess["hits"], self.guess["tries"]
+        share = f" ({100 * hits / tries:.0f}%)" if tries else ""
+        return f"You guessed {hits} of {tries}{share}."
+
+    def make_guess(self, coord: str) -> None:
+        moves = self._review_moves()
+        if self.review_ply >= len(moves):
+            self.log_line("[yellow]The game is over - 'exitreview' returns to yours.[/yellow]")
+            return
+        actual = moves[self.review_ply][1]
+        self.guess["tries"] += 1
+        if coord.upper() == actual.upper():
+            self.guess["hits"] += 1
+            self.log_line(f"[green]Correct: {actual}.[/green] {self._guess_score()}")
+        else:
+            self.log_line(f"[yellow]The game move was {actual}.[/yellow] {self._guess_score()}")
+        self._log_comment(self.review_path[self.review_ply + 1])
+        self._guess_advance(self.review_ply + 1)
 
     def _exit_review(self) -> None:
         """Leave review mode, killing the throwaway review engine and
@@ -2079,8 +2244,12 @@ class GoTUI(App):
         if self.review_engine is not None:
             self.review_engine.kill()
             self.review_engine = None
+        if self.guess is not None:
+            self.log_line(f"[bold]{self._guess_score()}[/bold]")
+            self.guess = None
         self.review_mode = False
         self.review_ply = 0
+        self.review_path = []
         self.log_line("[dim]Exited review mode - back to live play.[/dim]")
         self.refresh_board()
 
@@ -2099,7 +2268,11 @@ class GoTUI(App):
             self.log_line(f"[bold red]Failed to read SGF file '{filename}':[/bold red] {exc}")
             return
 
-        parsed = self._parse_sgf(text)
+        try:
+            parsed = self._parse_sgf(text)
+        except ValueError as exc:
+            self.log_line(f"[bold red]Failed to read SGF file '{filename}':[/bold red] {exc}")
+            return
         size = parsed["size"]
         if size != self.board_size:
             self.log_line(
@@ -2119,6 +2292,7 @@ class GoTUI(App):
         self._reset_game_state()
         self.handicap_stones = []
         self.game_players = parsed["players"]
+        self.sgf_root = parsed["root"]
 
         if parsed["handicap_stones"]:
             coords = [self._sgf_to_coord(c, self.board_size) for c in parsed["handicap_stones"]]
@@ -2148,6 +2322,7 @@ class GoTUI(App):
             replayed += 1
 
         self.refresh_board()
+        self._log_comment(self.sgf_root.main_line()[replayed])
         self.log_line(
             f"[green]Loaded '{filename}': {replayed} move(s) replayed. "
             f"{self._color_name(self.side_to_move)} to move.[/green]"
@@ -2663,9 +2838,12 @@ class GoTUI(App):
         if not self.review_mode:
             self.log_line("[yellow]Not in review mode - use 'review <move>' first, then 'playfrom'.[/yellow]")
             return
+        if self.guess is not None:
+            self.log_line("[yellow]Not while guessing - 'exitreview' first.[/yellow]")
+            return
         ply = self.review_ply
-        dropped = len(self.move_history) - ply
-        if not dropped:
+        kept = self._review_moves()[:ply]
+        if kept == self.move_history:
             self.log_line("[yellow]This is the last move already - nothing to drop. Use 'exitreview' to play on.[/yellow]")
             return
         backup = f"game_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}_playfrom.sgf"
@@ -2676,13 +2854,20 @@ class GoTUI(App):
             self.log_line(f"[bold red]Could not save the old game, nothing changed:[/bold red] {exc}")
             return
         self._stop_clock_and_deduct()
+        #: moves the old and the new game share
+        common = 0
+        while common < min(ply, len(self.move_history)) and kept[common] == self.move_history[common]:
+            common += 1
+        dropped = len(self.move_history) - common
+        # The reviewed tree holds the old game too: nothing gets lost.
+        self.sgf_root = self.review_path[0]
         self.review_mode = False
         self.review_ply = 0
+        self.review_path = []
         if self.review_engine is not None:
             self.review_engine.kill()
             self.review_engine = None
 
-        kept = self.move_history[:ply]
         self._gtp_mirrored("clear_board")
         for color, coord in [("B", stone) for stone in self.handicap_stones] + kept:
             if self._gtp_mirrored(f"play {color} {coord}") is None:
@@ -2692,9 +2877,9 @@ class GoTUI(App):
                     f"'loadsgf {backup}' to get the old game back.[/bold red]"
                 )
                 return
-        del self.move_history[ply:]
-        del self.move_analysis[ply:]
-        del self.move_winrates[ply:]
+        self.move_history[:] = kept
+        del self.move_analysis[common:]
+        del self.move_winrates[common:]
         self.game_over = False
         self.game_result = None
         self.pass_streak = 1 if kept and kept[-1][1] == "pass" else 0
@@ -3077,10 +3262,20 @@ class GoTUI(App):
         on a worker thread under the engine lock (see `_run_engine_op`),
         so it's safe for any branch here to block on the engine."""
         low = text.lower()
+        if self.guess is not None:
+            if low in ("p", "pass") or COORD_RE.match(text):
+                self.make_guess("pass" if low in ("p", "pass") else text)
+                return
+            if low not in (
+                "exitreview", "er", "endreview", "help", "h", "clear", "cls", "c",
+                "graph", "gr", "numbers", "mn",
+            ) and not low.startswith(("numbers ", "mn ")):
+                self.log_line("[yellow]You're guessing - type a move, or 'exitreview' to stop.[/yellow]")
+                return
         if self.review_mode and low not in (
             "back", "b", "forward", "f", "exitreview", "er", "endreview", "review",
-            "rv", "help", "h", "clear", "cls", "c", "graph", "gr", "playfrom", "pf", "numbers", "mn",
-        ) and not low.startswith(("back ", "b ", "forward ", "f ", "review ", "rv ", "numbers ", "mn ")):
+            "rv", "help", "h", "clear", "cls", "c", "graph", "gr", "playfrom", "pf", "numbers", "mn", "comment", "cm",
+        ) and not low.startswith(("back ", "b ", "forward ", "f ", "review ", "rv ", "numbers ", "mn ", "comment ", "cm ", "var ")):
             self.log_line(
                 "[yellow]You're in review mode - use 'exitreview' first to "
                 "play, pass, or otherwise touch the live game.[/yellow]"
@@ -3115,6 +3310,22 @@ class GoTUI(App):
                 )
                 return
             self.run_analysis(restriction)
+            return
+        if low in ("cm", "comment") or low.startswith(("cm ", "comment ")):
+            parts = text.split(maxsplit=1)
+            self.comment_command(parts[1].strip() if len(parts) > 1 else None)
+            return
+        if low.startswith("var "):
+            self.choose_variation(text.split(maxsplit=1)[1].strip())
+            return
+        if low.startswith(("gu ", "guess ")):
+            if self.review_mode:
+                self.log_line("[yellow]Leave review mode first ('exitreview').[/yellow]")
+                return
+            self.start_guess(text.split(maxsplit=1)[1].strip())
+            return
+        if low in ("gu", "guess"):
+            self.log_line("[yellow]Usage: guess <filename.sgf> [b|w][/yellow]")
             return
         if low in ("mn", "numbers") or low.startswith(("mn ", "numbers ")):
             parts = text.split(maxsplit=1)
@@ -3329,6 +3540,9 @@ In-app commands (type into the input field + Enter):
   hint      (ht)    name a good move for whoever is to move, without playing it
   score     (so)    estimated score right now (GNU Go, KataGo)
   playfrom  (pf)    in review mode: drop the later moves and play on from here
+  comment [text|-] (cm)  show, write or delete the comment of the last (or reviewed) move
+  var <n>           in review mode: follow another variation of the SGF
+  guess <file> [b|w] (gu)  replay a game and guess each next move
   numbers [n|off] (mn)  number the last n moves on the board (default 5)
   territory (te)    toggle the estimated territory on the board (KataGo)
   autoanalyze (aa)  toggle silent analysis after every move, saved as SGF comments; flags costly moves (Blunder/Mistake/Inaccuracy)
@@ -3351,7 +3565,7 @@ In-app commands (type into the input field + Enter):
   help  (h)         toggle the help panel
   quit  (q)         exit (Ctrl+C always works too, even if the engine hangs)
 
-Shorthands (g p u a n c q h b f, ap br aa gr lg te ht so pf mn ex im as rv er sc) type
+Shorthands (g p u a n c q h b f, ap br aa gr lg te ht so pf mn cm gu ex im as rv er sc) type
 visibly like any other text; whether it counts as a shorthand or as the start
 of a coordinate/word is decided once you press Enter and the app can see the
 whole input - see the in-app help panel ('h') for more detail.

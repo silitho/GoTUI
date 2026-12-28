@@ -1,0 +1,154 @@
+"""SGF as a tree: parsing with variations, and writing it back.
+
+A node keeps every property of the file, so what GoTUI doesn't understand
+(labels, marks, event, date) survives loading and saving. Nodes without a
+move are folded into the node before them; only their comment matters here.
+"""
+from __future__ import annotations
+
+import re
+
+#: One token: "(", ")", ";" or a property with all its values.
+_TOKEN_RE = re.compile(r"\s*(?:([();])|([A-Za-z]+)((?:\s*\[(?:\\.|[^\]\\])*\])+))", re.DOTALL)
+_VALUE_RE = re.compile(r"\[((?:\\.|[^\]\\])*)\]", re.DOTALL)
+
+
+class Node:
+    def __init__(self, props: dict[str, list[str]] | None = None):
+        self.props: dict[str, list[str]] = props if props is not None else {}
+        self.children: list[Node] = []
+
+    @property
+    def move(self) -> tuple[str, str] | None:
+        """("B" or "W", SGF point; "" is a pass), or None."""
+        for color in ("B", "W"):
+            if color in self.props:
+                return color, self.props[color][0]
+        return None
+
+    @property
+    def comment(self) -> str:
+        return self.props.get("C", [""])[0]
+
+    @comment.setter
+    def comment(self, text: str) -> None:
+        if text:
+            self.props["C"] = [text]
+        else:
+            self.props.pop("C", None)
+
+    def child(self, color: str, point: str) -> "Node":
+        """The child playing this move, added if there is none."""
+        for node in self.children:
+            if node.move == (color, point):
+                return node
+        node = Node({color: [point]})
+        self.children.append(node)
+        return node
+
+    def main_line(self) -> list["Node"]:
+        """This node and its first successors down to the end."""
+        line = [self]
+        while line[-1].children:
+            line.append(line[-1].children[0])
+        return line
+
+    def copy(self) -> "Node":
+        root = Node({key: list(values) for key, values in self.props.items()})
+        todo = [(self, root)]  # no recursion: a game is hundreds of nodes deep
+        while todo:
+            old, new = todo.pop()
+            for child in old.children:
+                twin = Node({key: list(values) for key, values in child.props.items()})
+                new.children.append(twin)
+                todo.append((child, twin))
+        return root
+
+
+def parse(text: str) -> Node:
+    """The first game tree in `text`. Raises ValueError if there is none."""
+    start = text.find("(")
+    if start < 0:
+        raise ValueError("not an SGF file")
+    root: Node | None = None
+    current: Node | None = None  # the node the next one hangs below
+    open_nodes: list[Node | None] = []  # where each "(" branched off
+    pending: Node | None = None  # node being read
+    position = start
+
+    def close_node() -> None:
+        nonlocal root, current, pending
+        if pending is None:
+            return
+        for color in ("B", "W"):
+            if pending.props.get(color) == ["tt"]:  # the old way to write a pass
+                pending.props[color] = [""]
+        if root is None:
+            move = pending.move
+            if move:  # a move in the first node: give it a node of its own
+                root = Node({k: v for k, v in pending.props.items() if k not in ("B", "W", "C")})
+                pending.props = {k: v for k, v in pending.props.items() if k in ("B", "W", "C")}
+                root.children.append(pending)
+                current = pending
+            else:
+                root = current = pending
+        elif pending.move:
+            current.children.append(pending)
+            current = pending
+        elif pending.comment:
+            current.comment = "\n".join(filter(None, [current.comment, pending.comment]))
+        pending = None
+
+    while True:
+        match = _TOKEN_RE.match(text, position)
+        if not match:
+            break
+        position = match.end()
+        mark, name, values = match.groups()
+        if mark == ";":
+            close_node()
+            pending = Node()
+        elif mark == "(":
+            close_node()
+            open_nodes.append(current)
+        elif mark == ")":
+            close_node()
+            current = open_nodes.pop() if open_nodes else None
+            if not open_nodes:
+                break
+        elif pending is not None:
+            name = "".join(c for c in name if c.isupper())  # old files: "Black[..]"
+            pending.props.setdefault(name, []).extend(
+                re.sub(r"\\(\r\n|\n|\r)|\\(.)", lambda m: m.group(2) or "", value, flags=re.DOTALL)
+                for value in _VALUE_RE.findall(values)
+            )
+    close_node()
+    if root is None:
+        raise ValueError("not an SGF file")
+    return root
+
+
+def _escape(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("]", "\\]")
+
+
+def serialize(root: Node) -> str:
+    """The tree as SGF text, variations in parentheses."""
+    out = ["("]
+    todo: list[Node | str] = [root]
+    while todo:
+        item = todo.pop()
+        if isinstance(item, str):
+            out.append(item)
+            continue
+        out.append(";" + "".join(
+            key + "".join(f"[{_escape(value)}]" for value in values)
+            for key, values in item.props.items()
+        ))
+        if len(item.children) == 1:
+            todo.append(item.children[0])
+        else:
+            for child in reversed(item.children):
+                todo.extend([")", child, "("])
+    out.append(")\n")
+    return "".join(out)

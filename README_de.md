@@ -2,7 +2,7 @@
 
 *[English version](./README.md)*
 
-**Version 1.45.0** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
+**Version 1.46.0** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
 
 Eine schlanke Terminal-UI zum Go-Spielen gegen jede Engine, die das
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/) spricht:
@@ -205,6 +205,9 @@ python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
 - `score` → geschätzter Punktstand inklusive Komi (GNU Go und KataGo)
 - `playfrom` → im [Durchsicht-Modus](#zug-für-zug-durchsicht): die Züge nach dem gezeigten verwerfen und von dort weiterspielen; die ganze alte Partie wird vorher in `game_<Zeit>_playfrom.sgf` gesichert
 - `numbers` [n|off] → die letzten n Züge auf dem Brett nummerieren (Standard 5; `--move-numbers`); nutzt das grafische Brett
+- `comment` [Text|-] → Kommentar des letzten Zugs (oder des in der Durchsicht gezeigten) anzeigen, schreiben oder löschen
+- `var` <n> → im Durchsicht-Modus: Variante n folgen (siehe [SGF-Varianten, Kommentare und Raten](#sgf-varianten-kommentare-und-raten))
+- `guess` <Datei> [b|w] → eine Partie nachspielen und jeden nächsten Zug raten
 - `territory` → geschätztes Gebiet auf dem Brett ein-/ausschalten (KataGo; siehe [Gebietsanzeige](#gebietsanzeige))
 - `autoanalyze` → stille Zuganalyse als SGF-Kommentare ein-/ausschalten (siehe [Automatische Zuganalyse](#automatische-zuganalyse))
 - `graph` → Ganzpartie-Winrate-Graph rechtsbündig im Analyse-Balken ein-/ausschalten (siehe [Winrate-Graph](#winrate-graph); braucht `autoanalyze`) - bleibt an, bis erneut ausgeschaltet
@@ -243,7 +246,8 @@ Kommando:
 | `q` | `quit` | `sc` | `saveconfig` |
 | `te` | `territory` | `ht` | `hint` |
 | `so` | `score` | `pf` | `playfrom` |
-| `mn` | `numbers` | | |
+| `mn` | `numbers` | `cm` | `comment` |
+| `gu` | `guess` | | |
 
 `resign` und `restart` haben absichtlich keines.
 
@@ -593,13 +597,12 @@ import meine_partie.sgf
 ```
 
 Falls die Brettgröße der Datei von der aktuellen Sitzung abweicht,
-wechselt das Brett automatisch auf die passende Größe. Das ist bewusst
-ein einfacher Reader: er folgt der Hauptvariante der Züge der Reihe nach
-und unterstützt keine Verzweigungen (Varianten) — genau das, was der
-eigene Export dieser App erzeugt, und deckt typische lineare
-Partieaufzeichnungen generell ab. Nach dem Laden ist ganz normal
-diejenige Seite am Zug, die es auch tatsächlich ist — `g` drücken, damit
-die Engine weiterspielt, oder selbst einen Zug eingeben.
+wechselt das Brett automatisch auf die passende Größe. Nachgespielt wird die
+Hauptlinie; Varianten und Kommentare bleiben erhalten (siehe
+[SGF-Varianten, Kommentare und Raten](#sgf-varianten-kommentare-und-raten)).
+Aufstellsteine außer der Vorgabe (`AW`, spätere `AB`) werden nicht unterstützt.
+Nach dem Laden ist die Seite am Zug, die es auch tatsächlich ist — `g` drücken,
+damit die Engine weiterspielt, oder selbst einen Zug eingeben.
 
 ## Zug-für-Zug-Durchsicht
 
@@ -952,6 +955,24 @@ stehen auch im SGF (`RU`).
 
 Beides lässt sich mit `saveconfig` speichern, zum Beispiel in einem Profil.
 
+## SGF-Varianten, Kommentare und Raten
+
+`loadsgf` liest den ganzen Spielbaum. Nachgespielt wird die Hauptlinie; die
+anderen Varianten, die Kommentare und weitere Eigenschaften (Ereignis, Datum,
+Markierungen) bleiben erhalten und werden von `savesgf` und Autosave wieder
+geschrieben. Die gespielte Partie ist immer die Hauptlinie der gespeicherten
+Datei.
+
+In der Durchsicht erscheinen die Kommentare zu ihren Zügen. Wo eine Partie
+verzweigt, werden die Fortsetzungen aufgelistet, `var 2` folgt der zweiten;
+`playfrom` spielt von dort weiter. `comment <Text>` schreibt einen Kommentar zum
+letzten Zug (oder zum in der Durchsicht gezeigten), `comment -` löscht ihn.
+
+`guess profipartie.sgf` spielt eine Partie nach, während du jeden nächsten Zug
+rätst, und zählt die Treffer; `guess profipartie.sgf b` fragt nur nach den
+schwarzen Zügen. Deine laufende Partie bleibt unberührt, `exitreview` kehrt zu
+ihr zurück.
+
 ## Tests
 
 ```bash
@@ -968,6 +989,7 @@ Die Tests starten die App ohne Oberfläche gegen die Fake-Engines in
 GoTUI/
 ├── app.py                  die Textual-App
 ├── gtp_engine.py            minimaler GTP-Client
+├── sgf_tree.py              SGF mit Varianten
 ├── engine_options.py        --rules / --level je Engine
 ├── board_view.py            grafische Brettansicht (--board graphic)
 ├── help.md                  Inhalt des In-App-Hilfe-Panels
@@ -1019,13 +1041,6 @@ abzustürzen.
   N Partien automatisch zwischen zwei (oder mehr) Engines mit
   wechselnden Farben spielen und Sieg/Niederlage/Ergebnis mitzählen —
   nützlich, um Spielstärke rigoroser zu vergleichen als mit nur einer Partie.
-- **SGF-Varianten/Spielbaum-Unterstützung**: `loadsgf` spielt aktuell nur
-  die Hauptlinie nach (siehe [SGF-Import](#sgf-import) für die aktuelle
-  Einschränkung) — eine echte Lücke gegenüber Sabaki/GoGUI, die beide
-  volle Verzweigungsbäume unterstützen. Bräuchte eine echte
-  Baum-Datenstruktur statt einer flachen Zugliste, eine größere Änderung
-  als es klingt, da so vieles in der App aktuell von einer einzigen
-  linearen Partie ausgeht.
 - **Zwei-Engine-Analyse-Vergleich** (inspiriert von GoGUI): im
   Zuschauermodus (oder mit einer separaten, reinen Analyse-Drittengine)
   beide Engines dieselbe Stellung analysieren lassen und ihre Meinungen
