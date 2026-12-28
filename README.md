@@ -2,7 +2,7 @@
 
 *[Deutsche Version](./README_de.md)*
 
-**Version 1.40.0** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
+**Version 1.40.1** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
 
 A lightweight terminal UI for playing Go against any engine that speaks the
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/): Pachi,
@@ -163,7 +163,7 @@ Options:
 | `--byoyomi-stones`  | 20           | moves per period (canadian only)                 |
 | `--fischer-increment` | 0          | seconds added back to main time per move (fischer only) |
 | `--analyze-cmd`     | kata-analyze | GTP streaming-analysis command (KataGo: `kata-analyze`, Leela Zero: `lz-analyze`) |
-| `--analyze-interval`| 50           | analysis update interval in centiseconds (engine-side) |
+| `--analyze-interval`| 10           | analysis update interval in centiseconds (engine-side) |
 | `--analyze-duration`| 3.0          | seconds an analysis runs before it's stopped and shown |
 | `--live-graph`      | on           | show a live winrate bar/sparkline during analysis (`--no-live-graph` to disable; toggle at runtime with `livegraph`) |
 | `--graph`           | off          | start with the whole-game winrate graph on, right-aligned in the analysis bar (needs `--auto-analyze`; toggle at runtime with `graph`) |
@@ -171,7 +171,7 @@ Options:
 | `--low-time-stones` | 3            | alert (via `--notify`) once this few canadian stones remain |
 | `--low-time-seconds` | 30          | alert (via `--notify`) once main time/last period drops this low |
 | `--auto-analyze`    | off          | silently analyze and attach a winrate comment to every move in the SGF export (see [Automatic per-move analysis](#automatic-per-move-analysis)) |
-| `--auto-analyze-duration` | 2.0    | seconds per automatic per-move analysis (shorter than `--analyze-duration` to stay responsive) |
+| `--auto-analyze-duration` | 0.3    | seconds per automatic per-move analysis (shorter than `--analyze-duration` to stay responsive) |
 | `--blunder-threshold`    | 20     | winrate points a move must cost (needs `--auto-analyze`) to be flagged as a Blunder |
 | `--mistake-threshold`    | 10     | winrate points a move must cost to be flagged as a Mistake |
 | `--inaccuracy-threshold` | 5      | winrate points a move must cost to be flagged as an Inaccuracy |
@@ -403,7 +403,7 @@ notably costly move, see below). Open the resulting SGF in any Go
 client that shows comments (Sabaki, GoGui, ...) and you get the
 engine's evaluation trend for the whole game, not just whatever moment
 you happened to press `analyze` at. `--auto-analyze-duration` (default
-2.0s) is deliberately shorter than the interactive `--analyze-duration`
+0.3s) is deliberately shorter than the interactive `--analyze-duration`
 default, so playing doesn't feel sluggish with this on.
 
 If the engine doesn't support streaming analysis at all, or it fails for

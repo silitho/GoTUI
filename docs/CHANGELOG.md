@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.40.1] - 2026-12-28
+
+### Changed
+- **Faster play with `autoanalyze`:** the automatic per-move analysis now takes
+  0.3s instead of 2.0s (`--auto-analyze-duration`), and `--analyze-interval`
+  defaults to 10 instead of 50 centiseconds. Winrates get somewhat less precise.
+
 ## [1.40.0] - 2026-12-28
 
 ### Fixed

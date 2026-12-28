@@ -2,7 +2,7 @@
 
 *[English version](./README.md)*
 
-**Version 1.40.0** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
+**Version 1.40.1** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
 
 Eine schlanke Terminal-UI zum Go-Spielen gegen jede Engine, die das
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/) spricht:
@@ -166,7 +166,7 @@ Optionen:
 | `--byoyomi-stones`  | 20           | Züge pro Periode (nur canadian)                  |
 | `--fischer-increment` | 0          | Sekunden, die pro Zug zur Grundbedenkzeit addiert werden (nur fischer) |
 | `--analyze-cmd`     | kata-analyze | GTP-Streaming-Analysekommando (KataGo: `kata-analyze`, Leela Zero: `lz-analyze`) |
-| `--analyze-interval`| 50           | Analyse-Update-Intervall in Centisekunden (engine-seitig) |
+| `--analyze-interval`| 10           | Analyse-Update-Intervall in Centisekunden (engine-seitig) |
 | `--analyze-duration`| 3.0          | Sekunden, die eine Analyse läuft, bevor sie gestoppt und angezeigt wird |
 | `--live-graph`      | an           | Live-Winrate-Balken/Sparkline während der Analyse (`--no-live-graph` zum Deaktivieren; Laufzeit-Umschaltung mit `livegraph`) |
 | `--graph`           | aus          | mit eingeschaltetem Ganzpartie-Winrate-Graph starten, rechtsbündig im Analyse-Balken (braucht `--auto-analyze`; Laufzeit-Umschaltung mit `graph`) |
@@ -174,7 +174,7 @@ Optionen:
 | `--low-time-stones` | 3            | Benachrichtigung (via `--notify`), wenn nur noch so viele Canadian-Züge übrig sind |
 | `--low-time-seconds` | 30          | Benachrichtigung (via `--notify`), wenn Grundzeit/letzte Periode auf diesen Wert sinkt |
 | `--auto-analyze`    | aus          | still analysieren und jedem Zug im SGF-Export einen Winrate-Kommentar anhängen (siehe [Automatische Zuganalyse](#automatische-zuganalyse)) |
-| `--auto-analyze-duration` | 2.0    | Sekunden pro automatischer Zuganalyse (kürzer als `--analyze-duration`, um flüssig zu bleiben) |
+| `--auto-analyze-duration` | 0.3    | Sekunden pro automatischer Zuganalyse (kürzer als `--analyze-duration`, um flüssig zu bleiben) |
 | `--blunder-threshold`    | 20     | Winrate-Punkte, die ein Zug kosten muss (braucht `--auto-analyze`), um als Blunder markiert zu werden |
 | `--mistake-threshold`    | 10     | Winrate-Punkte, die ein Zug kosten muss, um als Mistake markiert zu werden |
 | `--inaccuracy-threshold` | 5      | Winrate-Punkte, die ein Zug kosten muss, um als Inaccuracy markiert zu werden |
@@ -418,7 +418,7 @@ unten). Die resultierende SGF-Datei in einem Go-Client, der Kommentare
 anzeigt (Sabaki, GoGui, ...), öffnen, und man bekommt den
 Bewertungsverlauf der Engine für die ganze Partie, nicht nur den
 Moment, in dem man zufällig `analyze` gedrückt hat.
-`--auto-analyze-duration` (Standard 2.0s) ist bewusst kürzer als der
+`--auto-analyze-duration` (Standard 0.3s) ist bewusst kürzer als der
 Standard von `--analyze-duration`, damit sich das Spielen damit nicht
 zäh anfühlt.
 

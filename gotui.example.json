@@ -76,7 +76,7 @@
   // if the configured command isn't supported, but setting the right
   // one directly skips that detection step.
   "analyze_cmd": "kata-analyze",
-  "analyze_interval": 50,
+  "analyze_interval": 10,
   "analyze_duration": 3.0,
 
   // Live winrate bar/sparkline shown while analysis runs.
@@ -108,7 +108,7 @@
   // Uses analyze_cmd above. auto_analyze_duration is deliberately
   // shorter than analyze_duration, to keep normal play responsive.
   "auto_analyze": false,
-  "auto_analyze_duration": 2.0,
+  "auto_analyze_duration": 0.3,
 
   // With auto_analyze on, flag moves that cost their own side at least
   // this many percentage points of winrate (KaTrain-style Blunder/

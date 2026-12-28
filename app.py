@@ -122,13 +122,13 @@ _CONFIGURABLE_DEFAULTS = {
     "mistake_threshold": 10.0,
     "inaccuracy_threshold": 5.0,
     "analyze_cmd": "kata-analyze",
-    "analyze_interval": 50,
+    "analyze_interval": 10,
     "analyze_duration": 3.0,
     "live_graph": True,
     "graph": False,
     "notify": "off",
     "auto_analyze": False,
-    "auto_analyze_duration": 2.0,
+    "auto_analyze_duration": 0.3,
     "autosave": False,
     "autosave_file": "autosave.sgf",
 }
@@ -166,7 +166,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.40.0"
+__version__ = "1.40.1"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -363,13 +363,13 @@ class GoTUI(App):
         inaccuracy_threshold: float = 5.0,
         autoplay_auto_restart: bool = False,
         analyze_cmd: str = "kata-analyze",
-        analyze_interval: int = 50,
+        analyze_interval: int = 10,
         analyze_duration: float = 3.0,
         live_graph: bool = True,
         graph: bool = False,
         notify: str = "off",
         auto_analyze: bool = False,
-        auto_analyze_duration: float = 2.0,
+        auto_analyze_duration: float = 0.3,
         autosave: bool = False,
         autosave_file: str = "autosave.sgf",
         handicap: int = 0,
@@ -3236,7 +3236,7 @@ def parse_args() -> argparse.Namespace:
         "--auto-analyze-duration",
         type=float,
         default=None,
-        help="seconds to spend on each automatic per-move analysis (default: 2.0, "
+        help="seconds to spend on each automatic per-move analysis (default: 0.3, "
         "shorter than --analyze-duration to keep normal play responsive)",
     )
     an.add_argument(
