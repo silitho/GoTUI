@@ -105,10 +105,17 @@ def _find(move: str | None, rows: list[list[str]]) -> tuple[int, int] | None:
 
 
 def _append_letters(out: Text, size: int, marked: int | None) -> None:
-    out.append("   ", "dim")
+    out.append("    ", "dim")
     for x in range(size):
         out.append(" ")
         out.append(_LETTERS[x], MARK_LABEL if x == marked else "dim")
+
+
+def _append_edge(out: Text, size: int, half_block: str) -> None:
+    """Half a line of wood above or below the grid (▄ or ▀)."""
+    out.append("   ")
+    out.append(half_block * (2 * size + 3), WOOD)
+    out.append("\n")
 
 
 def render(text: str, last_move: str | None = None) -> Text | None:
@@ -125,11 +132,13 @@ def render(text: str, last_move: str | None = None) -> Text | None:
     out = Text(no_wrap=True)
     _append_letters(out, size, mark_x)
     out.append("\n")
+    _append_edge(out, size, "▄")
     for y, row in enumerate(rows):
         number = size - y
         label = MARK_LABEL if y == mark_y else "dim"
         out.append(f"{number:>2}", label)
         out.append(" ")
+        out.append(" ", f"on {WOOD}")  # side margin
         # Every point is two columns wide: the line coming from the left, then
         # the crossing. A stone takes both, because most fonts draw the big
         # circle wider than one column: starting it left of the crossing keeps
@@ -145,10 +154,11 @@ def render(text: str, last_move: str | None = None) -> Text | None:
                 else:
                     color = LAST_WHITE if last else WHITE
                 out.append("⬤ ", f"{color} on {WOOD}")
-        out.append(" ", f"on {WOOD}")
+        out.append("  ", f"on {WOOD}")  # room for the last stone, and margin
         out.append(" ")
         out.append(f"{number}", label)
         out.append("\n")
+    _append_edge(out, size, "▀")
     _append_letters(out, size, mark_x)
     for line in info:
         out.append(f"\n{line}", "dim")
