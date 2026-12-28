@@ -4,6 +4,8 @@
 
 **Website:** <https://silitho.github.io/GoTUI/>
 
+![GoTUI in the terminal: a 13x13 game against GNU Go on the graphic board, with hint and score estimate](./docs/screenshot.png)
+
 **Version 1.54.1** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
 
 A lightweight terminal UI for playing Go against any engine that speaks the

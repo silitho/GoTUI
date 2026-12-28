@@ -4,6 +4,8 @@
 
 **Webseite:** <https://silitho.github.io/GoTUI/de/>
 
+![GoTUI im Terminal: eine 13x13-Partie gegen GNU Go auf dem grafischen Brett, mit Zugvorschlag und Punktschätzung](./docs/screenshot.png)
+
 **Version 1.54.1** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
 
 Eine schlanke Terminal-UI zum Go-Spielen gegen jede Engine, die das
