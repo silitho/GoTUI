@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.53.0] - 2026-12-28
+
+### Added
+- **`stats`** (`st`): results of your games against the engine, with a suggested
+  handicap and komi for the next one (`stats apply`); `--stats-file`.
+
 ## [1.52.0] - 2026-12-28
 
 ### Added

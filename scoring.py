@@ -170,6 +170,7 @@ class ScoringCommands:
         self.log_line(f"[bold]Result by your marks: {result}[/bold] ({how} scoring, komi {self.komi:g})")
         if self.pass_streak >= 2:
             self.game_result = result
+            self._record_result()
             if self.autosave:
                 self._autosave_game()
         self.log_line("[dim]'dead <point>' changes a group, 'dead off' hides the marks.[/dim]")

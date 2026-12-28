@@ -23,6 +23,7 @@ its own (see the README for why).
 - **tournament** (to) *<n>* - n games between the two engines with alternating colors and a tally (spectator mode); `break` stops
 - **dead** (dd) *[points|none|off]* - count the board with the dead stones you mark: each point toggles its group
 - **nextmistake** (nm) / **prevmistake** (pm) - in review mode: jump to the next or previous move marked as inaccuracy, mistake or blunder
+- **stats** (st) *[apply]* - results of your games against the engine and a suggested handicap and komi for the next one; `apply` takes it over
 - **numbers** (mn) *[n|off]* - number the last n moves on the board (default 5)
 - **territory** (te) - toggle who is likely to own which point, drawn on the board and updated after every move (KataGo)
 - **autoanalyze** (aa) - toggle silent analysis after every move, saved as SGF comments; also flags costly moves (Blunder/Mistake/Inaccuracy)

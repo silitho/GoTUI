@@ -23,6 +23,7 @@ Controls:
     "guess" <file> [b|w] - replay a game, guessing each move
     "compare" [auto] - both engines analyze the position (spectator mode)
     "tournament" <n> - games between the two engines (spectator mode)
+    "stats" [apply] - results against the engine and a suggestion for the next game
     "dead" [points|none|off] - count with the dead stones you mark
     "nextmistake" / "prevmistake" - in review: jump between marked moves
     "numbers" [n|off] - number the last n moves on the board
@@ -53,7 +54,7 @@ Controls:
     "quit" / "q" / Ctrl+C - exit
 
 Shorthands (type + Enter, same as the full word): g p u a n c q h b f, and
-ap br aa gr lg te ht so pf mn cm gu cp to dd nm pm ex im as rv er sc.
+ap br aa gr lg te ht so pf mn cm gu cp to dd nm pm st ex im as rv er sc.
 See the in-app help panel ('h') for the full reference.
 
 After every human move the engine is automatically asked for its reply
@@ -116,6 +117,7 @@ import engine_options
 import matches
 import scoring
 import sgf_tree
+import stats
 
 DEFAULT_CONFIG_PATH = os.path.expanduser("~/.gotui.json")
 #: Named profiles (--profile <name>) are config files in this directory.
@@ -142,6 +144,7 @@ _CONFIGURABLE_DEFAULTS = {
     "rules": "",
     "level": "",
     "log_file": "gotui.log",
+    "stats_file": "~/.gotui/stats.json",
     "main_time": 0.0,
     "byoyomi_time": 0.0,
     "byoyomi_periods": 0,
@@ -211,7 +214,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.52.0"
+__version__ = "1.53.0"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -334,7 +337,7 @@ class BoardView(Static):
             self.app.click_board(offset.x, offset.y)
 
 
-class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
+class GoTUI(matches.MatchCommands, scoring.ScoringCommands, stats.StatsCommands, App):
     """The Textual application. Owns the primary engine (`self.engine`,
     Black in spectator mode) and optionally a second one (`self.engine2`,
     White in spectator mode - None otherwise, in which case one process
@@ -474,6 +477,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         move_numbers: int = 0,
         rules: str = "",
         level: str = "",
+        stats_file: str = "",
     ):
         """All parameters mirror the CLI flags of the same name (see the
         module docstring / `parse_args()`) - this is what `main()` builds
@@ -499,6 +503,13 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         self._last_board_text: str | None = None
         #: Size of the graphic board on screen, None while it shows text.
         self._drawn_size: int | None = None
+        #: Where finished games against the engine are recorded ("" = not).
+        self.stats_file = stats_file
+        #: Identifies the running game in there, and whether the engine
+        #: moved for the player ('genmove', 'autoplay'): then it doesn't count.
+        self.game_id = ""
+        self._engine_played_for_human = False
+        self.new_game_id()
         #: (moves it belongs to, {coordinate: letter}) of the last 'analyze'.
         self._candidates: tuple[tuple, dict[str, str]] | None = None
         #: (ply, coordinate) of a blunder the human may want to take back.
@@ -1077,6 +1088,8 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         self.loaded_result = None
         self.scoring = None
         self._candidates = None
+        self.new_game_id()
+        self._engine_played_for_human = False
         for color in ("B", "W"):
             c = self.clocks[color]
             c["main"] = self._initial_main_time
@@ -1281,6 +1294,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         saved_result, saved_loaded = self.game_result, self.loaded_result
         saved_passes = self.pass_streak
         saved_time_up = [c for c in ("B", "W") if self.clocks[c]["time_up"]]
+        saved_id, saved_engine_played = self.game_id, self._engine_played_for_human
         if not saved_history:
             self._apply_next_settings()
         self.clear_log()
@@ -1339,6 +1353,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
                 self.move_winrates = saved_winrates
                 self.side_to_move = "W" if saved_history[-1][0] == "B" else "B"
                 self.pass_streak = saved_passes
+                self.game_id, self._engine_played_for_human = saved_id, saved_engine_played
                 self.loaded_result = saved_loaded
                 if saved_result or saved_passes >= 2:
                     self.game_result = saved_result
@@ -1683,6 +1698,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             return
         self.game_result = result
         self.log_line(f"[bold red]{self._color_name(color)} lost on time![/bold red]")
+        self._record_result()
         if self.autosave:
             self._autosave_game(even_if_empty=True)
 
@@ -1767,6 +1783,8 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         self._engine_failure_pending = False
         other = "W" if color == "B" else "B"
         acting_engine = self._engine_for(color)
+        if not self.spectator_mode and color == self.human_color:
+            self._engine_played_for_human = True
 
         if self.time_control_enabled:
             t, stones = self._time_left_args(color)
@@ -1987,6 +2005,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         del self.move_analysis[len(history):]
         del self.move_winrates[len(history):]
         self.loaded_result = None
+        self._forget_result()
         self._revive_clocks()
         if self.graph_enabled:
             self._refresh_analysis_bar()
@@ -2549,6 +2568,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
             "rules": self.rules,
             "level": self.level,
             "log_file": self.log_file_path or "",
+            "stats_file": self.stats_file,
             "main_time": self.next_time["_initial_main_time"],
             "byoyomi_time": self.next_time["_initial_byo_time"],
             "byoyomi_periods": self.next_time["_initial_byo_periods"],
@@ -2848,6 +2868,8 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         (there's no meaningful "next position" to analyze)."""
         if self.auto_analyze and not self.game_over:
             self._run_auto_analysis()
+        if self.game_over:
+            self._record_result()
         self._update_territory()
         if self.compare_auto and self.engine2 is not None and not self.game_over:
             self.run_compare(self.auto_analyze_duration)
@@ -3091,6 +3113,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         else:
             self.side_to_move = "W" if self.handicap_stones else "B"
         self.loaded_result = None
+        self._forget_result()
         self._revive_clocks()
         if self.graph_enabled:
             self._refresh_analysis_bar()
@@ -3493,8 +3516,8 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         if self.review_mode and low not in (
             "back", "b", "forward", "f", "exitreview", "er", "endreview", "review",
             "rv", "help", "h", "clear", "cls", "c", "graph", "gr", "playfrom", "pf", "numbers", "mn", "comment", "cm",
-            "nextmistake", "nm", "prevmistake", "pm",
-        ) and not low.startswith(("back ", "b ", "forward ", "f ", "review ", "rv ", "numbers ", "mn ", "comment ", "cm ", "var ", "set ")):
+            "nextmistake", "nm", "prevmistake", "pm", "stats", "st",
+        ) and not low.startswith(("back ", "b ", "forward ", "f ", "review ", "rv ", "numbers ", "mn ", "comment ", "cm ", "var ", "set ", "stats ", "st ")):
             self.log_line(
                 "[yellow]You're in review mode - use 'exitreview' first to "
                 "play, pass, or otherwise touch the live game.[/yellow]"
@@ -3556,6 +3579,13 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
         if low in ("to", "tournament") or low.startswith(("to ", "tournament ")):
             parts = low.split(maxsplit=1)
             self.tournament_command(parts[1].strip() if len(parts) > 1 else None)
+            return
+        if low in ("st", "stats") or low.startswith(("st ", "stats ")):
+            parts = low.split(maxsplit=1)
+            if len(parts) > 1 and parts[1].strip() != "apply":
+                self.log_line("[yellow]Usage: stats [apply][/yellow]")
+                return
+            self.stats_command(parts[1].strip() if len(parts) > 1 else None)
             return
         if low in ("dd", "dead") or low.startswith(("dd ", "dead ")):
             parts = low.split(maxsplit=1)
@@ -3779,6 +3809,7 @@ In-app commands (type into the input field + Enter):
   guess <file> [b|w] (gu)  replay a game and guess each next move
   compare [auto] (cp)  both engines analyze the position (spectator mode)
   tournament <n> (to)  n games between the two engines, colors alternating; 'break' stops
+  stats [apply] (st)  results against the engine, suggested handicap and komi
   dead [points|none|off] (dd)  count with the dead stones you mark (groups toggle)
   nextmistake (nm), prevmistake (pm)  in review: jump to the next/previous marked move
   numbers [n|off] (mn)  number the last n moves on the board (default 5)
@@ -3803,7 +3834,7 @@ In-app commands (type into the input field + Enter):
   help  (h)         toggle the help panel
   quit  (q)         exit (Ctrl+C always works too, even if the engine hangs)
 
-Shorthands (g p u a n c q h b f, ap br aa gr lg te ht so pf mn cm gu cp to dd nm pm ex im as rv er sc) type
+Shorthands (g p u a n c q h b f, ap br aa gr lg te ht so pf mn cm gu cp to dd nm pm st ex im as rv er sc) type
 visibly like any other text; whether it counts as a shorthand or as the start
 of a coordinate/word is decided once you press Enter and the app can see the
 whole input - see the in-app help panel ('h') for more detail.
@@ -3967,7 +3998,7 @@ def _validate_and_coerce_args(args: argparse.Namespace) -> None:
     if args.level and engine_options.parse_rank(args.level) is None:
         errors.append(f"--level/level: '{args.level}' is not a rank from 30k to 9d")
 
-    for name in ("black_name", "white_name", "black_rank", "white_rank"):
+    for name in ("black_name", "white_name", "black_rank", "white_rank", "stats_file"):
         value = getattr(args, name)
         setattr(args, name, "" if value is None else str(value).strip())
 
@@ -4059,6 +4090,11 @@ def parse_args() -> argparse.Namespace:
     for side in ("black", "white"):
         p.add_argument(f"--{side}-name", default=None, help=f"{side.title()} player's name in the SGF export (default: {side.title()})")
         p.add_argument(f"--{side}-rank", default=None, help=f"{side.title()} player's rank in the SGF export, e.g. 5k or 2d (default: none)")
+    p.add_argument(
+        "--stats-file", default=None,
+        help="where results of finished games are kept, for 'stats' "
+        f"(default: {_CONFIGURABLE_DEFAULTS['stats_file']}; '' records nothing)",
+    )
     p.add_argument(
         "--batch-review", nargs="+", metavar="SGF", default=None,
         help="don't start the app: analyze these saved games with --engine and write "
@@ -4305,6 +4341,7 @@ def main() -> None:
         move_numbers=args.move_numbers,
         rules=args.rules,
         level=args.level,
+        stats_file=args.stats_file,
         main_time=args.main_time,
         byoyomi_time=args.byoyomi_time,
         byoyomi_periods=args.byoyomi_periods,

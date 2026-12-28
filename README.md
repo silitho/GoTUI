@@ -2,7 +2,7 @@
 
 *[Deutsche Version](./README_de.md)*
 
-**Version 1.52.0** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
+**Version 1.53.0** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
 
 A lightweight terminal UI for playing Go against any engine that speaks the
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/): Pachi,
@@ -158,6 +158,7 @@ Options:
 | `--black-name`, `--white-name` | Black, White | player names in the SGF export |
 | `--black-rank`, `--white-rank` | – | player ranks in the SGF export, e.g. `5k` |
 | `--board`           | classic      | `classic` shows the engine's `showboard` text, `graphic` draws a wooden board with grid lines, round stones and the last move highlighted (red stone and red coordinates: dark red is Black, salmon is White) (understands GNU Go, Pachi, KataGo and Leela Zero; otherwise the text is shown). On the graphic board a mouse click on a point plays there |
+| `--stats-file`      | `~/.gotui/stats.json` | results of finished games, for `stats`; `''` records nothing |
 | `--batch-review`    | –            | analyze saved games without starting the app (see [Batch review](#batch-review)) |
 | `--batch-overwrite` | off          | with `--batch-review`: change the files instead of writing copies |
 | `--move-numbers`    | 0 (off)      | number this many of the latest moves on the board; uses the graphic board (runtime: `numbers`) |
@@ -214,6 +215,7 @@ python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
 - `tournament` <n> → n games between the two engines
 - `dead` [points|none|off] → count with the dead stones you mark (see [Counting with dead stones](#counting-with-dead-stones))
 - `nextmistake` / `prevmistake` → in review mode, jump to the next or previous move marked as inaccuracy, mistake or blunder
+- `stats` [apply] → results against the engine and suggested handicap and komi (see [Statistics](#statistics))
 - `territory` → toggle the estimated territory on the board (KataGo; see [Territory estimate](#territory-estimate))
 - `autoanalyze` → toggle silent per-move analysis saved as SGF comments (see [Automatic per-move analysis](#automatic-per-move-analysis))
 - `graph` → toggle the whole-game winrate graph, right-aligned in the analysis bar (see [Winrate graph](#winrate-graph); needs `autoanalyze`) - stays on until toggled off again
@@ -255,6 +257,7 @@ Shorthands, each followed by `Enter`, exactly like the full word:
 | `gu` | `guess` | `cp` | `compare` |
 | `to` | `tournament` | `dd` | `dead` |
 | `nm` | `nextmistake` | `pm` | `prevmistake` |
+| `st` | `stats` | | |
 
 `resign` and `restart` deliberately have none.
 
@@ -982,6 +985,20 @@ With `autoanalyze` on, if your move is a blunder GoTUI offers, after the
 engine's reply, to take it back with `undo`. In review mode `nextmistake` (`nm`)
 and `prevmistake` (`pm`) jump between the marked moves.
 
+## Statistics
+
+Every game against the engine that is played to its end (resignation, two
+passes or time) is recorded in `~/.gotui/stats.json`. `stats` shows the tally,
+the last five games and a suggestion for the next one; `stats apply` takes it
+over. Spectator games and games in which the engine moved for you (`genmove`,
+`autoplay`) don't count. If you take moves back after the end with `undo` or
+`playfrom`, the result is removed again.
+
+The suggestion is for the same engine, level and board size: after three wins or
+three losses in a row at the same handicap and komi it goes one step harder or
+easier. The steps, seen from Black, are: more komi for White (7 points each),
+6.5 komi, 0.5 komi, then two or more handicap stones.
+
 ## Tests
 
 ```bash
@@ -999,6 +1016,7 @@ GoTUI/
 ├── gtp_engine.py            minimal GTP client
 ├── sgf_tree.py              SGF with variations
 ├── matches.py               compare and tournament
+├── stats.py                 game statistics
 ├── scoring.py               counting with dead stones
 ├── batch.py                 --batch-review
 ├── engine_options.py        --rules / --level per engine
@@ -1037,7 +1055,8 @@ GoTUI/
 
 **Important:** the Python files belong together (`app.py`, `gtp_engine.py`,
 `board_view.py`, `engine_options.py`, `matches.py`, `sgf_tree.py`,
-`scoring.py`, `batch.py`): update
+`scoring.py`, `batch.py`,
+`stats.py`): update
 them all at once, best with `git pull`. A mismatched `gtp_engine.py` is
 reported at startup. `help.md` should be kept alongside `app.py` too, though
 it's a soft dependency: if it's missing, the help panel just shows a short

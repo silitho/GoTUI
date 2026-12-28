@@ -2,7 +2,7 @@
 
 *[English version](./README.md)*
 
-**Version 1.52.0** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
+**Version 1.53.0** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
 
 Eine schlanke Terminal-UI zum Go-Spielen gegen jede Engine, die das
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/) spricht:
@@ -161,6 +161,7 @@ Optionen:
 | `--black-name`, `--white-name` | Black, White | Spielernamen im SGF-Export |
 | `--black-rank`, `--white-rank` | – | Ränge der Spieler im SGF-Export, z.B. `5k` |
 | `--board`           | classic      | `classic` zeigt den `showboard`-Text der Engine, `graphic` zeichnet ein Holzbrett mit Gitterlinien, runden Steinen und markiertem letztem Zug (roter Stein und rote Koordinaten: dunkelrot ist Schwarz, lachsrot Weiß) (auch `klassisch`/`grafisch`; liest GNU Go, Pachi, KataGo und Leela Zero, sonst erscheint der Text). Auf dem grafischen Brett setzt ein Mausklick auf einen Punkt dort einen Stein |
+| `--stats-file`      | `~/.gotui/stats.json` | Ergebnisse beendeter Partien für `stats`; `''` zeichnet nichts auf |
 | `--batch-review`    | –            | gespeicherte Partien analysieren, ohne die App zu starten (siehe [Stapelanalyse](#stapelanalyse)) |
 | `--batch-overwrite` | aus          | mit `--batch-review`: die Dateien selbst ändern statt Kopien zu schreiben |
 | `--move-numbers`    | 0 (aus)      | so viele der letzten Züge auf dem Brett nummerieren; nutzt das grafische Brett (zur Laufzeit: `numbers`) |
@@ -217,6 +218,7 @@ python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
 - `tournament` <n> → n Partien zwischen den beiden Engines
 - `dead` [Punkte|none|off] → mit selbst markierten toten Steinen zählen (siehe [Zählen mit toten Steinen](#zählen-mit-toten-steinen))
 - `nextmistake` / `prevmistake` → im Review zum nächsten oder vorigen Zug springen, der als Inaccuracy, Mistake oder Blunder markiert ist
+- `stats` [apply] → Ergebnisse gegen die Engine und Vorschlag für Vorgabe und Komi (siehe [Partiestatistik](#partiestatistik))
 - `territory` → geschätztes Gebiet auf dem Brett ein-/ausschalten (KataGo; siehe [Gebietsanzeige](#gebietsanzeige))
 - `autoanalyze` → stille Zuganalyse als SGF-Kommentare ein-/ausschalten (siehe [Automatische Zuganalyse](#automatische-zuganalyse))
 - `graph` → Ganzpartie-Winrate-Graph rechtsbündig im Analyse-Balken ein-/ausschalten (siehe [Winrate-Graph](#winrate-graph); braucht `autoanalyze`) - bleibt an, bis erneut ausgeschaltet
@@ -259,6 +261,7 @@ Kommando:
 | `gu` | `guess` | `cp` | `compare` |
 | `to` | `tournament` | `dd` | `dead` |
 | `nm` | `nextmistake` | `pm` | `prevmistake` |
+| `st` | `stats` | | |
 
 `resign` und `restart` haben absichtlich keines.
 
@@ -1039,6 +1042,21 @@ verschwinden sie. Ist `autoanalyze` an und dein Zug ein Blunder, bietet GoTUI
 nach der Antwort der Engine an, ihn mit `undo` zurückzunehmen. Im Review springen
 `nextmistake` (`nm`) und `prevmistake` (`pm`) zwischen den markierten Zügen.
 
+## Partiestatistik
+
+Jede zu Ende gespielte Partie gegen die Engine wird in `~/.gotui/stats.json`
+festgehalten (Aufgabe, zweimal Passen oder Zeit). `stats` zeigt die Bilanz, die
+letzten fünf Partien und einen Vorschlag für die nächste; `stats apply`
+übernimmt ihn. Nicht gezählt werden Zuschauerpartien und Partien, in denen die
+Engine für dich gezogen hat (`genmove`, `autoplay`). Nimmst du nach Spielende
+mit `undo` oder `playfrom` zurück, fällt das Ergebnis wieder heraus.
+
+Der Vorschlag gilt für dieselbe Engine, Spielstärke und Brettgröße: Nach drei
+Siegen oder drei Niederlagen in Folge bei gleicher Vorgabe und gleichem Komi
+geht es eine Stufe schwerer oder leichter. Die Stufen aus Sicht von Schwarz
+sind: zusätzliches Komi für Weiß (je 7 Punkte), 6,5 Komi, 0,5 Komi, dann zwei
+und mehr Vorgabesteine.
+
 ## Tests
 
 ```bash
@@ -1057,6 +1075,7 @@ GoTUI/
 ├── gtp_engine.py            minimaler GTP-Client
 ├── sgf_tree.py              SGF mit Varianten
 ├── matches.py               compare und tournament
+├── stats.py                 Partiestatistik
 ├── scoring.py               Zählen mit toten Steinen
 ├── batch.py                 --batch-review
 ├── engine_options.py        --rules / --level je Engine
@@ -1096,7 +1115,8 @@ GoTUI/
 
 **Wichtig:** die Python-Dateien gehören zusammen (`app.py`, `gtp_engine.py`,
 `board_view.py`, `engine_options.py`, `matches.py`, `sgf_tree.py`,
-`scoring.py`, `batch.py`): immer alle
+`scoring.py`, `batch.py`,
+`stats.py`): immer alle
 zusammen aktualisieren, am besten mit `git pull`. Ein nicht passendes
 `gtp_engine.py` wird beim Start gemeldet. `help.md` sollte ebenfalls zusammen
 mit `app.py` aktuell gehalten werden, ist aber eine weiche Abhängigkeit: fehlt

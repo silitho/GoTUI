@@ -55,6 +55,8 @@
   // Plain-text copy of the whole log panel, appended on every run.
   // Empty string disables it.
   "log_file": "gotui.log",
+  // Results of finished games, for 'stats' ("" records nothing):
+  "stats_file": "~/.gotui/stats.json",
 
   // Time control (all 0 = no time control / unlimited thinking time).
   // "time_system" picks the overtime style once main_time runs out:
