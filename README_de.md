@@ -2,7 +2,7 @@
 
 *[English version](./README.md)*
 
-**Version 1.46.0** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
+**Version 1.47.0** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
 
 Eine schlanke Terminal-UI zum Go-Spielen gegen jede Engine, die das
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/) spricht:
@@ -161,6 +161,9 @@ Optionen:
 | `--black-name`, `--white-name` | Black, White | Spielernamen im SGF-Export |
 | `--black-rank`, `--white-rank` | – | Ränge der Spieler im SGF-Export, z.B. `5k` |
 | `--board`           | classic      | `classic` zeigt den `showboard`-Text der Engine, `graphic` zeichnet ein Holzbrett mit Gitterlinien, runden Steinen und markiertem letztem Zug (roter Stein und rote Koordinaten: dunkelrot ist Schwarz, lachsrot Weiß) (auch `klassisch`/`grafisch`; liest GNU Go, Pachi, KataGo und Leela Zero, sonst erscheint der Text) |
+| `--move-numbers`    | 0 (aus)      | so viele der letzten Züge auf dem Brett nummerieren; nutzt das grafische Brett (zur Laufzeit: `numbers`) |
+| `--rules`           | wie die Engine | `japanese` oder `chinese` (KataGo und GNU Go; siehe [Regeln und Spielstärke](#regeln-und-spielstärke)) |
+| `--level`           | volle        | Spielstärke als Rang, `30k` bis `9d` (siehe [Regeln und Spielstärke](#regeln-und-spielstärke)) |
 | `--log-file`        | gotui.log    | Datei, in die eine Klartext-Kopie des kompletten Log-Panels (Eingaben, Meldungen, GTP-Verkehr) angehängt wird (leerer String = deaktiviert) |
 | `--main-time`       | 0 (aus)      | Grundbedenkzeit pro Seite in Sekunden            |
 | `--time-system`     | japanese     | `japanese`, `canadian` oder `fischer` (siehe [Zeitkontrolle](#zeitkontrolle)) |
@@ -208,6 +211,8 @@ python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
 - `comment` [Text|-] → Kommentar des letzten Zugs (oder des in der Durchsicht gezeigten) anzeigen, schreiben oder löschen
 - `var` <n> → im Durchsicht-Modus: Variante n folgen (siehe [SGF-Varianten, Kommentare und Raten](#sgf-varianten-kommentare-und-raten))
 - `guess` <Datei> [b|w] → eine Partie nachspielen und jeden nächsten Zug raten
+- `compare` [auto] → beide Engines analysieren dieselbe Stellung (siehe [Engines vergleichen und Turniere](#engines-vergleichen-und-turniere))
+- `tournament` <n> → n Partien zwischen den beiden Engines
 - `territory` → geschätztes Gebiet auf dem Brett ein-/ausschalten (KataGo; siehe [Gebietsanzeige](#gebietsanzeige))
 - `autoanalyze` → stille Zuganalyse als SGF-Kommentare ein-/ausschalten (siehe [Automatische Zuganalyse](#automatische-zuganalyse))
 - `graph` → Ganzpartie-Winrate-Graph rechtsbündig im Analyse-Balken ein-/ausschalten (siehe [Winrate-Graph](#winrate-graph); braucht `autoanalyze`) - bleibt an, bis erneut ausgeschaltet
@@ -247,7 +252,8 @@ Kommando:
 | `te` | `territory` | `ht` | `hint` |
 | `so` | `score` | `pf` | `playfrom` |
 | `mn` | `numbers` | `cm` | `comment` |
-| `gu` | `guess` | | |
+| `gu` | `guess` | `cp` | `compare` |
+| `to` | `tournament` | | |
 
 `resign` und `restart` haben absichtlich keines.
 
@@ -973,6 +979,23 @@ rätst, und zählt die Treffer; `guess profipartie.sgf b` fragt nur nach den
 schwarzen Zügen. Deine laufende Partie bleibt unberührt, `exitreview` kehrt zu
 ihr zurück.
 
+## Engines vergleichen und Turniere
+
+Beides braucht den Zuschauermodus (`--engine2`).
+
+`compare` lässt beide Engines die aktuelle Stellung analysieren und stellt ihre
+fünf besten Züge nebeneinander, dazu für jede Engine den Verlauf der
+Winrate von Schwarz über die bisher verglichenen Stellungen. `compare auto` tut
+das nach jedem Zug (mit `--auto-analyze-duration`). Engines ohne Analyse zeigen
+"(no analysis)".
+
+`tournament 10` spielt zehn Partien, nach jeder tauschen die Engines die Farbe,
+und zählt Siege und Niederlagen. Die erste Engine (`--engine`) wertet alle
+Partien aus. Brettgröße, Komi, Vorgabe und Zeitkontrolle gelten für jede
+Partie, jede wird als `game_<Zeit>_tournament_<n>.sgf` gespeichert, und eine
+Partie ohne Ende wird nach drei Zügen je Punkt abgebrochen. `break` hält nach
+dem laufenden Zug an.
+
 ## Tests
 
 ```bash
@@ -990,6 +1013,7 @@ GoTUI/
 ├── app.py                  die Textual-App
 ├── gtp_engine.py            minimaler GTP-Client
 ├── sgf_tree.py              SGF mit Varianten
+├── matches.py               compare und tournament
 ├── engine_options.py        --rules / --level je Engine
 ├── board_view.py            grafische Brettansicht (--board graphic)
 ├── help.md                  Inhalt des In-App-Hilfe-Panels
@@ -1024,27 +1048,15 @@ GoTUI/
   SGF-Exporte/Konfiguration sowie Editor-/OS-Datenmüll von der
   Versionskontrolle aus
 
-**Wichtig:** `app.py` und `gtp_engine.py` gehören zusammen und müssen bei
-einem Update immer **beide** ausgetauscht werden — sonst gibt's beim Start
-eine klare Fehlermeldung (Versions-Mismatch-Prüfung), statt eines
-kryptischen Absturzes mitten in der Analyse. `help.md` sollte ebenfalls
-zusammen mit `app.py` aktuell gehalten werden, ist aber eine weiche
-Abhängigkeit: fehlt sie, zeigt das Hilfe-Panel nur eine kurze
-Ausweichmeldung statt der vollständigen Befehlsübersicht, statt
-abzustürzen.
+**Wichtig:** die Python-Dateien gehören zusammen (`app.py`, `gtp_engine.py`,
+`board_view.py`, `engine_options.py`, `matches.py`, `sgf_tree.py`): immer alle
+zusammen aktualisieren, am besten mit `git pull`. Ein nicht passendes
+`gtp_engine.py` wird beim Start gemeldet. `help.md` sollte ebenfalls zusammen
+mit `app.py` aktuell gehalten werden, ist aber eine weiche Abhängigkeit: fehlt
+sie, zeigt das Hilfe-Panel nur eine kurze Ausweichmeldung statt der
+vollständigen Befehlsübersicht, statt abzustürzen.
 
 ## Nächste Ausbaustufen (falls gewünscht)
 
 - Interaktive Zählung: tote Steine vor `final_score` selbst markieren,
   statt dem Totstein-Urteil der Engine bedingungslos zu vertrauen.
-- Ein kleiner Turnier-/Round-Robin-Läufer auf Basis des Zuschauermodus:
-  N Partien automatisch zwischen zwei (oder mehr) Engines mit
-  wechselnden Farben spielen und Sieg/Niederlage/Ergebnis mitzählen —
-  nützlich, um Spielstärke rigoroser zu vergleichen als mit nur einer Partie.
-- **Zwei-Engine-Analyse-Vergleich** (inspiriert von GoGUI): im
-  Zuschauermodus (oder mit einer separaten, reinen Analyse-Drittengine)
-  beide Engines dieselbe Stellung analysieren lassen und ihre Meinungen
-  nebeneinander zeigen — unabhängig von der normalen Spieldynamik des
-  Zuschauermodus, nützlich um zu vergleichen, wie zwei Engines eine
-  Stellung tatsächlich einschätzen, statt ihnen nur beim Spielen
-  zuzusehen.

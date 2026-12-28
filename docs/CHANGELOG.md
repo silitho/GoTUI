@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.47.0] - 2026-12-28
+
+### Added
+- **`compare [auto]`** (`cp`): both engines of spectator mode analyze the same
+  position, side by side, with a winrate history per engine.
+- **`tournament <n>`** (`to`): a series of games between the two engines with
+  alternating colors, a tally and one SGF file per game.
+
 ## [1.46.0] - 2026-12-28
 
 ### Added

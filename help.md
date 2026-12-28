@@ -19,6 +19,8 @@ its own (see the README for why).
 - **comment** (cm) *[text|-]* - show, write or delete the comment of the last move (or the one shown in review)
 - **var** *<n>* - in review mode: follow variation n of a loaded SGF
 - **guess** (gu) *<file> [b|w]* - replay a game and guess each next move; `exitreview` stops
+- **compare** (cp) *[auto]* - both engines analyze the position, side by side with a winrate history each (spectator mode)
+- **tournament** (to) *<n>* - n games between the two engines with alternating colors and a tally (spectator mode); `break` stops
 - **numbers** (mn) *[n|off]* - number the last n moves on the board (default 5)
 - **territory** (te) - toggle who is likely to own which point, drawn on the board and updated after every move (KataGo)
 - **autoanalyze** (aa) - toggle silent analysis after every move, saved as SGF comments; also flags costly moves (Blunder/Mistake/Inaccuracy)

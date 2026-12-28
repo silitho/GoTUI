@@ -21,6 +21,8 @@ Controls:
     "comment" [text|-] - comment of the last (or reviewed) move
     "var" <n> - in review mode: follow another variation
     "guess" <file> [b|w] - replay a game, guessing each move
+    "compare" [auto] - both engines analyze the position (spectator mode)
+    "tournament" <n> - games between the two engines (spectator mode)
     "numbers" [n|off] - number the last n moves on the board
     "hint" - name a good move without playing it
     "score" - estimated score right now (GNU Go, KataGo)
@@ -49,7 +51,7 @@ Controls:
     "quit" / "q" / Ctrl+C - exit
 
 Shorthands (type + Enter, same as the full word): g p u a n c q h b f, and
-ap br aa gr lg te ht so pf mn cm gu ex im as rv er sc.
+ap br aa gr lg te ht so pf mn cm gu cp to ex im as rv er sc.
 See the in-app help panel ('h') for the full reference.
 
 After every human move the engine is automatically asked for its reply
@@ -107,6 +109,7 @@ from gtp_engine import EngineError, GTPEngine
 from gtp_engine import API_VERSION as _GTP_ENGINE_API_VERSION
 import board_view
 import engine_options
+import matches
 import sgf_tree
 
 DEFAULT_CONFIG_PATH = os.path.expanduser("~/.gotui.json")
@@ -203,7 +206,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.46.0"
+__version__ = "1.47.0"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -283,7 +286,7 @@ class CommandInput(Input):
         await super()._on_key(event)
 
 
-class GoTUI(App):
+class GoTUI(matches.MatchCommands, App):
     """The Textual application. Owns the primary engine (`self.engine`,
     Black in spectator mode) and optionally a second one (`self.engine2`,
     White in spectator mode - None otherwise, in which case one process
@@ -583,6 +586,11 @@ class GoTUI(App):
         #: What the running game keeps beyond move_history: variations,
         #: comments and other properties of a loaded SGF file.
         self.sgf_root: sgf_tree.Node | None = None
+        #: 'compare auto', and what the two engines said per position.
+        self.compare_auto = False
+        self.compare_history: dict[tuple, list[float | None]] = {}
+        #: The engine that scores the games while a tournament runs.
+        self._referee: "GTPEngine | None" = None
         #: 'autoplay': repeatedly genmove for whoever's to move (both
         #: sides in normal mode, alternating engines in spectator mode)
         #: until the game ends or 'break' sets the stop flag below.
@@ -1775,7 +1783,7 @@ class GoTUI(App):
         mode, since two different engines could legitimately disagree)
         and ends the game either way - even if the engine gives no score,
         the double pass itself still ends it."""
-        score = self.gtp("final_score")
+        score = self.gtp("final_score", engine=self._referee)
         self.game_over = True
         if score:
             self.game_result = score
@@ -2653,6 +2661,8 @@ class GoTUI(App):
         if self.auto_analyze and not self.game_over:
             self._run_auto_analysis()
         self._update_territory()
+        if self.compare_auto and self.engine2 is not None and not self.game_over:
+            self.run_compare(self.auto_analyze_duration)
         if self.autosave:
             self._autosave_game()
 
@@ -2745,19 +2755,24 @@ class GoTUI(App):
                         points.append(name)
         return (mode, points) if points else None
 
+    #: the "info move ..." parts of an analysis line (used by matches.py)
+    INFO_RE = _INFO_RE
+
     def _knows(self, engine: "GTPEngine", command: str) -> bool:
         """Whether `engine` says it has the GTP command `command`."""
         resp = engine.send(f"known_command {command}")
         return resp.ok and resp.text.strip().lower() == "true"
 
-    def _quick_analysis(self, engine: "GTPEngine", color: str, extra: str = "") -> list[str]:
-        """One analysis of `--analyze-duration` seconds for `color`: the
+    def _quick_analysis(
+        self, engine: "GTPEngine", color: str, extra: str = "", duration: float | None = None,
+    ) -> list[str]:
+        """One analysis of `duration` (default: `--analyze-duration`) seconds for `color`: the
         "info ..." lines, or [] if the engine can't analyze."""
         commands = [self.analyze_cmd] + [c for c in self.KNOWN_ANALYZE_CMDS if c != self.analyze_cmd]
         for name in commands:
             args = extra if name == "kata-analyze" else ""
             lines, supported, _ = engine.stream_analyze(
-                f"{name} {color} {self.analyze_interval}{args}", self.analyze_duration,
+                f"{name} {color} {self.analyze_interval}{args}", duration or self.analyze_duration,
             )
             if supported:
                 self.analyze_cmd = name
@@ -3327,6 +3342,14 @@ class GoTUI(App):
         if low in ("gu", "guess"):
             self.log_line("[yellow]Usage: guess <filename.sgf> [b|w][/yellow]")
             return
+        if low in ("cp", "compare") or low.startswith(("cp ", "compare ")):
+            parts = low.split(maxsplit=1)
+            self.compare_command(parts[1].strip() if len(parts) > 1 else None)
+            return
+        if low in ("to", "tournament") or low.startswith(("to ", "tournament ")):
+            parts = low.split(maxsplit=1)
+            self.tournament_command(parts[1].strip() if len(parts) > 1 else None)
+            return
         if low in ("mn", "numbers") or low.startswith(("mn ", "numbers ")):
             parts = text.split(maxsplit=1)
             self.set_move_numbers(parts[1].strip() if len(parts) > 1 else None)
@@ -3543,6 +3566,8 @@ In-app commands (type into the input field + Enter):
   comment [text|-] (cm)  show, write or delete the comment of the last (or reviewed) move
   var <n>           in review mode: follow another variation of the SGF
   guess <file> [b|w] (gu)  replay a game and guess each next move
+  compare [auto] (cp)  both engines analyze the position (spectator mode)
+  tournament <n> (to)  n games between the two engines, colors alternating; 'break' stops
   numbers [n|off] (mn)  number the last n moves on the board (default 5)
   territory (te)    toggle the estimated territory on the board (KataGo)
   autoanalyze (aa)  toggle silent analysis after every move, saved as SGF comments; flags costly moves (Blunder/Mistake/Inaccuracy)
@@ -3565,7 +3590,7 @@ In-app commands (type into the input field + Enter):
   help  (h)         toggle the help panel
   quit  (q)         exit (Ctrl+C always works too, even if the engine hangs)
 
-Shorthands (g p u a n c q h b f, ap br aa gr lg te ht so pf mn cm gu ex im as rv er sc) type
+Shorthands (g p u a n c q h b f, ap br aa gr lg te ht so pf mn cm gu cp to ex im as rv er sc) type
 visibly like any other text; whether it counts as a shorthand or as the start
 of a coordinate/word is decided once you press Enter and the app can see the
 whole input - see the in-app help panel ('h') for more detail.
