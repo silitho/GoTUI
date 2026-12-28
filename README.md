@@ -2,7 +2,7 @@
 
 *[Deutsche Version](./README_de.md)*
 
-**Version 1.47.0** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
+**Version 1.48.0** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
 
 A lightweight terminal UI for playing Go against any engine that speaks the
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/): Pachi,
@@ -158,6 +158,8 @@ Options:
 | `--black-name`, `--white-name` | Black, White | player names in the SGF export |
 | `--black-rank`, `--white-rank` | – | player ranks in the SGF export, e.g. `5k` |
 | `--board`           | classic      | `classic` shows the engine's `showboard` text, `graphic` draws a wooden board with grid lines, round stones and the last move highlighted (red stone and red coordinates: dark red is Black, salmon is White) (understands GNU Go, Pachi, KataGo and Leela Zero; otherwise the text is shown) |
+| `--batch-review`    | –            | analyze saved games without starting the app (see [Batch review](#batch-review)) |
+| `--batch-overwrite` | off          | with `--batch-review`: change the files instead of writing copies |
 | `--move-numbers`    | 0 (off)      | number this many of the latest moves on the board; uses the graphic board (runtime: `numbers`) |
 | `--rules`           | engine's own | `japanese` or `chinese` (KataGo and GNU Go; see [Rules and playing strength](#rules-and-playing-strength)) |
 | `--level`           | full         | playing strength as a rank, `30k` to `9d` (see [Rules and playing strength](#rules-and-playing-strength)) |
@@ -210,6 +212,7 @@ python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
 - `guess` <file> [b|w] → replay a game and guess each next move
 - `compare` [auto] → both engines analyze the same position (see [Comparing two engines and tournaments](#comparing-two-engines-and-tournaments))
 - `tournament` <n> → n games between the two engines
+- `dead` [points|none|off] → count with the dead stones you mark (see [Counting with dead stones](#counting-with-dead-stones))
 - `territory` → toggle the estimated territory on the board (KataGo; see [Territory estimate](#territory-estimate))
 - `autoanalyze` → toggle silent per-move analysis saved as SGF comments (see [Automatic per-move analysis](#automatic-per-move-analysis))
 - `graph` → toggle the whole-game winrate graph, right-aligned in the analysis bar (see [Winrate graph](#winrate-graph); needs `autoanalyze`) - stays on until toggled off again
@@ -249,7 +252,7 @@ Shorthands, each followed by `Enter`, exactly like the full word:
 | `so` | `score` | `pf` | `playfrom` |
 | `mn` | `numbers` | `cm` | `comment` |
 | `gu` | `guess` | `cp` | `compare` |
-| `to` | `tournament` | | |
+| `to` | `tournament` | `dd` | `dead` |
 
 `resign` and `restart` deliberately have none.
 
@@ -941,6 +944,31 @@ size, komi, handicap and time control apply to every game, each is saved as
 `game_<time>_tournament_<n>.sgf`, and a game without end is given up after
 three moves per point. `break` stops after the current move.
 
+## Counting with dead stones
+
+After two passes the engine names the result. If you disagree about dead
+stones, `dead` shows the board with the engine's dead stones marked `✕` and the
+territory, and counts it. `dead D4` marks the group at D4 dead (or alive
+again), `dead none` clears all marks, `dead off` hides them. After two passes
+your count becomes the game's result (also in the SGF).
+
+GoTUI counts itself here, by `--rules` or else by what the engine uses (GNU Go:
+territory plus prisoners; most others: area). With `--rules chinese` White gets a point per handicap
+stone. Seki is not recognized: eyes in a seki are counted as territory.
+
+## Batch review
+
+```bash
+python app.py --engine katago --engine-args "gtp -model MODEL.bin.gz -config CONFIG.cfg" \
+  --analyze-duration 1 --batch-review game1.sgf game2.sgf
+```
+
+Analyzes every move of each file's main line with `--analyze-duration` seconds
+and writes the same comments as `autoanalyze` (with Blunder/Mistake/Inaccuracy)
+into `game1_review.sgf`, or into the file itself with `--batch-overwrite`.
+Variations and existing comments are kept; comments of an earlier review are
+replaced. The engine needs `kata-analyze` or `lz-analyze`.
+
 ## Tests
 
 ```bash
@@ -958,6 +986,8 @@ GoTUI/
 ├── gtp_engine.py            minimal GTP client
 ├── sgf_tree.py              SGF with variations
 ├── matches.py               compare and tournament
+├── scoring.py               counting with dead stones
+├── batch.py                 --batch-review
 ├── engine_options.py        --rules / --level per engine
 ├── board_view.py            graphic board view (--board graphic)
 ├── help.md                  in-app help panel content
@@ -992,7 +1022,8 @@ GoTUI/
   exports/config, and editor/OS cruft from version control
 
 **Important:** the Python files belong together (`app.py`, `gtp_engine.py`,
-`board_view.py`, `engine_options.py`, `matches.py`, `sgf_tree.py`): update
+`board_view.py`, `engine_options.py`, `matches.py`, `sgf_tree.py`,
+`scoring.py`, `batch.py`): update
 them all at once, best with `git pull`. A mismatched `gtp_engine.py` is
 reported at startup. `help.md` should be kept alongside `app.py` too, though
 it's a soft dependency: if it's missing, the help panel just shows a short
@@ -1000,5 +1031,3 @@ fallback message instead of the full command reference, rather than crashing.
 
 ## Possible next steps (if wanted)
 
-- Interactive scoring: mark dead stones before `final_score`, instead of
-  trusting the engine's own dead-stone judgment unconditionally.

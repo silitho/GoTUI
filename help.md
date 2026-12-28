@@ -21,6 +21,7 @@ its own (see the README for why).
 - **guess** (gu) *<file> [b|w]* - replay a game and guess each next move; `exitreview` stops
 - **compare** (cp) *[auto]* - both engines analyze the position, side by side with a winrate history each (spectator mode)
 - **tournament** (to) *<n>* - n games between the two engines with alternating colors and a tally (spectator mode); `break` stops
+- **dead** (dd) *[points|none|off]* - count the board with the dead stones you mark: each point toggles its group
 - **numbers** (mn) *[n|off]* - number the last n moves on the board (default 5)
 - **territory** (te) - toggle who is likely to own which point, drawn on the board and updated after every move (KataGo)
 - **autoanalyze** (aa) - toggle silent analysis after every move, saved as SGF comments; also flags costly moves (Blunder/Mistake/Inaccuracy)

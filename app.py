@@ -23,6 +23,7 @@ Controls:
     "guess" <file> [b|w] - replay a game, guessing each move
     "compare" [auto] - both engines analyze the position (spectator mode)
     "tournament" <n> - games between the two engines (spectator mode)
+    "dead" [points|none|off] - count with the dead stones you mark
     "numbers" [n|off] - number the last n moves on the board
     "hint" - name a good move without playing it
     "score" - estimated score right now (GNU Go, KataGo)
@@ -51,7 +52,7 @@ Controls:
     "quit" / "q" / Ctrl+C - exit
 
 Shorthands (type + Enter, same as the full word): g p u a n c q h b f, and
-ap br aa gr lg te ht so pf mn cm gu cp to ex im as rv er sc.
+ap br aa gr lg te ht so pf mn cm gu cp to dd ex im as rv er sc.
 See the in-app help panel ('h') for the full reference.
 
 After every human move the engine is automatically asked for its reply
@@ -107,9 +108,11 @@ from rich.text import Text as RichText
 
 from gtp_engine import EngineError, GTPEngine
 from gtp_engine import API_VERSION as _GTP_ENGINE_API_VERSION
+import batch
 import board_view
 import engine_options
 import matches
+import scoring
 import sgf_tree
 
 DEFAULT_CONFIG_PATH = os.path.expanduser("~/.gotui.json")
@@ -206,7 +209,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.47.0"
+__version__ = "1.48.0"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -286,7 +289,7 @@ class CommandInput(Input):
         await super()._on_key(event)
 
 
-class GoTUI(matches.MatchCommands, App):
+class GoTUI(matches.MatchCommands, scoring.ScoringCommands, App):
     """The Textual application. Owns the primary engine (`self.engine`,
     Black in spectator mode) and optionally a second one (`self.engine2`,
     White in spectator mode - None otherwise, in which case one process
@@ -591,6 +594,8 @@ class GoTUI(matches.MatchCommands, App):
         self.compare_history: dict[tuple, list[float | None]] = {}
         #: The engine that scores the games while a tournament runs.
         self._referee: "GTPEngine | None" = None
+        #: 'dead': (moves it belongs to, dead points, ownership), else None.
+        self.scoring: tuple | None = None
         #: 'autoplay': repeatedly genmove for whoever's to move (both
         #: sides in normal mode, alternating engines in spectator mode)
         #: until the game ends or 'break' sets the stop flag below.
@@ -892,7 +897,10 @@ class GoTUI(matches.MatchCommands, App):
     def _graphic_board(self) -> bool:
         """Territory and move numbers only exist on the graphic board, so
         that one is used while either is switched on."""
-        return self.board_style == "graphic" or self.territory_enabled or self.move_numbers > 0
+        return (
+            self.board_style == "graphic" or self.territory_enabled or self.move_numbers > 0
+            or self._scoring_values() is not None
+        )
 
     def set_move_numbers(self, argument: str | None) -> None:
         """The 'numbers' command: toggle, or number the last `argument`
@@ -927,7 +935,12 @@ class GoTUI(matches.MatchCommands, App):
                 history = self._review_moves()[:self.review_ply]
             last_move = history[-1][1] if history else None
             ownership = None
-            if self.territory_enabled and self._territory is not None:
+            counted = None if self.review_mode else self._scoring_values()
+            if counted is not None:
+                parsed = board_view.parse(board_text)
+                if parsed is not None and len(parsed[0]) ** 2 == len(counted):
+                    ownership = counted
+            elif self.territory_enabled and self._territory is not None:
                 parsed = board_view.parse(board_text)
                 if parsed is not None and parsed[0] == self._territory[0]:
                     ownership = self._territory[1]
@@ -986,6 +999,7 @@ class GoTUI(matches.MatchCommands, App):
         self.move_analysis = []
         self.move_winrates = []
         self.game_result = None
+        self.scoring = None
         for color in ("B", "W"):
             c = self.clocks[color]
             c["main"] = self._initial_main_time
@@ -1790,6 +1804,8 @@ class GoTUI(matches.MatchCommands, App):
             self.log_line(f"[bold]Game over. Result: {score}[/bold]")
         else:
             self.log_line("[bold]Game over (both players passed).[/bold]")
+        if not self._autoplay_active:
+            self.log_line("[dim]Dead stones counted wrong? 'dead' shows them and lets you change them.[/dim]")
 
     def human_pass(self) -> None:
         """Same acting-color logic as `human_move()` - see its docstring -
@@ -3350,6 +3366,10 @@ class GoTUI(matches.MatchCommands, App):
             parts = low.split(maxsplit=1)
             self.tournament_command(parts[1].strip() if len(parts) > 1 else None)
             return
+        if low in ("dd", "dead") or low.startswith(("dd ", "dead ")):
+            parts = low.split(maxsplit=1)
+            self.dead_command(parts[1].strip() if len(parts) > 1 else None)
+            return
         if low in ("mn", "numbers") or low.startswith(("mn ", "numbers ")):
             parts = text.split(maxsplit=1)
             self.set_move_numbers(parts[1].strip() if len(parts) > 1 else None)
@@ -3568,6 +3588,7 @@ In-app commands (type into the input field + Enter):
   guess <file> [b|w] (gu)  replay a game and guess each next move
   compare [auto] (cp)  both engines analyze the position (spectator mode)
   tournament <n> (to)  n games between the two engines, colors alternating; 'break' stops
+  dead [points|none|off] (dd)  count with the dead stones you mark (groups toggle)
   numbers [n|off] (mn)  number the last n moves on the board (default 5)
   territory (te)    toggle the estimated territory on the board (KataGo)
   autoanalyze (aa)  toggle silent analysis after every move, saved as SGF comments; flags costly moves (Blunder/Mistake/Inaccuracy)
@@ -3590,7 +3611,7 @@ In-app commands (type into the input field + Enter):
   help  (h)         toggle the help panel
   quit  (q)         exit (Ctrl+C always works too, even if the engine hangs)
 
-Shorthands (g p u a n c q h b f, ap br aa gr lg te ht so pf mn cm gu cp to ex im as rv er sc) type
+Shorthands (g p u a n c q h b f, ap br aa gr lg te ht so pf mn cm gu cp to dd ex im as rv er sc) type
 visibly like any other text; whether it counts as a shorthand or as the start
 of a coordinate/word is decided once you press Enter and the app can see the
 whole input - see the in-app help panel ('h') for more detail.
@@ -3845,6 +3866,15 @@ def parse_args() -> argparse.Namespace:
         p.add_argument(f"--{side}-name", default=None, help=f"{side.title()} player's name in the SGF export (default: {side.title()})")
         p.add_argument(f"--{side}-rank", default=None, help=f"{side.title()} player's rank in the SGF export, e.g. 5k or 2d (default: none)")
     p.add_argument(
+        "--batch-review", nargs="+", metavar="SGF", default=None,
+        help="don't start the app: analyze these saved games with --engine and write "
+        "comments into copies (<name>_review.sgf)",
+    )
+    p.add_argument(
+        "--batch-overwrite", action="store_true",
+        help="with --batch-review: write into the files themselves",
+    )
+    p.add_argument(
         "--move-numbers", type=int, default=None,
         help="number this many of the latest moves on the board (default: 0 = none)",
     )
@@ -4028,9 +4058,42 @@ def parse_args() -> argparse.Namespace:
     return args
 
 
+def batch_review(args: argparse.Namespace) -> int:
+    """--batch-review: comment saved games; the exit code."""
+    engine_args = engine_options.start_args(args.engine, shlex.split(args.engine_args), args.rules, "")
+    engine = GTPEngine(args.engine, engine_args)
+
+    def classify(drop: float) -> str | None:
+        for threshold, label in (
+            (args.blunder_threshold, "Blunder"),
+            (args.mistake_threshold, "Mistake"),
+            (args.inaccuracy_threshold, "Inaccuracy"),
+        ):
+            if drop >= threshold:
+                return label
+        return None
+
+    commands = [args.analyze_cmd] + [c for c in GoTUI.KNOWN_ANALYZE_CMDS if c != args.analyze_cmd]
+    reviewer = batch.Reviewer(
+        engine, commands, args.analyze_interval, args.analyze_duration,
+        _INFO_RE, lambda value: GoTUI._winrate_to_pct(None, value), classify, args.rules,
+    )
+    try:
+        engine.start()
+    except EngineError as exc:
+        print(f"failed to start engine: {exc}")
+        return 1
+    try:
+        return 1 if batch.run(args.batch_review, reviewer, args.batch_overwrite) else 0
+    finally:
+        engine.kill()
+
+
 def main() -> None:
     """Entry point: parse args, build the GoTUI app, run it."""
     args = parse_args()
+    if args.batch_review:
+        raise SystemExit(batch_review(args))
     app = GoTUI(
         engine_path=args.engine,
         engine_args=shlex.split(args.engine_args),

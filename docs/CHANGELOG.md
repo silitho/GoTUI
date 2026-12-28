@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.48.0] - 2026-12-28
+
+### Added
+- **`dead`** (`dd`): count the game with the dead stones you mark.
+- **`--batch-review`**: write analysis comments into saved games without the
+  TUI.
+
 ## [1.47.0] - 2026-12-28
 
 ### Added
