@@ -20,7 +20,7 @@ VERSION = re.search(r'__version__ = "([^"]+)"', (repo / "app.py").read_text()).g
 
 # ---- logo: a small wooden Go board: grid with a margin, stones on the crossings ----
 LOGO = (
-    '<rect width="48" height="48" rx="5" fill="#e8bf78"/>'
+    '<rect width="48" height="48" rx="5" fill="#eab366"/>'
     '<path d="M16 8v32M24 8v32M32 8v32M8 16h32M8 24h32M8 32h32" stroke="#3b2a12" stroke-width="1"/>'
     '<path d="M8 8h32v32H8z" fill="none" stroke="#3b2a12" stroke-width="1.8"/>'
     '<circle cx="24" cy="24" r="2" fill="#3b2a12"/>'
@@ -312,7 +312,7 @@ def pages(lang):
             f'<p class="free">{t["free"]}</p></div><div><picture><source media="(max-width:600px)" srcset="{img}brett.png" width="665" height="640">'
             f'<img class="hero-shot" src="{img}graphic.png" width="2282" height="1564" alt="{t["shot"]}"></picture></div></div>')
     goals = "".join(f'<div><h3>{h}</h3><p>{p}</p><p><a href="{u}">{a}</a></p></div>' for h, p, u, a in t["goals"])
-    body = f'''<section class="band"><h2>{t["want"]}</h2><div class="goals">{goals}</div></section>
+    body = f'''<section class="band goals-band"><h2>{t["want"]}</h2><div class="goals">{goals}</div></section>
 <section class="band soft"><div class="two"><div><h2>{t["term_h"]}</h2><p class="lead">{t["term_p"]}</p><p style="margin-top:16px"><a href="install.html">{t["term_link"]}</a></p></div>
 <pre class="term" tabindex="0">python app.py --engine pachi
 
@@ -326,7 +326,7 @@ python app.py --engine katago \\
 <figure><img src="{img}classic.png" width="2282" height="1564" alt="{t["cap2"]}" loading="lazy"><figcaption>{t["cap2"]}</figcaption></figure></div></section>
 <section class="band dark"><h2>{t["why"]}</h2><div class="cards">{marked(t["why_items"])}</div><p style="margin-top:36px"><a href="features.html">{t["all"]}</a></p></section>
 <section class="band"><h2>{t["news"]}</h2><ul class="news">{news_items(lang)}</ul></section>
-<section class="band soft"><h2>{t["get"]}</h2><p class="lead">{t["get_p"]}</p><div style="margin-top:22px"><a class="btn" href="install.html">{t["git"]}</a><a class="btn alt" href="{GH}/archive/refs/heads/main.zip">{t["zip"]}</a></div></section>'''
+<section class="band get-band"><h2>{t["get"]}</h2><p class="lead">{t["get_p"]}</p><div style="margin-top:22px"><a class="btn" href="install.html">{t["git"]}</a><a class="btn alt" href="{GH}/archive/refs/heads/main.zip">{t["zip"]}</a></div></section>'''
     shell(lang, "index", "GoTUI", hero, body, hero=True)
 
     name = "Neuigkeiten" if de else "News"
@@ -392,7 +392,7 @@ out.mkdir(parents=True, exist_ok=True)
 for lang in ("en", "de"):
     pages(lang)
 (out / "img").mkdir(exist_ok=True)
-for name in ("graphic.png", "classic.png", "brett.png"):
+for name in ("graphic.png", "classic.png", "brett.png", "tatami.jpg", "wood.jpg"):
     shutil.copyfile(assets / name, out / "img" / name)
 shutil.copyfile(Path(__file__).with_name("style.css"), out / "style.css")
 (out / "favicon.svg").write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">{LOGO}</svg>\n')

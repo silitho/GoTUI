@@ -105,3 +105,32 @@ a.ex{text-decoration-style:dotted}
 .copy{position:absolute;top:6px;right:6px;width:40px;height:40px;display:grid;place-items:center;padding:0;border:0;border-radius:8px;background:var(--soft);color:var(--dim)}
 .copy:hover{color:var(--ink);background:var(--line)}.copy svg{width:20px;height:20px}.copy .ok,.copy.done .i{display:none}.copy.done .ok{display:block;color:#1f9d55}
 .engines{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px 40px}.engines .code{margin-top:10px}.engines p{margin-top:10px;color:var(--dim)}@media(max-width:820px){.engines{grid-template-columns:minmax(0,1fr)}}
+
+/* ---- Go board style: black edge, tatami mat, board wood ---- */
+:root{--bg:light-dark(#fbf6ea,#181611);--ink:light-dark(#1b1a14,#f1ead9);--dim:light-dark(#58533f,#bcb49c);--line:light-dark(#d9c9a3,#453c28);--soft:light-dark(#f4e6c6,#262115);--slate:#111;--accent:#eab366;--edge:#c29850;--board-line:#5a3d17;--mat-ink:#17190e}
+a{text-decoration-color:var(--edge)}
+.dark{background:#111}
+/* black top bar, mat behind the page head, a strip of board below it */
+header.band.dark{background:#adb887 url(img/tatami.jpg) 0 0/116px 240px;color:var(--mat-ink);padding-bottom:0}
+header nav{margin:-14px calc(50% - 50vw) clamp(32px,4vw,56px);padding:8px max(16px,calc((100vw - 1180px)/2),4vw);background:#111;color:#fff;box-shadow:0 4px 14px #0006}
+header nav a[aria-current]{text-decoration-color:var(--accent)}
+header::after{content:"";display:block;height:22px;margin:clamp(36px,5vw,64px) calc(50% - 50vw) 0;background:url(img/wood.jpg) 0 0/160px;border-top:6px solid var(--edge);box-shadow:0 -5px 10px #0004}
+header .lead,header.dark .lead,header .tiny{color:var(--mat-ink)}
+header a{text-decoration-color:var(--board-line)}nav a{text-decoration-color:var(--accent)}
+header .btn{background:#111;color:#f6d9a4}header .btn.alt{background:#fbf6eacc;color:#111;border:2px solid #111}
+header .top picture img{border-radius:10px;box-shadow:0 14px 34px #0007}
+.btn{background:var(--accent);color:#1b1a14}
+/* the three goals sit on the board */
+.goals{margin-top:28px}
+.goals-band{background:#eab366 url(img/wood.jpg) 0 0/160px;color:#1b1a14}
+.goals-band .goals>div{border-top:2px solid var(--board-line);position:relative}
+.goals-band .goals>div::before{content:"";position:absolute;top:-10px;left:0;width:18px;height:18px;border-radius:50%;background:#111;box-shadow:0 2px 4px #0006}
+.goals-band .goals>div:nth-child(2)::before{background:#fff}
+.goals-band .goals p{color:#3b2c10}.goals-band .goals a{color:#1b1a14;text-decoration-color:var(--board-line)}
+.get-band{background:#adb887 url(img/tatami.jpg) 0 0/116px 240px;color:var(--mat-ink);border-top:6px solid var(--edge)}
+.get-band .lead{color:var(--mat-ink)}.get-band .btn{background:#111;color:#f6d9a4}.get-band .btn.alt{background:#fbf6eacc;color:#111;border:2px solid #111}
+.soft .term,.term,.soft pre.term{background:#111}
+.foot{border-top:6px solid var(--edge)}
+.copy .ok{color:#3f7d3f}
+
+header.band.dark .lead,header.page.dark .lead{color:var(--mat-ink)}
