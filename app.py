@@ -166,7 +166,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.39.2"
+__version__ = "1.39.3"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -1662,6 +1662,10 @@ class GoTUI(App):
             self.move_history.pop()
         if self.move_history:
             self.move_history.pop()
+        del self.move_analysis[len(self.move_history):]
+        del self.move_winrates[len(self.move_history):]
+        if self.graph_enabled:
+            self._refresh_analysis_bar()
         self.pass_streak = 0
         self.game_over = False
         # Black always moves first, EXCEPT in a handicap game where White
@@ -2219,6 +2223,14 @@ class GoTUI(App):
         mv, visits, winrate, score = matches[0]
         wr_pct = self._winrate_to_pct(winrate)
 
+        # move_analysis/move_winrates may be shorter than move_history if
+        # auto_analyze was only just turned on mid-game - pad them, and drop
+        # anything left over from undone moves, so indices stay aligned.
+        move_idx = len(self.move_history) - 1
+        for values in (self.move_analysis, self.move_winrates):
+            del values[move_idx:]
+            values.extend([None] * (move_idx - len(values)))
+
         # Move-quality classification (KaTrain-style): compare the
         # mover's own winrate right before this move against right after
         # it. move_winrates[i-1] is already in the mover's own
@@ -2229,7 +2241,6 @@ class GoTUI(App):
         # compare against) or if the previous move has no data (e.g.
         # auto_analyze was only just turned on).
         quality_note = ""
-        move_idx = len(self.move_history) - 1
         if move_idx >= 1 and self.move_winrates[move_idx - 1] is not None:
             mover_before = self.move_winrates[move_idx - 1][1]
             mover_after = 100.0 - wr_pct
@@ -2245,13 +2256,6 @@ class GoTUI(App):
 
         extra = f", scoreLead {score}" if score else ""
         comment = f"{used_cmd}: {mv} winrate {wr_pct:.1f}% visits {visits}{extra}{quality_note}"
-        # move_analysis/move_winrates may be shorter than move_history if
-        # auto_analyze was only just turned on mid-game - pad so indices
-        # stay aligned.
-        while len(self.move_analysis) < len(self.move_history) - 1:
-            self.move_analysis.append(None)
-        while len(self.move_winrates) < len(self.move_history) - 1:
-            self.move_winrates.append(None)
         self.move_analysis.append(comment)
         self.move_winrates.append((analyze_color, wr_pct))
         if self.graph_enabled:

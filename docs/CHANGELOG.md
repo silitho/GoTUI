@@ -3,6 +3,15 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.39.3] - 2026-12-28
+
+### Fixed
+- **Crash (IndexError) when `autoanalyze` was turned on in the middle of a
+  game**: the winrate of the previous move was read before the list had been
+  filled up to the current move.
+- **`undo` left the analysis of the undone moves behind**, so the winrate
+  graph and SGF comments could be shifted afterwards.
+
 ## [1.39.2] - 2026-12-28
 
 ### Fixed
