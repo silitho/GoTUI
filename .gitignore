@@ -57,3 +57,7 @@ bernstein.yaml
 .sdd/
 .sdd/runtime/
 templates/
+
+# Planungsdokumente, nur lokal
+docs/COMPETITORS.md
+docs/Feature_request.md

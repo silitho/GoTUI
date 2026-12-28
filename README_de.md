@@ -939,8 +939,7 @@ GoTUI/
 ├── requirements.txt         die eine Python-Abhängigkeit (textual)
 ├── .gitignore
 ├── docs/
-│   ├── CHANGELOG.md
-│   └── Feature_request.md
+│   └── CHANGELOG.md
 └── testing/
     ├── mock_engine.py
     ├── mock_engine2.py
@@ -965,9 +964,6 @@ GoTUI/
 - `.gitignore` — schließt `.venv/`, Caches, zur Laufzeit erzeugte Logs/
   SGF-Exporte/Konfiguration sowie Editor-/OS-Datenmüll von der
   Versionskontrolle aus
-- `docs/Feature_request.md` — Ergebnisse des Feature-Abgleichs gegen andere
-  Go-GUIs (Sabaki, KaTrain, GoGUI, Lizzie/LizGoban, q5Go), mit
-  Lücken-Analyse und priorisierten neuen Feature-Vorschlägen
 
 **Wichtig:** `app.py` und `gtp_engine.py` gehören zusammen und müssen bei
 einem Update immer **beide** ausgetauscht werden — sonst gibt's beim Start

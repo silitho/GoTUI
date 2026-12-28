@@ -889,8 +889,7 @@ GoTUI/
 ├── requirements.txt         the one Python dependency (textual)
 ├── .gitignore
 ├── docs/
-│   ├── CHANGELOG.md
-│   └── Feature_request.md
+│   └── CHANGELOG.md
 └── testing/
     ├── mock_engine.py
     ├── mock_engine2.py
@@ -914,9 +913,6 @@ GoTUI/
   [Config file](#config-file)); copy to `~/.gotui.json` to use
 - `.gitignore` — excludes `.venv/`, caches, runtime-generated logs/SGF
   exports/config, and editor/OS cruft from version control
-- `docs/Feature_request.md` — results of comparing this app's feature set
-  against other Go GUIs (Sabaki, KaTrain, GoGUI, Lizzie/LizGoban, q5Go),
-  with gap analysis and prioritized new feature proposals
 
 **Important:** `app.py` and `gtp_engine.py` belong together and must
 **both** be replaced together when updating - otherwise you'll get a
