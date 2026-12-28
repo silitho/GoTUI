@@ -2,7 +2,7 @@
 
 *[English version](./README.md)*
 
-**Version 1.41.0** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
+**Version 1.42.0** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
 
 Eine schlanke Terminal-UI zum Go-Spielen gegen jede Engine, die das
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/) spricht:
@@ -220,19 +220,30 @@ python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
 - `livegraph` → Live-Winrate-Balken/Sparkline während `analyze` ein-/ausschalten
 - `quit` / `q` → beenden
 
-Kurzformen: `g` (= genmove, ein Zug für die aktuell am Zug befindliche
-Seite — nochmal drücken für die andere Seite), `p` (= pass), `u` (= undo),
-`n` (= new), `c` (= clear), `q` (= quit), `h` (= help), jeweils gefolgt
-von `Enter` — genau wie das ausgeschriebene Kommando, nur ein Zeichen
-statt eines ganzen Worts.
+Kurzformen, jeweils gefolgt von `Enter`, genau wie das ausgeschriebene
+Kommando:
 
-Diese Buchstaben werden beim Tippen ganz normal sichtbar ins Eingabefeld
-geschrieben (wie jeder andere Buchstabe auch) — du siehst also immer, was
-du eingegeben hast. Da `g`, `p`, `a`, `n`, `c`, `q` und `h` gleichzeitig
-gültige Brettspalten sind (z.B. `a1`, `g16`, `p5`), entscheidet die App
-erst bei `Enter`, was gemeint ist: steht nur genau dieser eine Buchstabe
-im Feld, wird die Kurzform ausgelöst; steht mehr da (eine Koordinate wie
-`g16` oder ein Wort wie `pass`), wird das ganz normal verarbeitet.
+| Kürzel | Kommando | Kürzel | Kommando |
+|---|---|---|---|
+| `p` | `pass` | `aa` | `autoanalyze` |
+| `u` | `undo` | `gr` | `graph` |
+| `g` | `genmove` | `lg` | `livegraph` |
+| `ap` | `autoplay` | `sgf` | `savesgf` / `export` |
+| `br` | `break` | `lo` | `loadsgf` / `import` |
+| `a` | `analyze` | `as` | `autosave` |
+| `n` | `new` | `rv` | `review` |
+| `c` | `clear` | `b` / `f` | `back` / `forward` |
+| `h` | `help` | `er` | `exitreview` |
+| `q` | `quit` | `sc` | `saveconfig` |
+
+`resign` und `restart` haben absichtlich keines.
+
+Die Kürzel werden beim Tippen ganz normal sichtbar ins Eingabefeld
+geschrieben. Erst bei `Enter` entscheidet die App, was gemeint ist: Ein Kürzel
+greift, wenn genau dieses im Feld steht (plus Argument nach einem Leerzeichen,
+wie in `rv 12`); eine Koordinate wie `g16` oder ein Wort wie `pass` wird normal
+verarbeitet. Auf das Leerzeichen achten: `b3` oder `f3` ist ein Zug, nicht
+„3 zurück".
 
 Ctrl+C beendet die App sofort, auch falls die Engine gerade nicht
 antwortet. Die Footer-Leiste am unteren Bildschirmrand zeigt bewusst nur

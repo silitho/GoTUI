@@ -39,7 +39,8 @@ Controls:
     "help" / "h" - toggle the help panel
     "quit" / "q" / Ctrl+C - exit
 
-Shorthand letters (type + Enter, same as the full word): g p u a n c q h.
+Shorthands (type + Enter, same as the full word): g p u a n c q h b f, and
+ap br aa gr lg sgf lo as rv er sc.
 See the in-app help panel ('h') for the full reference.
 
 After every human move the engine is automatically asked for its reply
@@ -187,7 +188,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.41.0"
+__version__ = "1.42.0"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -2681,7 +2682,7 @@ class GoTUI(App):
             self.action_restart_engine()
             return
 
-        if text.lower() == "break":
+        if text.lower() in ("br", "break"):
             self.request_autoplay_stop()
             return
 
@@ -2691,7 +2692,7 @@ class GoTUI(App):
             self.toggle_help()
             return
 
-        if text.lower() == "graph":
+        if text.lower() in ("gr", "graph"):
             # Display only, no engine call: same reasoning as for help.
             self.toggle_game_graph()
             return
@@ -2715,9 +2716,9 @@ class GoTUI(App):
         so it's safe for any branch here to block on the engine."""
         low = text.lower()
         if self.review_mode and low not in (
-            "back", "b", "forward", "f", "exitreview", "endreview", "review",
-            "help", "h", "clear", "cls", "c", "graph",
-        ) and not low.startswith(("back ", "b ", "forward ", "f ", "review ")):
+            "back", "b", "forward", "f", "exitreview", "er", "endreview", "review",
+            "rv", "help", "h", "clear", "cls", "c", "graph", "gr",
+        ) and not low.startswith(("back ", "b ", "forward ", "f ", "review ", "rv ")):
             self.log_line(
                 "[yellow]You're in review mode - use 'exitreview' first to "
                 "play, pass, or otherwise touch the live game.[/yellow]"
@@ -2737,7 +2738,7 @@ class GoTUI(App):
         if low in ("g", "genmove"):
             self.force_genmove()
             return
-        if low == "autoplay":
+        if low in ("ap", "autoplay"):
             self.start_autoplay()
             return
         if low in ("a", "analyze", "analyse"):
@@ -2746,7 +2747,7 @@ class GoTUI(App):
         if low in ("n", "new", "newgame"):
             self.new_game()
             return
-        if low == "review" or low.startswith("review "):
+        if low in ("rv", "review") or low.startswith(("review ", "rv ")):
             parts = text.split(maxsplit=1)
             ply = None
             if len(parts) > 1:
@@ -2785,15 +2786,15 @@ class GoTUI(App):
                     return
             self._review_goto(self.review_ply + step)
             return
-        if low in ("exitreview", "endreview"):
+        if low in ("er", "exitreview", "endreview"):
             self._exit_review()
             return
-        if low in ("livegraph", "live-graph"):
+        if low in ("lg", "livegraph", "live-graph"):
             self.live_graph_enabled = not self.live_graph_enabled
             state = "on" if self.live_graph_enabled else "off"
             self.log_line(f"[dim]Live analysis graph turned {state}.[/dim]")
             return
-        if low in ("autoanalyze", "auto-analyze"):
+        if low in ("aa", "autoanalyze", "auto-analyze"):
             self.auto_analyze = not self.auto_analyze
             state = "on" if self.auto_analyze else "off"
             self.log_line(
@@ -2802,10 +2803,10 @@ class GoTUI(App):
                 f"attached to moves in the SGF export.[/dim]"
             )
             return
-        if low == "graph":
+        if low in ("gr", "graph"):
             self.toggle_game_graph()
             return
-        if low == "autosave":
+        if low in ("as", "autosave"):
             self.autosave = not self.autosave
             state = "on" if self.autosave else "off"
             self.log_line(
@@ -2813,16 +2814,16 @@ class GoTUI(App):
                 + (f" (writing to '{self.autosave_file}' after every move).[/dim]" if self.autosave else ".[/dim]")
             )
             return
-        if low in ("export", "savesgf") or low.startswith(("export ", "savesgf ")):
+        if low in ("sgf", "export", "savesgf") or low.startswith(("sgf ", "export ", "savesgf ")):
             parts = text.split(maxsplit=1)
             filename = parts[1].strip() if len(parts) > 1 else None
             self.export_sgf(filename)
             return
-        if low.startswith(("loadsgf ", "import ")):
+        if low.startswith(("lo ", "loadsgf ", "import ")):
             filename = text.split(maxsplit=1)[1].strip()
             self.load_sgf(filename)
             return
-        if low in ("loadsgf", "import"):
+        if low in ("lo", "loadsgf", "import"):
             self.log_line("[yellow]Usage: loadsgf <filename.sgf> (or: import <filename.sgf>)[/yellow]")
             return
         if low.startswith("set "):
@@ -2832,7 +2833,7 @@ class GoTUI(App):
                 return
             self.set_setting(parts[1], parts[2])
             return
-        if low == "saveconfig" or low.startswith("saveconfig "):
+        if low in ("sc", "saveconfig") or low.startswith(("saveconfig ", "sc ")):
             parts = text.split(maxsplit=1)
             filename = parts[1].strip() if len(parts) > 1 else None
             self.save_config(filename)
@@ -2933,33 +2934,33 @@ In-app commands (type into the input field + Enter):
   undo  (u)         undo the last exchange
   resign [b|w]      resign the game (no shortcut, on purpose); in spectator mode, specify which side
   genmove  (g)      play one move for whoever is to move (press again for the other side)
-  autoplay          repeatedly genmove until the game ends or 'break' stops it
-  break             stop a running autoplay after the current move finishes
+  autoplay (ap)     repeatedly genmove until the game ends or 'break' stops it
+  break    (br)     stop a running autoplay after the current move finishes
   analyze  (a)      short position analysis (KataGo, Leela Zero, Pachi)
-  autoanalyze       toggle silent analysis after every move, saved as SGF comments; flags costly moves (Blunder/Mistake/Inaccuracy)
-  graph             toggle the whole-game winrate graph, right-aligned in the analysis bar
+  autoanalyze (aa)  toggle silent analysis after every move, saved as SGF comments; flags costly moves (Blunder/Mistake/Inaccuracy)
+  graph    (gr)     toggle the whole-game winrate graph, right-aligned in the analysis bar
   new / newgame (n) start a fresh game (board + clock reset)
   restart           restart the engine process (e.g. after a crash), replaying the game so far (not a new game)
-  savesgf/export [f]     save the game so far as an SGF file
-  loadsgf/import <file>  load an SGF file and replay it (resume or step through)
-  autosave          toggle saving the game to a fixed file after every move
-  review [n]        enter review mode at move n (default: latest), non-destructively
-  back/forward [n]  step n plies back/forward in review mode (default: 1)
-  exitreview        leave review mode, back to live play
+  savesgf/export/sgf [f] save the game so far as an SGF file
+  loadsgf/import/lo <file> load an SGF file and replay it (resume or step through)
+  autosave (as)     toggle saving the game to a fixed file after every move
+  review [n] (rv)   enter review mode at move n (default: latest), non-destructively
+  back/forward [n] (b/f)  step n plies back/forward in review mode (default: 1)
+  exitreview (er)   leave review mode, back to live play
   /<gtp-command>    send a raw GTP command, e.g. /showboard, /final_score
 
   clear / cls  (c)  clear the log panel
   set <key> <val>   change a setting for the next game, e.g. 'set size 19'
-  saveconfig        save current settings as defaults for next launch
+  saveconfig (sc)   save current settings as defaults for next launch
   saveconfig --profile <name>  save them as a named profile (start with --profile <name>)
-  livegraph         toggle the live winrate bar/sparkline shown during analyze
+  livegraph (lg)    toggle the live winrate bar/sparkline shown during analyze
   help  (h)         toggle the help panel
   quit  (q)         exit (Ctrl+C always works too, even if the engine hangs)
 
-Shorthand letters (g p u a n c q h) type visibly like any other character;
-whether a submitted single letter counts as the shorthand or as the start
-of a coordinate/word is decided once you press Enter and the app can see
-the whole input - see the in-app help panel ('h') for more detail.
+Shorthands (g p u a n c q h b f, ap br aa gr lg sgf lo as rv er sc) type
+visibly like any other text; whether it counts as a shorthand or as the start
+of a coordinate/word is decided once you press Enter and the app can see the
+whole input - see the in-app help panel ('h') for more detail.
 
 Examples:
   # Basic game against Pachi, playing Black on a 9x9 board

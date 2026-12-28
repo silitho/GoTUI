@@ -2,7 +2,7 @@
 
 *[Deutsche Version](./README_de.md)*
 
-**Version 1.41.0** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
+**Version 1.42.0** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
 
 A lightweight terminal UI for playing Go against any engine that speaks the
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/): Pachi,
@@ -217,19 +217,28 @@ python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
 - `livegraph` → toggle the live winrate bar/sparkline shown during `analyze`
 - `quit` / `q` → exit
 
-Shorthand: `g` (= genmove, one move for whoever's turn it is - press it
-again for the other side), `p` (= pass), `u` (= undo), `n` (= new),
-`c` (= clear), `q` (= quit), `h` (= help), each followed by `Enter` —
-exactly like the full word command, just one character instead of a
-whole word.
+Shorthands, each followed by `Enter`, exactly like the full word:
 
-These letters type visibly into the input field like any other character -
-you always see what you've typed. Since `g`, `p`, `a`, `n`, `c`, `q` and
-`h` are also valid board columns (e.g. `a1`, `g16`, `p5`), the app only
-decides what you meant once you press `Enter`: if the field contains
-exactly that one letter, it fires the shorthand; if it contains more (a
-coordinate like `g16`, or a word like `pass`), that's handled normally
-instead.
+| Shorthand | Command | Shorthand | Command |
+|---|---|---|---|
+| `p` | `pass` | `aa` | `autoanalyze` |
+| `u` | `undo` | `gr` | `graph` |
+| `g` | `genmove` | `lg` | `livegraph` |
+| `ap` | `autoplay` | `sgf` | `savesgf` / `export` |
+| `br` | `break` | `lo` | `loadsgf` / `import` |
+| `a` | `analyze` | `as` | `autosave` |
+| `n` | `new` | `rv` | `review` |
+| `c` | `clear` | `b` / `f` | `back` / `forward` |
+| `h` | `help` | `er` | `exitreview` |
+| `q` | `quit` | `sc` | `saveconfig` |
+
+`resign` and `restart` deliberately have none.
+
+They type visibly into the input field like any other text. The app only
+decides what you meant once you press `Enter`: a shorthand fires when the
+field contains exactly that (plus its argument, after a space, as in `rv 12`),
+while a coordinate like `g16` or a word like `pass` is handled normally. Mind
+the space: `b3` or `f3` is a move, not "back 3".
 
 `Ctrl+C` quits immediately, even if the engine isn't responding. The
 Footer bar at the bottom of the screen deliberately only shows "Quit" -

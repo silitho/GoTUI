@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.42.0] - 2026-12-28
+
+### Added
+- **Shorthands for more commands**: `ap` autoplay, `br` break, `aa`
+  autoanalyze, `gr` graph, `lg` livegraph, `sgf` savesgf, `lo` loadsgf, `as`
+  autosave, `rv` review, `er` exitreview, `sc` saveconfig. The help now also
+  lists `b` / `f` for back / forward.
+
 ## [1.41.0] - 2026-12-28
 
 ### Added
