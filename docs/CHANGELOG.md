@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.39.1] - 2026-12-28
+
+### Fixed
+- **Star points on the graphic board looked like crosses**: they are now
+  drawn as dots.
+
 ## [1.39.0] - 2026-12-28
 
 ### Added

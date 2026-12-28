@@ -24,6 +24,7 @@ _CELL_RE = re.compile(r"[ (]*([XO.+@])[)1-9]?")
 
 WOOD = "#b58a50"
 LINE = "#4a3218"
+STAR = "●"  # hoshi, drawn in the line colour and smaller than a stone
 BLACK = "#000000"
 WHITE = "#ffffff"
 # The last stone played keeps a hint of its own colour: dark red is Black's,
@@ -145,7 +146,7 @@ def render(text: str, last_move: str | None = None) -> Text | None:
         # it close to centred, and the blank gives it room on the right.
         for x, cell in enumerate(row):
             if cell == ".":
-                glyph = "╋" if (x, y) in stars else _grid_char(x, y, size)
+                glyph = STAR if (x, y) in stars else _grid_char(x, y, size)
                 out.append(("─" if x else " ") + glyph, f"{LINE} on {WOOD}")
             else:
                 last = (x, y) == (mark_x, mark_y)
