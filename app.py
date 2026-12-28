@@ -166,7 +166,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.39.3"
+__version__ = "1.39.4"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -2581,6 +2581,12 @@ class GoTUI(App):
 
         if text.lower() == "break":
             self.request_autoplay_stop()
+            return
+
+        if text.lower() in ("h", "help"):
+            # Only shows/hides a panel, so it must not be rejected as "busy"
+            # while the engine thinks or autoplay runs.
+            self.toggle_help()
             return
 
         # Everything else may call the engine and block for a while -

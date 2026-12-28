@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.39.4] - 2026-12-28
+
+### Changed
+- **`h` / `help` works while the engine is busy**, including during
+  `autoplay`, instead of answering "Engine is still busy".
+
 ## [1.39.3] - 2026-12-28
 
 ### Fixed
