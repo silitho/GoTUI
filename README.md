@@ -154,7 +154,7 @@ Options:
 | `--genmove-timeout` | 0 (off)      | give up on a single `genmove` after N seconds instead of waiting forever (see [Recovering from a stuck engine](#recovering-from-a-stuck-engine)) |
 | `--autoplay-auto-restart` | off    | if the engine fails (crash/timeout) during `autoplay`, restart it and keep the game going instead of stopping (see [Autoplay](#autoplay)) |
 | `--color`           | b            | your color (`b` or `w`)                          |
-| `--board`           | classic      | `classic` shows the engine's `showboard` text, `graphic` draws a wooden board with grid lines, round stones and the last move highlighted (understands GNU Go, Pachi, KataGo and Leela Zero; otherwise the text is shown) |
+| `--board`           | classic      | `classic` shows the engine's `showboard` text, `graphic` draws a wooden board with grid lines, round stones and the last move highlighted (red stone and red coordinates: dark red is Black, salmon is White) (understands GNU Go, Pachi, KataGo and Leela Zero; otherwise the text is shown) |
 | `--log-file`        | gotui.log    | file to append a plain-text copy of the whole log panel to (your input, GoTUI's own messages, and the raw GTP exchange - empty string = disabled) |
 | `--main-time`       | 0 (off)      | main time per side, in seconds                   |
 | `--time-system`     | japanese     | `japanese`, `canadian`, or `fischer` (see [Time control](#time-control)) |

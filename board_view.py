@@ -23,10 +23,14 @@ _ROW_START_RE = re.compile(r"^\s*(\d+)\s*\|?")
 _CELL_RE = re.compile(r"[ (]*([XO.+@])[)1-9]?")
 
 WOOD = "#b58a50"
-LAST_MOVE_BG = "#e6c985"
 LINE = "#4a3218"
 BLACK = "#000000"
 WHITE = "#ffffff"
+# The last stone played keeps a hint of its own colour: dark red is Black's,
+# salmon is White's. Its coordinates are labelled in MARK_LABEL.
+LAST_BLACK = "#a01810"
+LAST_WHITE = "#ff8a70"
+MARK_LABEL = "bold #ff5a4a"
 
 
 def parse(text: str) -> tuple[list[list[str]], list[str]] | None:
@@ -89,9 +93,27 @@ def _grid_char(x: int, y: int, size: int) -> str:
     return "├" if left else "┤" if right else "┼"
 
 
+def _find(move: str | None, rows: list[list[str]]) -> tuple[int, int] | None:
+    """(column, row from the top) of the stone at GTP coordinate `move`, or
+    None for "pass", no move, or a point without a stone."""
+    size = len(rows)
+    for y, row in enumerate(rows):
+        for x, cell in enumerate(row):
+            if cell != "." and move == f"{_LETTERS[x]}{size - y}":
+                return x, y
+    return None
+
+
+def _append_letters(out: Text, size: int, marked: int | None) -> None:
+    out.append("   ", "dim")
+    for x in range(size):
+        out.append(" ")
+        out.append(_LETTERS[x], MARK_LABEL if x == marked else "dim")
+
+
 def render(text: str, last_move: str | None = None) -> Text | None:
     """Draw the board found in `showboard` output `text`, highlighting
-    `last_move` (a GTP coordinate such as "D4"; "pass" or None highlight
+    the stone at `last_move` (a GTP coordinate such as "D4"; "pass" or None highlight
     nothing). Returns None if the text can't be read - see `parse()`."""
     parsed = parse(text)
     if parsed is None:
@@ -99,12 +121,15 @@ def render(text: str, last_move: str | None = None) -> Text | None:
     rows, info = parsed
     size = len(rows)
     stars = _star_points(size)
-    letters = " ".join(_LETTERS[:size])
+    mark_x, mark_y = _find(last_move, rows) or (None, None)
     out = Text(no_wrap=True)
-    out.append(f"    {letters}\n", "dim")
+    _append_letters(out, size, mark_x)
+    out.append("\n")
     for y, row in enumerate(rows):
         number = size - y
-        out.append(f"{number:>2} ", "dim")
+        label = MARK_LABEL if y == mark_y else "dim"
+        out.append(f"{number:>2}", label)
+        out.append(" ")
         # Every point is two columns wide: the line coming from the left, then
         # the crossing. A stone takes both, because most fonts draw the big
         # circle wider than one column: starting it left of the crossing keeps
@@ -114,12 +139,17 @@ def render(text: str, last_move: str | None = None) -> Text | None:
                 glyph = "╋" if (x, y) in stars else _grid_char(x, y, size)
                 out.append(("─" if x else " ") + glyph, f"{LINE} on {WOOD}")
             else:
-                marked = last_move == f"{_LETTERS[x]}{number}"
-                back = LAST_MOVE_BG if marked else WOOD
-                out.append("⬤ ", f"{BLACK if cell == 'X' else WHITE} on {back}")
+                last = (x, y) == (mark_x, mark_y)
+                if cell == "X":
+                    color = LAST_BLACK if last else BLACK
+                else:
+                    color = LAST_WHITE if last else WHITE
+                out.append("⬤ ", f"{color} on {WOOD}")
         out.append(" ", f"on {WOOD}")
-        out.append(f" {number}\n", "dim")
-    out.append(f"    {letters}", "dim")
+        out.append(" ")
+        out.append(f"{number}", label)
+        out.append("\n")
+    _append_letters(out, size, mark_x)
     for line in info:
         out.append(f"\n{line}", "dim")
     return out

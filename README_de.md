@@ -157,7 +157,7 @@ Optionen:
 | `--genmove-timeout` | 0 (aus)      | Wartezeit auf einen einzelnen `genmove` in Sekunden, statt unbegrenzt zu warten (siehe [Umgang mit hängender Engine](#umgang-mit-hängender-engine)) |
 | `--autoplay-auto-restart` | aus    | wenn die Engine während `autoplay` versagt (Absturz/Timeout), neu starten und die Partie fortsetzen statt zu stoppen (siehe [Autoplay](#autoplay)) |
 | `--color`           | b            | deine Farbe (`b` oder `w`)                       |
-| `--board`           | classic      | `classic` zeigt den `showboard`-Text der Engine, `graphic` zeichnet ein Holzbrett mit Gitterlinien, runden Steinen und markiertem letztem Zug (auch `klassisch`/`grafisch`; liest GNU Go, Pachi, KataGo und Leela Zero, sonst erscheint der Text) |
+| `--board`           | classic      | `classic` zeigt den `showboard`-Text der Engine, `graphic` zeichnet ein Holzbrett mit Gitterlinien, runden Steinen und markiertem letztem Zug (roter Stein und rote Koordinaten: dunkelrot ist Schwarz, lachsrot Weiß) (auch `klassisch`/`grafisch`; liest GNU Go, Pachi, KataGo und Leela Zero, sonst erscheint der Text) |
 | `--log-file`        | gotui.log    | Datei, in die eine Klartext-Kopie des kompletten Log-Panels (Eingaben, Meldungen, GTP-Verkehr) angehängt wird (leerer String = deaktiviert) |
 | `--main-time`       | 0 (aus)      | Grundbedenkzeit pro Seite in Sekunden            |
 | `--time-system`     | japanese     | `japanese`, `canadian` oder `fischer` (siehe [Zeitkontrolle](#zeitkontrolle)) |
