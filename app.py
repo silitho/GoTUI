@@ -18,6 +18,8 @@ Controls:
     "resign" [b|w] - resign the game; in spectator mode, specify which side
     "analyze"  - run a short position analysis (KataGo/Leela-Zero style engines)
     "analyze" avoid|allow <points> - analyze without / only these next moves (KataGo)
+    "analyze" on|off - keep analyzing until switched off
+    "pv" [a-e] - show the expected sequence after that candidate; "pv" removes it
     "comment" [text|-] - comment of the last (or reviewed) move
     "var" <n> - in review mode: follow another variation
     "guess" <file> [b|w] - replay a game, guessing each move
@@ -36,7 +38,9 @@ Controls:
     "break"    - stop a running autoplay after the current move finishes
     "autoanalyze" - toggle silent analysis after every move, saved as SGF comments;
                     also flags costly moves (Blunder/Mistake/Inaccuracy)
-    "graph" - toggle the whole-game winrate graph, right-aligned in the analysis bar
+    "graph" - toggle the whole-game graph under the board
+    "graph winrate" / "graph score" - show the winrate or the score lead there
+    "heat" - coloured fields with the points lost instead of the letters of "analyze"
     "new" / "newgame" - reset the board and start a fresh game (same engine session)
     "restart"  - kill and restart the engine process (e.g. if it crashed),
                  replaying the game so far into the fresh process (not a new game)
@@ -223,7 +227,7 @@ __version__ = "1.56.2"
 # assume this exact interface version. If gtp_engine.py wasn't updated
 # alongside app.py, calls would fail deep inside some worker thread with a
 # confusing raw TypeError/AttributeError - check it up front instead.
-_REQUIRED_GTP_ENGINE_API_VERSION = 5
+_REQUIRED_GTP_ENGINE_API_VERSION = 6
 if _GTP_ENGINE_API_VERSION != _REQUIRED_GTP_ENGINE_API_VERSION:
     raise SystemExit(
         f"app.py and gtp_engine.py are out of sync: app.py needs "
@@ -239,6 +243,8 @@ COORD_RE = re.compile(r"^[A-HJ-Za-hj-z](?:[1-9]|1[0-9]|2[0-5])$")
 # current KataGo sends "visits N edgeVisits N utility X winrate Y ..." - so
 # those are skipped, without running on into the next candidate.
 _SKIP = r"(?: (?!info |pv )\S+ \S+)*?"
+#: The sequence an engine expects after a candidate move.
+_PV_RE = re.compile(r" pv ((?:(?:[A-HJ-Za-hj-z]\d{1,2}|pass)(?: |$))+)", re.IGNORECASE)
 #: The mark 'autoanalyze' and --batch-review put into a move's comment.
 _MARKED_RE = re.compile(r"\[(Inaccuracy|Mistake|Blunder), -")
 
@@ -565,7 +571,15 @@ class GoTUI(
         self._engine_played_for_human = False
         self.new_game_id()
         #: (moves it belongs to, {coordinate: letter}) of the last 'analyze'.
-        self._candidates: tuple[tuple, dict[str, str]] | None = None
+        #: (moves played, letter per point, heatmap field per point) of the
+        #: last 'analyze', shown while that position is on the board
+        self._candidates: tuple[tuple, dict[str, str], dict[str, tuple[str, str]]] | None = None
+        #: 'heat': coloured fields instead of the letters
+        self.heat_enabled = False
+        #: (moves played, colour to move, sequence per letter) of the last
+        #: analysis, and the (moves played, colour, sequence) 'pv' has on the board
+        self._variations: tuple[tuple, str, dict[str, list[str]]] | None = None
+        self._variation: tuple[tuple, str, list[str]] | None = None
         #: (ply, coordinate) of a blunder the human may want to take back.
         self._blunder: tuple[int, str] | None = None
         #: How many of the latest moves carry their number on the board.
@@ -607,6 +621,12 @@ class GoTUI(
         # the request/response interleaving and corrupting game state
         # (e.g. side_to_move getting stuck forever).
         self._engine_lock = threading.Lock()
+        #: 'analyze on': search on while nothing else needs the engine.
+        #: That search holds the engine lock; `_live_stop` (set while it
+        #: runs, both under `_live_mutex`) makes it hand the lock over.
+        self.live_analysis = False
+        self._live_stop: threading.Event | None = None
+        self._live_mutex = threading.Lock()
         self.side_to_move = "B"  # Black always moves first in Go
         self.move_history: list[tuple[str, str]] = []
         self.game_result: str | None = None
@@ -677,6 +697,8 @@ class GoTUI(
         #: toggle that keeps updating as auto_analyze collects more data,
         #: until 'graph' is typed again to turn it off.
         self.graph_enabled = graph
+        #: what 'graph' draws: "winrate" or "score" (never both)
+        self.graph_kind = "winrate"
         #: The left-hand (live per-analysis) portion of the analysis bar
         #: text, tracked separately so it can be recombined with the
         #: right-aligned whole-game graph whenever either one changes.
@@ -695,13 +717,14 @@ class GoTUI(
         #: comments on export.
         self.move_analysis: list[str | None] = []
         #: Parallel to move_history/move_analysis - move_winrates[i] is
-        #: either None or (color, winrate_pct), where `color` is whichever
+        #: either None or (color, winrate_pct, score_lead), where `color` is whichever
         #: side the winrate was computed FOR (self.side_to_move at the
         #: time, i.e. the side about to move after move_history[i]). This
         #: ALTERNATES color every entry, since whoever's turn it becomes
         #: alternates every move - `graph` normalizes all of these to one
         #: consistent perspective (Black's) before charting them.
-        self.move_winrates: list[tuple[str, float] | None] = []
+        #: score_lead is None if the engine reports none (only KataGo does).
+        self.move_winrates: list[tuple | None] = []
         #: Non-destructive move-by-move review, using a completely
         #: separate, throwaway engine instance so the live game's own
         #: engine/state is never touched. See _enter_review().
@@ -860,7 +883,13 @@ class GoTUI(
         genmove round, an analysis, ...) with exclusive access to the
         engine. If another such operation is still in flight, refuse
         instead of letting two threads race on the same engine pipe."""
-        if not self._engine_lock.acquire(blocking=False):
+        with self._live_mutex:
+            acquired = self._engine_lock.acquire(blocking=False)
+            live = self._live_stop
+        if not acquired and live is not None:
+            live.set()
+            acquired = self._engine_lock.acquire(timeout=15.0)
+        if not acquired:
             self.log_line(
                 "[yellow]Engine is still busy with the previous action — please wait a moment and try again.[/yellow]"
             )
@@ -872,6 +901,122 @@ class GoTUI(
                 self.log_line(f"[bold red]engine error:[/bold red] {escape(str(exc))}")
         finally:
             self._engine_lock.release()
+            self._start_live_analysis()
+
+    # -- continuous analysis ('analyze on') -----------------------------
+
+    #: centiseconds between two reports, at least; the board needs no more
+    LIVE_INTERVAL = 50
+
+    def switch_live_analysis(self, on: bool) -> None:
+        """'analyze on' / 'analyze off'. Called with the engine lock held, so
+        the search itself starts when that operation is done."""
+        self.live_analysis = on
+        self._cannot_analyze.clear()
+        self.log_line(
+            "[dim]Continuous analysis on - it runs until 'analyze off'.[/dim]"
+            if on else "[dim]Continuous analysis off.[/dim]"
+        )
+        self._ui(self._draw_panels)
+
+    def _stop_live_analysis(self) -> None:
+        with self._live_mutex:
+            if self._live_stop is not None:
+                self._live_stop.set()
+
+    def _start_live_analysis(self) -> None:
+        if self.live_analysis and not self._quitting:
+            self._ui(self.run_worker, self._run_live_analysis, thread=True, group="live")
+
+    def _run_live_analysis(self) -> None:
+        with self._live_mutex:
+            if (
+                not self.live_analysis or self._quitting or self.game_over
+                or self.review_mode or self.guess is not None
+                or not self._engine_lock.acquire(blocking=False)
+            ):
+                return
+            stop = self._live_stop = threading.Event()
+        started = time.monotonic()
+        try:
+            self._search_live(stop)
+        except EngineError as exc:
+            if not self._quitting and not stop.is_set():
+                self.live_analysis = False
+                self.log_line(f"[bold red]analysis failed:[/bold red] {escape(str(exc))}")
+        finally:
+            if not self._quitting:
+                self._ui(self._show_live, None, "", "")
+            with self._live_mutex:
+                self._live_stop = None
+                self._engine_lock.release()
+        if not stop.is_set() and self.live_analysis:
+            if time.monotonic() - started > 1.0:
+                self._start_live_analysis()  # the engine ended the search
+            else:
+                self.live_analysis = False
+                self.log_line("[yellow]The engine stops analyzing at once - continuous analysis off.[/yellow]")
+                self._ui(self._draw_panels)
+
+    def _search_live(self, stop: threading.Event) -> None:
+        color = self.side_to_move
+        engine = self._engine_for(color)
+        history = tuple(self.move_history)
+        shown = [0.0]
+
+        def on_info(line: str) -> None:
+            if _INFO_RE.search(line) and not stop.is_set() and time.monotonic() - shown[0] >= 0.5:
+                shown[0] = time.monotonic()
+                self._ui(self._show_live, history, color, line)
+
+        commands = [self.analyze_cmd]
+        commands += [name for name in self.KNOWN_ANALYZE_CMDS if name != self.analyze_cmd]
+        interval = max(self.analyze_interval, self.LIVE_INTERVAL)
+        for name in commands:
+            _, supported, _ = engine.stream_analyze(
+                f"{name} {color} {interval}", 3600.0, follow_up="showboard",
+                on_info=on_info, stop=stop,
+            )
+            if supported:
+                self.analyze_cmd = name
+                return
+        self.live_analysis = False
+        self.log_line("[yellow]This engine can't analyze - continuous analysis off.[/yellow]")
+        self._ui(self._draw_panels)
+
+    def _show_live(self, history: tuple | None, color: str, info: str) -> None:
+        """Put the latest report on the board and in one line under it; with
+        `history` None, take the line away again. Main thread only."""
+        if history is None:
+            self._analysis_left_text = ""
+            self._draw_panels()
+            return
+        matches = _INFO_RE.findall(info)
+        if not self.live_analysis or self.review_mode or history != tuple(self.move_history):
+            return
+        letters = dict(zip((match[0].upper() for match in matches[:5]), "ABCDE"))
+        self._candidates = (history, letters, self._heat_fields(matches))
+        self._remember_variations(history, color, info, letters)
+        try:
+            width = self.query_one("#board").content_region.width
+        except NoMatches:
+            return
+        line = f"{self._color_name(color)} to play:"
+        for number, (move, _, winrate, score) in enumerate(matches[:3]):
+            entry = f"{move} {self._winrate_to_pct(winrate):.0f}%"
+            if move.upper() in letters:
+                entry = f"{letters[move.upper()]} {entry}"
+            if score:
+                entry += " " + panels.score_text(float(score) if color == "B" else -float(score))
+            entry = (" · " if number else " ") + entry
+            if number and len(line) + len(entry) > width:
+                break
+            line += entry
+        self._analysis_left_text = escape(line)
+        if self._graphic_board() and self._last_board_text:
+            self._update_board_widget(self._last_board_text)
+        else:
+            self._draw_panels()
 
     def gtp(
         self,
@@ -1078,15 +1223,23 @@ class GoTUI(
             if self.move_numbers:
                 first = max(0, len(history) - self.move_numbers)
                 numbers = {coord: i + 1 for i, (_, coord) in enumerate(history) if i >= first}
-            letters = None
+            letters = heat = variation = None
             if (
+                not self.review_mode and self._variation is not None
+                and self._variation[0] == tuple(self.move_history)
+            ):
+                variation = self._variation_marks(*self._variation[1:])
+            elif (
                 not self.review_mode and self._candidates is not None
                 and self._candidates[0] == tuple(self.move_history)
             ):
-                letters = self._candidates[1]
+                if self.heat_enabled and self._candidates[2]:
+                    heat = self._candidates[2]
+                else:
+                    letters = self._candidates[1]
             elif self.review_mode and self.guess is None:
                 letters = self._variation_labels()
-            drawn = board_view.render(board_text, last_move, ownership, numbers, letters)
+            drawn = board_view.render(board_text, last_move, ownership, numbers, letters, heat, variation)
             if drawn is not None:
                 self._drawn_size = len(board_view.parse(board_text)[0])
             self._board_drawing = drawn or RichText(board_text)
@@ -1388,6 +1541,7 @@ class GoTUI(
         briefly for that release before running the actual restart logic
         under the lock as normal."""
         self.log_line("[yellow]Killing engine process(es) (unblocks anything stuck)...[/yellow]")
+        self._stop_live_analysis()
         self.engine.kill()
         if self.engine2 is not None:
             self.engine2.kill()
@@ -1412,6 +1566,7 @@ class GoTUI(
             self.restart_engine()
         finally:
             self._engine_lock.release()
+            self._start_live_analysis()
 
     def restart_engine(self, preserve_game: bool = True) -> None:
         """Kill the current engine process(es) (in case still alive after
@@ -2982,7 +3137,7 @@ class GoTUI(
         extra = f", scoreLead {score}" if score else ""
         comment = f"{used_cmd}: {mv} winrate {wr_pct:.1f}% visits {visits}{extra}{quality_note}"
         self.move_analysis.append(comment)
-        self.move_winrates.append((analyze_color, wr_pct))
+        self.move_winrates.append((analyze_color, wr_pct, float(score) if score else None))
         if self.graph_enabled:
             self._refresh_analysis_bar()
 
@@ -3398,11 +3553,18 @@ class GoTUI(
                 f"[yellow]No analysis output from '{escape(str(self.analyze_cmd))}'.[/yellow]"
             )
         else:
-            self._candidates = None
-            if self._graphic_board():
-                moves = [m[0].upper() for m in _INFO_RE.findall(info_lines[-1])[:5]]
-                self._candidates = (
-                    tuple(self.move_history), dict(zip(moves, "ABCDE")),
+            self._variation = None
+            moves = [m[0].upper() for m in _INFO_RE.findall(info_lines[-1])[:5]]
+            letters = dict(zip(moves, "ABCDE"))
+            self._candidates = (
+                tuple(self.move_history), letters,
+                self._heat_fields(_INFO_RE.findall(info_lines[-1])),
+            )
+            self._remember_variations(tuple(self.move_history), analyze_color, info_lines[-1], letters)
+            if self.heat_enabled and not self._candidates[2]:
+                self.log_line(
+                    "[yellow]The heatmap needs an engine that reports the score "
+                    "(KataGo).[/yellow]"
                 )
             self.log_line(self._format_analysis(info_lines[-1]))
             if restriction:
@@ -3503,11 +3665,113 @@ class GoTUI(
             wr if color == "B" else 100.0 - wr
             for entry in self.move_winrates
             if entry is not None
-            for color, wr in [entry]
+            for color, wr, *_ in [entry]
         ]
 
+    def _black_perspective_scores(self) -> list[float]:
+        """Like `_black_perspective_winrates`, for the score lead."""
+        return [
+            score if color == "B" else -score
+            for entry in self.move_winrates
+            if entry is not None
+            for color, _, score in [entry]
+            if score is not None
+        ]
+
+    #: (points lost up to here, field colour) of the heatmap
+    HEAT_COLORS = (
+        (0, "#1e7d32"), (1, "#4f8f2a"), (2, "#8a9a1e"),
+        (4, "#c79a12"), (7, "#cf6a14"),
+    )
+    HEAT_WORST = "#b83227"
+    HEAT_MOVES = 8
+
+    def _heat_fields(self, matches: list[tuple]) -> dict[str, tuple[str, str]]:
+        """(mark, colour) per candidate of an analysis: a star on the best
+        move, else the points it loses against that ("+" from ten on). Empty
+        without score leads."""
+        if not matches or not matches[0][3]:
+            return {}
+        best = float(matches[0][3])
+        fields: dict[str, tuple[str, str]] = {}
+        for number, (move, _, _, score) in enumerate(matches[:self.HEAT_MOVES]):
+            if move.lower() == "pass" or not score:
+                continue
+            loss = max(0, round(best - float(score)))
+            color = next((c for upto, c in self.HEAT_COLORS if loss <= upto), self.HEAT_WORST)
+            mark = "★" if number == 0 else str(loss) if loss < 10 else "+"
+            fields[move.upper()] = (mark, color)
+        return fields
+
+    PV_MOVES = 10
+
+    def _principal_variations(self, line: str) -> dict[str, list[str]]:
+        """Candidate move -> the sequence the engine expects, starting with it."""
+        found = {}
+        for part in line.split("info ")[1:]:
+            candidate, sequence = _INFO_RE.match(part), _PV_RE.search(part)
+            if candidate and sequence:
+                found[candidate[1].upper()] = sequence[1].upper().split()[:self.PV_MOVES]
+        return found
+
+    def _remember_variations(self, history: tuple, color: str, line: str,
+                             letters: dict[str, str]) -> None:
+        sequences = self._principal_variations(line)
+        self._variations = (
+            history, color,
+            {letter: sequences[move] for move, letter in letters.items() if move in sequences},
+        )
+
+    def _variation_marks(self, color: str, moves: list[str]) -> dict[str, tuple[int, str]]:
+        """Where 'pv' puts which number; the first move on a point counts."""
+        marks: dict[str, tuple[int, str]] = {}
+        for number, move in enumerate(moves, 1):
+            if move != "PASS":
+                marks.setdefault(move, (number, color if number % 2 else ("W" if color == "B" else "B")))
+        return marks
+
+    def show_variation(self, letter: str | None) -> None:
+        """'pv <letter>': the expected sequence after that candidate, numbered
+        on the graphic board and written to the log. 'pv' alone removes it."""
+        if letter is None:
+            self._variation = None
+        else:
+            history, color, sequences = self._variations or ((), "", {})
+            moves = sequences.get(letter.upper())
+            if moves is None or history != tuple(self.move_history):
+                self.log_line(
+                    "[yellow]No sequence for that letter - 'analyze' first (A to E, "
+                    "KataGo and Leela Zero).[/yellow]"
+                )
+                return
+            self._variation = (history, color, moves)
+            numbered = " ".join(f"{number} {move}" for number, move in enumerate(moves, 1))
+            self.log_line(f"Variation {letter.upper()} ({self._color_name(color)} first): {numbered}")
+        if self._graphic_board():
+            self.refresh_board()
+
+    def toggle_heat(self) -> None:
+        """The 'heat' command: coloured fields instead of the letters."""
+        self.heat_enabled = not self.heat_enabled
+        where = "on the board and in the log" if self._graphic_board() else "in the log"
+        self.log_line(
+            f"[dim]Heatmap turned {'on' if self.heat_enabled else 'off'}. It shows with "
+            f"'analyze' {where}: ★ best move, digit = points lost.[/dim]"
+        )
+        if self._graphic_board():
+            self.refresh_board()
+
+    def show_graph(self, kind: str) -> None:
+        """'graph winrate' / 'graph score': switch on that graph."""
+        self.graph_kind = kind
+        self.graph_enabled = True
+        self.log_line(
+            f"[dim]Showing the {kind} graph (needs 'autoanalyze' to have data).[/dim]"
+        )
+        self._refresh_analysis_bar()
+
     def toggle_game_graph(self) -> None:
-        """The 'graph' command: toggle the whole-game winrate graph,
+        """The 'graph' command: toggle the whole-game winrate or score graph,
         shown under the board - unlike `livegraph`
         (which only matters during an active `analyze`), this is a
         persistent toggle that keeps updating as `auto_analyze` collects
@@ -3516,7 +3780,7 @@ class GoTUI(
         self.graph_enabled = not self.graph_enabled
         state = "on" if self.graph_enabled else "off"
         self.log_line(
-            f"[dim]Whole-game winrate graph turned {state} "
+            f"[dim]Whole-game {self.graph_kind} graph turned {state} "
             f"(shown under the board; needs "
             f"'autoanalyze' to have data to show).[/dim]"
         )
@@ -3531,11 +3795,18 @@ class GoTUI(
             return f"[dim]{escape(line)}[/dim]"
         rows = []
         lettered = self._candidates[1] if self._candidates is not None else {}
-        for mv, visits, winrate, score in matches[:5]:
+        heat = self._candidates[2] if self._candidates is not None and self.heat_enabled else {}
+        sequences = self._principal_variations(line)
+        for mv, visits, winrate, score in matches[:self.HEAT_MOVES if heat else 5]:
             wr_pct = self._winrate_to_pct(winrate)
             extra = f", scoreLead {score}" if score else ""
             letter = f"{lettered[mv.upper()]}  " if mv.upper() in lettered else ""
+            if heat:
+                field = heat.get(mv.upper())
+                letter = f"[bold #ffffff on {field[1]}]{field[0]}[/]  " if field else "   "
             rows.append(f"  {letter}{mv:<4}  winrate {wr_pct:5.1f}%   visits {visits}{extra}")
+            if sequences.get(mv.upper()):
+                rows.append(f"[dim]     {' '.join(sequences[mv.upper()])}[/dim]")
         header = f"[bold]Top candidates for {self._color_name(self.side_to_move)}:[/bold]"
         return header + "\n" + "\n".join(rows)
 
@@ -3571,6 +3842,15 @@ class GoTUI(
         if coord is not None:
             self._submit(coord)
 
+    LIVE_COMMANDS = {
+        f"{command} {word}": word == "on"
+        for command in ("a", "analyze", "analyse") for word in ("on", "off")
+    }
+    GRAPH_COMMANDS = {
+        f"{command} {kind}": kind
+        for command in ("graph", "gr") for kind in ("winrate", "score")
+    }
+
     def _submit(self, text: str) -> None:
         """Act on a line of input, typed or clicked."""
 
@@ -3604,6 +3884,10 @@ class GoTUI(
             self.toggle_game_graph()
             return
 
+        if text.lower() in self.GRAPH_COMMANDS:
+            self.show_graph(self.GRAPH_COMMANDS[text.lower()])
+            return
+
         # Everything else may call the engine and block for a while -
         # never do that on the main thread, or the whole UI (including
         # keybindings) freezes until the engine responds.
@@ -3628,13 +3912,13 @@ class GoTUI(
                 return
             if low not in (
                 "exitreview", "er", "endreview", "help", "h", "clear", "cls", "c",
-                "graph", "gr", "tree", "tr", "numbers", "mn",
+                "graph", "gr", "tree", "tr", "numbers", "mn", "heat", *self.GRAPH_COMMANDS, *self.LIVE_COMMANDS,
             ) and not low.startswith(("numbers ", "mn ")):
                 self.log_line("[yellow]You're guessing - type a move, or 'exitreview' to stop.[/yellow]")
                 return
         if self.review_mode and low not in (
             "back", "b", "forward", "f", "exitreview", "er", "endreview", "review",
-            "rv", "help", "h", "clear", "cls", "c", "graph", "gr", "tree", "tr", "playfrom", "pf", "numbers", "mn", "comment", "cm",
+            "rv", "help", "h", "clear", "cls", "c", "graph", "gr", *self.GRAPH_COMMANDS, *self.LIVE_COMMANDS, "heat", "tree", "tr", "playfrom", "pf", "numbers", "mn", "comment", "cm",
             "nextmistake", "nm", "prevmistake", "pm", "stats", "st",
         ) and not low.startswith(("back ", "b ", "forward ", "f ", "review ", "rv ", "numbers ", "mn ", "comment ", "cm ", "var ", "set ", "stats ", "st ")):
             self.log_line(
@@ -3661,6 +3945,9 @@ class GoTUI(
             return
         if low in ("a", "analyze", "analyse"):
             self.run_analysis()
+            return
+        if low in self.LIVE_COMMANDS:
+            self.switch_live_analysis(self.LIVE_COMMANDS[low])
             return
         if low.startswith(("a ", "analyze ", "analyse ")):
             restriction = self._parse_restriction(text.split()[1:])
@@ -3791,6 +4078,15 @@ class GoTUI(
             return
         if low in ("gr", "graph"):
             self.toggle_game_graph()
+            return
+        if low in self.GRAPH_COMMANDS:
+            self.show_graph(self.GRAPH_COMMANDS[low])
+            return
+        if low == "heat":
+            self.toggle_heat()
+            return
+        if low == "pv" or low.startswith("pv "):
+            self.show_variation(low[3:].strip() or None)
             return
         if low in ("as", "autosave"):
             self.autosave = not self.autosave
@@ -3940,6 +4236,7 @@ class GoTUI(
         self._set_terminal_title(None)
         self._quitting = True
         self._autoplay_stop_requested = True
+        self._stop_live_analysis()
         self.engine.kill()
         if self.engine2 is not None:
             self.engine2.kill()
@@ -3963,6 +4260,9 @@ In-app commands (type into the input field + Enter):
   break    (br)     stop a running autoplay after the current move finishes
   analyze  (a)      short position analysis (KataGo, Leela Zero, Pachi)
   analyze avoid|allow <points>  analyze without / only these next moves (KataGo), e.g. 'a allow A1:E5'
+  analyze on|off    keep analyzing until switched off
+  pv [a-e]          the expected sequence after that candidate; 'pv' removes it
+  heat              coloured fields with the points lost instead of the letters A to E
   hint      (ht)    name a good move for whoever is to move, without playing it
   score     (so)    estimated score right now (GNU Go, KataGo)
   playfrom  (pf)    in review mode: drop the later moves and play on from here
@@ -3978,7 +4278,8 @@ In-app commands (type into the input field + Enter):
   numbers [n|off] (mn)  number the last n moves on the board (default 5)
   territory (te)    toggle the estimated territory on the board (KataGo)
   autoanalyze (aa)  toggle silent analysis after every move, saved as SGF comments; flags costly moves (Blunder/Mistake/Inaccuracy); needs KataGo or Leela Zero
-  graph    (gr)     toggle the whole-game winrate graph, right-aligned in the analysis bar
+  graph    (gr)     toggle the whole-game graph under the board
+  graph winrate|score  show the winrate or the score lead there
   new / newgame (n) start a fresh game (board + clock reset)
   restart           restart the engine process (e.g. after a crash), replaying the game so far (not a new game)
   savesgf/export/ex [f]  save the game so far as an SGF file

@@ -97,7 +97,7 @@ def analyze_loop(color: str, cmd_name: str, args: list[str]):
             wr_q16 = round(winrate_q16, 4)
         first, *others = candidates(args)
         info_content = (
-            f"info move {first} visits {tick * 50} edgeVisits {tick * 50} utility 0.1 winrate {wr_d4} scoreLead {0.1 * tick:.2f}"
+            f"info move {first} visits {tick * 50} edgeVisits {tick * 50} utility 0.1 winrate {wr_d4} scoreLead {0.1 * tick:.2f} pv {first} C3 G7"
             + "".join(
                 f" info move {move} visits {tick * 30} edgeVisits {tick * 30} utility 0.1 winrate {wr_q16} scoreLead {-0.05 * tick:.2f}"
                 for move in others

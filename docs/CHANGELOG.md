@@ -3,6 +3,21 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.57.0] - 2026-12-29
+
+### Added
+- `analyze` lists under each candidate the sequence the engine expects, and
+  `pv a` ... `pv e` numbers it on the graphic board (`pv` removes it).
+- `analyze on` / `analyze off`: the analysis runs until switched off and
+  starts again after every move; board marks and a line under the board follow
+  along. `gtp_engine.py` API version 6.
+- `graph score`: the score lead over the whole game instead of the winrate
+  (`graph winrate` switches back; one graph at a time). Needs `autoanalyze`
+  and an engine that reports the score (KataGo).
+- `heat`: on the graphic board `analyze` marks its candidates with coloured
+  fields instead of the letters, ★ for the best move and the points lost
+  for the others, from green to red (KataGo).
+
 ## [1.56.2] - 2026-12-29
 
 ### Fixed
