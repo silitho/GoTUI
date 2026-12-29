@@ -46,6 +46,10 @@
   // Number this many of the latest moves on the board (0 = none).
   "move_numbers": 0,
 
+  // Color of the frames, lines and title bar, a name ("green") or a value
+  // ("#2e7d32"); "" = blue. The help panel stays orange.
+  "line_color": "",
+
   // "japanese" or "chinese" (KataGo and GNU Go); "" = the engine's default.
   "rules": "",
 

@@ -1,8 +1,13 @@
 import json
+from pathlib import Path
 import unittest
+from unittest import mock
+
+from textual.color import Color
 
 from tests.helpers import AppTestCase, make_app
 
+import app
 import board_view
 import engine_options
 from gtp_engine import GTPResponse
@@ -78,6 +83,27 @@ class MoveNumbersTest(AppTestCase):
             self.assertIn(" 1─", str(gotui.query_one("#board").render()))
             await self.command(gotui, pilot, "mn")
             self.assertEqual(gotui.move_numbers, 0)
+
+
+class LineColorTest(AppTestCase):
+    async def test_frames_and_title_bar(self):
+        gotui = make_app(line_color="green")
+        async with self.run_app(gotui) as pilot:
+            await self.settle(gotui, pilot)
+            green = Color.parse("green")
+            for name in ("#board", "#side", "#tree"):
+                self.assertEqual(gotui.query_one(name).styles.border_top[1], green)
+            self.assertEqual(gotui.query_one("#info").styles.border_bottom[1], green)
+            self.assertEqual(gotui.query_one("#titlebar").styles.background, green)
+            self.assertNotEqual(gotui.query_one("#help-panel").styles.border_top[1], green)
+            await self.command(gotui, pilot, "saveconfig saved.json")
+            self.assertIn('"line_color": "green"', Path("saved.json").read_text())
+
+    def test_bad_color(self):
+        with mock.patch("sys.argv", ["app.py", "--line-color", "nope"]):
+            with self.assertRaises(SystemExit) as exit_:
+                app.parse_args()
+        self.assertIn("nope", str(exit_.exception))
 
 
 if __name__ == "__main__":

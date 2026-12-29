@@ -3,12 +3,18 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
-## [1.57.2] - 2026-12-29
+## [1.57.4] - 2026-12-29
 
 ### Changed
 - The graphic board draws the stones as emoji (⚫ ⚪). They no longer touch,
   and no grid line runs into them. The last stone is 🔴 for Black and 🟠 for
   White.
+
+## [1.57.3] - 2026-12-29
+
+### Added
+- `--line-color` / `"line_color"`: the color of all frames, lines and the title
+  bar, a name (`green`) or a value (`#2e7d32`). The help panel stays orange.
 
 ## [1.57.1] - 2026-12-29
 
