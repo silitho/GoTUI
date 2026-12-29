@@ -531,9 +531,12 @@ Blunder: White's Q4 cost 70.0% winrate.
 
 Der Kasten über dem Log zeigt, wer Schwarz und Weiß spielt (Engines mit dem
 Namen ihres Programms oder `--black-name`/`--white-name`), wie viele Steine
-jede Seite geschlagen hat, Brettgröße, Komi, die Uhren und die Uhrzeit. Die
-Gefangenen zählt GoTUI selbst und lässt die Zeilen der Engine dazu aus dem
-Brett weg. Das Terminalfenster trägt Name und Version von GoTUI als Titel.
+jede Seite geschlagen hat, Brettgröße, Komi, die Uhren, die Version von
+GoTUI und die Uhrzeit. Die Gefangenen zählt GoTUI selbst und lässt die
+Zeilen der Engine dazu aus dem Brett weg, ebenso die Statuszeilen und
+Zugziffern von KataGo. Der Titel des Terminalfensters (oder Tabs) benennt
+die Partie: `KataGo · 13×13 · graphic`, bei zwei Engines etwa `GNU Go vs
+KataGo · 13×13 · classic`.
 
 ## Winrate-Graph
 

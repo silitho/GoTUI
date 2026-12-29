@@ -517,6 +517,7 @@ class GoTUI(
         self._board_drawing: "RichText | None" = None
         #: False while live analysis and graph fit under the board.
         self._graph_in_box = True
+        self.version = __version__
         #: Size of the graphic board on screen, None while it shows text.
         self._drawn_size: int | None = None
         #: Where finished games against the engine are recorded ("" = not).
@@ -734,8 +735,6 @@ class GoTUI(
         main thread - the engine might take a while to launch and
         respond to setup commands, and blocking here would freeze the
         whole UI until it did)."""
-        self.title = f"GoTUI v{__version__}"
-        self._set_terminal_title(self.title)
         self.query_one("#cmd-input", Input).focus()
         self.query_one("#help-markdown", Markdown).update(self._load_help_markdown())
         # Deferred: the panels have no size before the first layout pass.
@@ -1012,7 +1011,7 @@ class GoTUI(
         self._last_board_text = board_text
         self._drawn_size = None
         if board_text:
-            board_text = panels.strip_captures(board_text)
+            board_text = panels.strip_engine_info(board_text)
         if board_text and self._graphic_board():
             history = self.move_history
             if self.review_mode:

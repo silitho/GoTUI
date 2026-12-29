@@ -1,17 +1,20 @@
 import unittest
 
 import panels
-from tests.helpers import AppTestCase, make_app
+from tests.helpers import AppTestCase, app, make_app
 
 
 class HelpersTest(unittest.TestCase):
-    def test_strip_captures(self):
+    def test_strip_engine_info(self):
         gnugo = "   A B\n 2 . . 2     WHITE (O) has captured 0 stones\n 1 . . 1     BLACK (X) has captured 3 stones\n   A B"
-        self.assertEqual(panels.strip_captures(gnugo), "   A B\n 2 . . 2\n 1 . . 1\n   A B")
-        katago = "   A B\n 1 . .\nNext player: Black\nB stones captured: 0\nW stones captured: 2"
-        self.assertEqual(panels.strip_captures(katago), "   A B\n 1 . .\nNext player: Black")
+        self.assertEqual(panels.strip_engine_info(gnugo), "   A B\n 2 . . 2\n 1 . . 1\n   A B")
+        katago = (
+            "MoveNum: 3 HASH: 1B5E\n   A B C\n 2 X3O1.\n 1 . X2.\nNext player: White\n"
+            'Rules: {"komi":7.5}\nB stones captured: 0\nW stones captured: 2'
+        )
+        self.assertEqual(panels.strip_engine_info(katago), "   A B C\n 2 X O .\n 1 . X .")
         pachi = "Move:   5  Komi: 6.5  Handicap: 0  Captures B: 1 W: 0  "
-        self.assertEqual(panels.strip_captures(pachi), "Move:   5  Komi: 6.5  Handicap: 0")
+        self.assertEqual(panels.strip_engine_info(pachi), "Move:   5  Komi: 6.5  Handicap: 0")
 
     def test_condense_keeps_the_whole_game(self):
         self.assertEqual(panels.condense([1, 2, 3], 5), [1, 2, 3])
@@ -35,6 +38,15 @@ class PanelsTest(AppTestCase):
             self.assertRegex(box, r"Black +you +(\n +)?captured 1")
             self.assertIn("9×9 · komi 6.5", box)
             self.assertIn("no time limit", box)
+
+    async def test_window_title_tells_the_games_apart(self):
+        for style in ("classic", "graphic"):
+            with self.subTest(style=style):
+                gotui = make_app(board_style=style)
+                async with self.run_app(gotui) as pilot:
+                    await self.settle(gotui, pilot)
+                    self.assertEqual(gotui.title, f"fake_katago.py · 9×9 · {style}")
+                    self.assertIn(f"GoTUI {app.__version__}", str(gotui.query_one("#info").render()))
 
     async def test_graph_under_the_board_or_in_the_box(self):
         for height, under in ((50, True), (24, False)):

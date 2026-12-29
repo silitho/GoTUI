@@ -24,14 +24,30 @@ _CAPTURES_RE = re.compile(
     re.IGNORECASE,
 )
 
+#: What KataGo's `showboard` says besides the board and the capture counts.
+_KATAGO_LINE_RE = re.compile(
+    r"^(?:MoveNum: \d+ )?HASH: |^(?:Next player|Game phase|Rules|Handicap bonus score): "
+)
+
+#: Programs whose name is written differently from their file.
+_PROGRAM_NAMES = {"katago": "KataGo", "gnugo": "GNU Go", "pachi": "Pachi", "leelaz": "Leela Zero"}
+
 #: Dots of a braille cell, by row (top first): (left column, right column).
 _DOTS = ((0x01, 0x08), (0x02, 0x10), (0x04, 0x20), (0x40, 0x80))
 
 
-def strip_captures(board_text: str) -> str:
-    """`showboard` output without the engine's capture counts."""
+def strip_engine_info(board_text: str) -> str:
+    """`showboard` output without what GoTUI shows itself or nobody needs:
+    the capture counts, and KataGo's lines and its 1, 2, 3 at the stones of
+    the last three moves."""
+    text = board_text.split("\n")
+    if any(_KATAGO_LINE_RE.match(line) for line in text):
+        text = [
+            re.sub(r"(?<=[XO])[123]", " ", line).rstrip()
+            for line in text if not _KATAGO_LINE_RE.match(line)
+        ]
     lines = []
-    for line in board_text.split("\n"):
+    for line in text:
         stripped = _CAPTURES_RE.sub("", line)
         if stripped != line:
             if not stripped.strip():
@@ -73,6 +89,8 @@ class GamePanels:
     """Mixin for the app."""
 
     GRAPH_ROWS = 5
+    #: whether the terminal has been asked to remember its old title
+    _title_saved = False
     #: a blank line, the title, the rows and the move numbers
     GRAPH_HEIGHT = GRAPH_ROWS + 3
     GRAPH_MIN_WIDTH = 30
@@ -91,7 +109,16 @@ class GamePanels:
         name = os.path.basename(engine.path)
         if name.lower().startswith("python") and engine.args:
             name = os.path.basename(engine.args[0])
-        return name
+        return _PROGRAM_NAMES.get(os.path.splitext(name)[0].lower(), name)
+
+    def _window_title(self) -> str:
+        """What tells this game apart from one in another tab."""
+        if self.spectator_mode:
+            players = f"{self._player_name('B')} vs {self._player_name('W')}"
+        else:
+            players = self._player_name(self.engine_color)
+        size = self._shown_game()[0]
+        return f"{players} · {size}×{size} · {self.board_style}"
 
     def _shown_game(self) -> tuple[int, float, list[str], list[tuple[str, str]]]:
         """(size, komi, handicap stones, moves) of the position on the board."""
@@ -119,7 +146,7 @@ class GamePanels:
                 lines.append(f"{line}{' ' * (widest - len(names[color]))}  {taken}")
             else:
                 lines += [line, f"  {taken}"]
-        lines += ["", f"{size}×{size} · komi {komi}", self._clock_text(), time.strftime("%H:%M")]
+        lines += ["", f"{size}×{size} · komi {komi}", self._clock_text(), f"GoTUI {self.version} · {time.strftime('%H:%M')}"]
         if self._analysis_left_text and graph_in_box:
             lines += ["", self._analysis_left_text]
         if self.graph_enabled and graph_in_box:
@@ -177,6 +204,10 @@ class GamePanels:
                         content.append_text(part)
             board.update(content)
         self._graph_in_box = graph_in_box
+        title = self._window_title()
+        if title != self.title:
+            self.title = title
+            self._set_terminal_title(title)
         box.update(self._info_text(graph_in_box))
 
     def _set_terminal_title(self, title: str | None) -> None:
@@ -184,5 +215,12 @@ class GamePanels:
         driver = self._driver
         if driver is None or self.is_headless or sys.platform == "win32":
             return
-        driver.write("\x1b[23;0t" if title is None else f"\x1b[22;0t\x1b]0;{title}\x07")
+        if title is None:
+            if not self._title_saved:
+                return
+            driver.write("\x1b[23;0t")
+        else:
+            save = "" if self._title_saved else "\x1b[22;0t"
+            driver.write(f"{save}\x1b]0;{title}\x07")
+        self._title_saved = title is not None
         driver.flush()

@@ -7,14 +7,14 @@ All notable changes to this project are documented here. Versioning follows
 
 ### Changed
 - The game's data is in a box above the log: players (engines without their
-  path), captured stones, board size, komi, clocks and the time of day. The
-  header line, the clock line and the analysis bar are gone; the terminal
-  window is titled with GoTUI's name and version.
+  path), captured stones, board size, komi, clocks, version and the time of
+  day. The header line, the clock line and the analysis bar are gone; the
+  terminal window is titled after the game (engine, size, board view).
 - The winrate graph is a five-row chart under the board that always shows the
   whole game. Without room there it is one line in the box. The live analysis
   line is under the board too.
 - Captured stones are counted by GoTUI; the engine's capture lines are no
-  longer shown with the board.
+  longer shown with the board, nor are KataGo's status lines and move digits.
 
 ### Fixed
 - The winrate graph wrapped out of sight after the window was made narrower.
