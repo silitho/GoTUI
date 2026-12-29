@@ -141,8 +141,11 @@ class GamePanels:
         text.append(f"Winrate Black · {len(values)} moves analyzed · now {values[-1]:.1f}%")
         for number, row in enumerate(chart):
             text.append(f"\n{labels.get(number, ''):<{self._GRAPH_LABEL}}{row}")
-        last = str(len(values))
-        text.append(f"\n{'':<{self._GRAPH_LABEL}}1{last:>{max(len(chart[0]) - 1, len(last) + 1)}}", style="dim")
+        axis = "1"
+        if len(values) > 1:  # where the line begins and ends
+            last = str(len(values))
+            axis += f"{last:>{max(len(chart[0]) - 1, len(last) + 1)}}"
+        text.append(f"\n{'':<{self._GRAPH_LABEL}}{axis}", style="dim")
         return text
 
     def _draw_panels(self) -> None:
