@@ -33,7 +33,7 @@ its own (see the README for why).
 - **graph winrate** / **graph score** - show the winrate or the score lead (KataGo); one at a time
 - **pv** *[a-e]* - the sequence the engine expects after that candidate of `analyze`, numbered on the graphic board and written to the log; `pv` alone or the next move removes it (KataGo, Leela Zero)
 - **heat** - on the graphic board `analyze` shows coloured fields instead of letters: ★ best move, digit = points lost, + ten or more (KataGo)
-- **new / newgame** (n) *[size]* - start a fresh game (board + clock reset); `new 19` or `n 9` picks the board size
+- **new / newgame** (n) *[9|13|19]* - start a fresh game (board + clock reset); `new 19`, `n 13` or `n 9` picks the board size
 - **restart** - restart the engine process (if it crashed; no shortcut), replaying the game so far (not a new game)
 - **savesgf / export** (ex) - save the game so far as an SGF file (optional filename arg)
 - **loadsgf / import** (im) *<file>* - load an SGF file and replay it (resume or step through a game)

@@ -24,9 +24,9 @@ class NewGameSizeTest(AppTestCase):
             await self.settle(gotui, pilot)
             await self.command(gotui, pilot, "C3")
             moves = list(gotui.move_history)
-            for text in ("new 1", "new 26", "new x", "n 9 9"):
+            for text in ("new 1", "new 5", "new 25", "new x", "n 9 9"):
                 log = await self.command(gotui, pilot, text)
-                self.assertIn("Usage: new [size]", log)
+                self.assertIn("Usage: new [9|13|19]", log)
                 self.assertEqual((gotui.move_history, gotui.board_size), (moves, 9))
 
     async def test_engine_rejects_size(self):
@@ -38,14 +38,14 @@ class NewGameSizeTest(AppTestCase):
                 engine = gotui.engine2 if second else gotui.engine
                 send = engine.send
                 engine.send = lambda command, timeout=None: (
-                    GTPResponse(False, "unacceptable size", "? unacceptable size") if command == "boardsize 25"
+                    GTPResponse(False, "unacceptable size", "? unacceptable size") if command == "boardsize 19"
                     else send(command, timeout=timeout)
                 )
                 await self.command(gotui, pilot, "g" if second else "C3")
                 moves = list(gotui.move_history)
                 board = gotui.engine.send("showboard").text
-                log = await self.command(gotui, pilot, "new 25")
-                self.assertIn("rejects board size 25", log)
+                log = await self.command(gotui, pilot, "new 19")
+                self.assertIn("rejects board size 19", log)
                 self.assertEqual((gotui.move_history, gotui.board_size, gotui.next_board_size), (moves, 9, 9))
                 self.assertEqual(gotui.engine.send("showboard").text, board)
 
