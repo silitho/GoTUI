@@ -473,6 +473,9 @@ and attaches it as a comment to that move in the SGF export:
 python app.py --engine pachi --auto-analyze --auto-analyze-duration 2
 ```
 
+An engine without an analysis command (GNU Go, for example) is reported
+once in the log; `autoanalyze` and `graph` then have no data.
+
 Nothing else shows on screen while this runs - no extra log line, no
 live bar - it just happens in the background between moves (except a
 notably costly move, see below). Open the resulting SGF in any Go

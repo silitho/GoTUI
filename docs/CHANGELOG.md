@@ -9,6 +9,13 @@ All notable changes to this project are documented here. Versioning follows
 - `--line-color` / `"line_color"`: the color of all frames, lines and the title
   bar, a name (`green`) or a value (`#2e7d32`). The help panel stays orange.
 
+## [1.56.2] - 2026-12-29
+
+### Fixed
+- With `autoanalyze` on and an engine that can't analyze (GNU Go, for
+  example), GoTUI now says so once, and the empty winrate graph names the
+  reason. Before, it stayed silent.
+
 ## [1.56.1] - 2026-12-29
 
 ### Changed

@@ -490,6 +490,9 @@ Kommentar an diesen Zug im SGF-Export an:
 python app.py --engine pachi --auto-analyze --auto-analyze-duration 2
 ```
 
+Kann die Engine gar nicht analysieren (z. B. GNU Go), meldet GoTUI das
+einmal im Log; `autoanalyze` und `graph` haben dann keine Daten.
+
 Dabei erscheint sonst nichts auf dem Bildschirm — keine zusätzliche
 Log-Zeile, kein Live-Balken — es passiert einfach im Hintergrund
 zwischen den Zügen (außer bei einem auffällig kostspieligen Zug, siehe

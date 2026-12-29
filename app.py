@@ -693,6 +693,9 @@ class GoTUI(
         self._analysis_left_text = ""
         self.notify = notify
         self.auto_analyze = auto_analyze
+        #: Engines already reported as unable to analyze, so that
+        #: auto-analysis says it once per engine instead of after every move.
+        self._cannot_analyze: set = set()
         self.auto_analyze_duration = auto_analyze_duration
         self.autosave = autosave
         self.autosave_file = autosave_file
@@ -2927,7 +2930,9 @@ class GoTUI(
         failure (unsupported command, crash, timeout) is swallowed
         silently rather than ending the game or logging anything, since
         this is a background nicety, not a core action the person
-        explicitly asked for right now."""
+        explicitly asked for right now. The one exception: an engine that
+        has no analysis command at all is reported once, since 'autoanalyze'
+        and 'graph' would otherwise just stay empty."""
         if not self.move_history:
             return
         analyze_color = self.side_to_move
@@ -2951,7 +2956,10 @@ class GoTUI(
                 used_cmd = cmd_name
                 break
 
-        if used_cmd is None or not info_lines:
+        if used_cmd is None:
+            self._report_no_analysis(analyze_engine)
+            return
+        if not info_lines:
             return
         if used_cmd != self.analyze_cmd:
             self.analyze_cmd = used_cmd  # remember, same as the interactive 'analyze' does
@@ -2999,6 +3007,17 @@ class GoTUI(
         comment = f"{used_cmd}: {mv} winrate {wr_pct:.1f}% visits {visits}{extra}{quality_note}"
         self.move_analysis.append(comment)
         self.move_winrates.append((analyze_color, wr_pct))
+        if self.graph_enabled:
+            self._refresh_analysis_bar()
+
+    def _report_no_analysis(self, engine: "GTPEngine") -> None:
+        if engine in self._cannot_analyze:
+            return
+        self._cannot_analyze.add(engine)
+        self.log_line(
+            "[yellow]This engine can't analyze, so auto-analyze and the winrate "
+            "graph get no data from it (KataGo and Leela Zero can).[/yellow]"
+        )
         if self.graph_enabled:
             self._refresh_analysis_bar()
 
@@ -3784,6 +3803,7 @@ class GoTUI(
         if low in ("aa", "autoanalyze", "auto-analyze"):
             self.auto_analyze = not self.auto_analyze
             state = "on" if self.auto_analyze else "off"
+            self._cannot_analyze.clear()  # switched on again: say it again
             self.log_line(
                 f"[dim]Automatic per-move analysis turned {state}. "
                 f"Comments will {'now ' if self.auto_analyze else 'no longer '}be "
@@ -3981,7 +4001,7 @@ In-app commands (type into the input field + Enter):
   nextmistake (nm), prevmistake (pm)  in review: jump to the next/previous marked move
   numbers [n|off] (mn)  number the last n moves on the board (default 5)
   territory (te)    toggle the estimated territory on the board (KataGo)
-  autoanalyze (aa)  toggle silent analysis after every move, saved as SGF comments; flags costly moves (Blunder/Mistake/Inaccuracy)
+  autoanalyze (aa)  toggle silent analysis after every move, saved as SGF comments; flags costly moves (Blunder/Mistake/Inaccuracy); needs KataGo or Leela Zero
   graph    (gr)     toggle the whole-game winrate graph, right-aligned in the analysis bar
   new / newgame (n) start a fresh game (board + clock reset)
   restart           restart the engine process (e.g. after a crash), replaying the game so far (not a new game)
