@@ -48,6 +48,16 @@ class PanelsTest(AppTestCase):
                     self.assertEqual(gotui.title, f"fake_katago.py · 9×9 · {style}")
                     self.assertIn(f"GoTUI {app.__version__}", str(gotui.query_one("#titlebar").render()))
 
+    async def test_notify_listed_only_when_on(self):
+        for mode, shown in (("off", False), ("bell", True)):
+            with self.subTest(mode=mode):
+                gotui = make_app(notify=mode)
+                async with gotui.run_test(size=(120, 50)) as pilot:
+                    await self.settle(gotui, pilot)
+                    gotui._draw_panels()
+                    await pilot.pause(0.05)
+                    self.assertEqual("notify" in str(gotui.query_one("#info").render()), shown)
+
     async def test_settings_left_out_in_a_small_window(self):
         for height, shown in ((50, True), (24, False)):
             with self.subTest(height=height):

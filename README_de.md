@@ -533,7 +533,7 @@ Blunder: White's Q4 cost 70.0% winrate.
 Der Kasten über dem Log zeigt, wer Schwarz und Weiß spielt (Engines mit dem
 Namen ihres Programms oder `--black-name`/`--white-name`), wie viele Steine
 jede Seite geschlagen hat, Brettgröße, Komi, die Uhren und die
-Einstellungen (Regeln, Stärke, Vorgabe, Autoanalyze, Graph, Autosave; in
+Einstellungen (Regeln, Stärke, Vorgabe, Autoanalyze, Graph, Autosave, dazu Notify, wenn es an ist; in
 einem kleinen Fenster ausgeblendet). Ein blauer Balken darüber zeigt die
 Version von GoTUI und die Uhrzeit. Die Gefangenen zählt GoTUI selbst und lässt die
 Zeilen der Engine dazu aus dem Brett weg, ebenso die Statuszeilen und

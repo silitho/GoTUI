@@ -178,6 +178,8 @@ class GamePanels:
             ("graph", switch(self.graph_enabled)),
             ("autosave", switch(self.autosave)),
         )
+        if self.notify != "off":
+            settings += (("notify", self.notify),)
         return [f"[dim]{name:<14}[/dim]{escape(str(value))}" for name, value in settings]
 
     def _update_box(self, graph_in_box: bool) -> None:
