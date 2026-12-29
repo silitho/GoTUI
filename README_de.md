@@ -164,7 +164,7 @@ Optionen:
 | `--color`           | b            | deine Farbe (`b` oder `w`)                       |
 | `--black-name`, `--white-name` | Black, White | Spielernamen im SGF-Export |
 | `--black-rank`, `--white-rank` | – | Ränge der Spieler im SGF-Export, z.B. `5k` |
-| `--board`           | classic      | `classic` zeigt den `showboard`-Text der Engine, `graphic` zeichnet ein Holzbrett mit Gitterlinien, runden Steinen und markiertem letztem Zug (roter Stein und rote Koordinaten: dunkelrot ist Schwarz, lachsrot Weiß) (auch `klassisch`/`grafisch`; liest GNU Go, Pachi, KataGo und Leela Zero, sonst erscheint der Text). Auf dem grafischen Brett setzt ein Mausklick auf einen Punkt dort einen Stein |
+| `--board`           | classic      | `classic` zeigt den `showboard`-Text der Engine, `graphic` zeichnet ein Holzbrett mit Gitterlinien, runden Steinen und markiertem letztem Zug (farbiger Stein und rote Koordinaten: 🔴 ist Schwarz, 🟠 Weiß) (auch `klassisch`/`grafisch`; liest GNU Go, Pachi, KataGo und Leela Zero, sonst erscheint der Text). Auf dem grafischen Brett setzt ein Mausklick auf einen Punkt dort einen Stein |
 | `--stats-file`      | `~/.gotui/stats.json` | Ergebnisse beendeter Partien für `stats`; `''` zeichnet nichts auf |
 | `--batch-review`    | –            | gespeicherte Partien analysieren, ohne die App zu starten (siehe [Stapelanalyse](#stapelanalyse)) |
 | `--batch-overwrite` | aus          | mit `--batch-review`: die Dateien selbst ändern statt Kopien zu schreiben |

@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.56.4] - 2026-12-29
+
+### Changed
+- The graphic board draws the stones as emoji (⚫ ⚪). They no longer touch,
+  and no grid line runs into them. The last stone is 🔴 for Black and 🟠 for
+  White.
+
 ## [1.56.2] - 2026-12-29
 
 ### Fixed

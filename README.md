@@ -161,7 +161,7 @@ Options:
 | `--color`           | b            | your color (`b` or `w`)                          |
 | `--black-name`, `--white-name` | Black, White | player names in the SGF export |
 | `--black-rank`, `--white-rank` | – | player ranks in the SGF export, e.g. `5k` |
-| `--board`           | classic      | `classic` shows the engine's `showboard` text, `graphic` draws a wooden board with grid lines, round stones and the last move highlighted (red stone and red coordinates: dark red is Black, salmon is White) (understands GNU Go, Pachi, KataGo and Leela Zero; otherwise the text is shown). On the graphic board a mouse click on a point plays there |
+| `--board`           | classic      | `classic` shows the engine's `showboard` text, `graphic` draws a wooden board with grid lines, round stones and the last move highlighted (coloured stone and red coordinates: 🔴 is Black, 🟠 is White) (understands GNU Go, Pachi, KataGo and Leela Zero; otherwise the text is shown). On the graphic board a mouse click on a point plays there |
 | `--stats-file`      | `~/.gotui/stats.json` | results of finished games, for `stats`; `''` records nothing |
 | `--batch-review`    | –            | analyze saved games without starting the app (see [Batch review](#batch-review)) |
 | `--batch-overwrite` | off          | with `--batch-review`: change the files instead of writing copies |

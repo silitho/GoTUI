@@ -27,10 +27,12 @@ LINE = "#4a3218"
 STAR = "●"  # hoshi, drawn in the line colour and smaller than a stone
 BLACK = "#000000"
 WHITE = "#ffffff"
-# The last stone played keeps a hint of its own colour: dark red is Black's,
-# salmon is White's. Its coordinates are labelled in MARK_LABEL.
-LAST_BLACK = "#a01810"
-LAST_WHITE = "#ff8a70"
+# Stones are emoji: two columns wide by definition, so a terminal neither lets
+# them touch nor draws a grid line into them. They can't be tinted, so the last
+# stone played is a different emoji: red is Black's, orange is White's. Its
+# coordinates are labelled in MARK_LABEL.
+STONES = {"X": "⚫", "O": "⚪"}
+LAST_STONES = {"X": "🔴", "O": "🟠"}
 MARK_LABEL = "bold #ff5a4a"
 # Territory estimate: from |ownership| SURE a point counts as clearly
 # someone's (large square), from LIKELY as leaning that way (small square).
@@ -167,9 +169,8 @@ def render(
         out.append(" ")
         out.append(" ", f"on {WOOD}")  # side margin
         # Every point is two columns wide: the line coming from the left, then
-        # the crossing. A stone takes both, because most fonts draw the big
-        # circle wider than one column: starting it left of the crossing keeps
-        # it close to centred, and the blank gives it room on the right.
+        # the crossing. A stone takes both, so it sits half a column left of
+        # the crossing.
         for x, cell in enumerate(row):
             owner = ownership[y * size + x] if ownership else 0.0
             if cell == ".":
@@ -186,10 +187,7 @@ def render(
                 out.append(glyph, style)
             else:
                 last = (x, y) == (mark_x, mark_y)
-                if cell == "X":
-                    color = LAST_BLACK if last else BLACK
-                else:
-                    color = LAST_WHITE if last else WHITE
+                color = BLACK if cell == "X" else WHITE
                 move = numbers.get(f"{_LETTERS[x]}{number}") if numbers else None
                 dead = (owner <= -SURE) if cell == "X" else (owner >= SURE)
                 if move and not dead:
@@ -197,8 +195,11 @@ def render(
                     # its last digit on the crossing.
                     ink = WHITE if cell == "X" else BLACK
                     out.append(f"{move % 100:>2}", f"bold {ink} on {color}")
+                elif dead:
+                    out.append(f"{DEAD} ", f"bold {color} on {WOOD}")
                 else:
-                    out.append(f"{DEAD if dead else '⬤'} ", f"{'bold ' if dead else ''}{color} on {WOOD}")
+                    stone = (LAST_STONES if last else STONES)[cell]
+                    out.append(stone, f"on {WOOD}")
         out.append("  ", f"on {WOOD}")  # room for the last stone, and margin
         out.append(" ")
         out.append(f"{number}", label)
