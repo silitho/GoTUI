@@ -104,6 +104,7 @@ from datetime import datetime
 from textual import events
 from textual.app import App, ComposeResult
 from textual.binding import Binding
+from textual.color import Color, ColorParseError
 from textual.containers import Horizontal, ScrollableContainer, Vertical, VerticalScroll
 from textual.css.query import NoMatches
 from textual.widgets import Footer, Input, Markdown, RichLog, Static
@@ -144,6 +145,7 @@ _CONFIGURABLE_DEFAULTS = {
     "white_rank": "",
     "board": "classic",
     "move_numbers": 0,
+    "line_color": "",
     "rules": "",
     "level": "",
     "log_file": "gotui.log",
@@ -217,7 +219,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.56.1"
+__version__ = "1.56.3"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -377,6 +379,10 @@ class GoTUI(
         padding: 0 1;
         color: $text-muted;
     }
+    /* Textual's own focus border of the input line, in the line color too. */
+    #cmd-input:focus {
+        border: tall $frame-focus;
+    }
     #body {
         height: 1fr;
         min-height: 10;
@@ -384,7 +390,7 @@ class GoTUI(
     #board {
         width: 3fr;
         height: 100%;
-        border: round $primary;
+        border: round $frame;
         padding: 1 1;
         content-align: left top;
         text-wrap: nowrap;
@@ -395,22 +401,22 @@ class GoTUI(
     }
     #side {
         width: 1fr;
-        border: round $primary;
+        border: round $frame;
     }
     #side:focus-within {
-        border: heavy $border;
+        border: heavy $frame-focus;
     }
     /* The game tree ('tree'): a box of its own left of the side column, or
        in the log's place if the window is too narrow for that. */
     #tree {
         width: 28;
         height: 100%;
-        border: round $primary;
-        border-title-color: $primary;
+        border: round $frame;
+        border-title-color: $frame;
         display: none;
     }
     #tree:focus {
-        border: heavy $border;
+        border: heavy $frame-focus;
     }
     #tree-inline {
         height: 1fr;
@@ -428,14 +434,14 @@ class GoTUI(
         height: 1;
         margin: 0 1 1 1;
         padding: 0 1;
-        background: $primary;
-        color: #ffffff;
+        background: $frame;
+        color: $frame-text;
         text-style: bold;
     }
     #info {
         height: auto;
         padding: 0 1;
-        border-bottom: solid $primary;
+        border-bottom: solid $frame;
         background: $background;
     }
     #log {
@@ -523,6 +529,7 @@ class GoTUI(
         rules: str = "",
         level: str = "",
         stats_file: str = "",
+        line_color: str = "",
     ):
         """All parameters mirror the CLI flags of the same name (see the
         module docstring / `parse_args()`) - this is what `main()` builds
@@ -535,6 +542,9 @@ class GoTUI(
         created for White, and the human plays no fixed side - `_engine_for()`
         routes each command to whichever engine is responsible for the
         color in question."""
+        #: Color of the frames, lines and title bar ("" = the theme's blue).
+        #: Set before super().__init__(), which already asks for the CSS.
+        self.line_color = line_color
         super().__init__()
         self.config_path = config_path
         #: "classic" (the engine's showboard text) or "graphic" (board_view).
@@ -750,6 +760,19 @@ class GoTUI(
         self._winrate_history: list[float] = []
 
     # -- layout -------------------------------------------------------
+
+    def get_css_variables(self) -> dict[str, str]:
+        """The theme's variables plus the ones behind `line_color`: every
+        frame and line but the help panel's, and the title bar."""
+        variables = super().get_css_variables()
+        frame, focus, text = variables["primary"], variables["border"], "#ffffff"
+        if self.line_color:
+            color = Color.parse(self.line_color)
+            frame = focus = color.hex
+            if color.brightness > 0.6:  # white would be unreadable on it
+                text = "#000000"
+        variables.update({"frame": frame, "frame-focus": focus, "frame-text": text})
+        return variables
 
     def compose(self) -> ComposeResult:
         """Lay out the widget tree. The game's data is in the box above
@@ -2699,6 +2722,7 @@ class GoTUI(
             "white_rank": self.configured_players["WR"],
             "board": self.board_style,
             "move_numbers": self.move_numbers,
+            "line_color": self.line_color,
             "rules": self.rules,
             "level": self.level,
             "log_file": self.log_file_path or "",
@@ -4134,6 +4158,15 @@ def _validate_and_coerce_args(args: argparse.Namespace) -> None:
             setattr(args, name, bool(val))
 
     _as_int("move_numbers", minimum=0)
+    args.line_color = str(args.line_color or "").strip()
+    if args.line_color:
+        try:
+            Color.parse(args.line_color)
+        except ColorParseError:
+            errors.append(
+                f"--line-color/line_color: {args.line_color!r} is not a color "
+                "(a name like green or a value like #2e7d32)"
+            )
     args.rules = str(args.rules or "").strip().lower()
     if args.rules not in ("", "japanese", "chinese"):
         errors.append(f"--rules/rules: '{args.rules}' is not one of japanese, chinese")
@@ -4250,6 +4283,11 @@ def parse_args() -> argparse.Namespace:
     p.add_argument(
         "--move-numbers", type=int, default=None,
         help="number this many of the latest moves on the board (default: 0 = none)",
+    )
+    p.add_argument(
+        "--line-color", default=None,
+        help="color of the frames, lines and title bar, a name (green) or "
+        "a value (#2e7d32); the help panel stays orange (default: blue)",
     )
     p.add_argument(
         "--rules", type=str.lower, choices=["japanese", "chinese"], default=None,
@@ -4482,6 +4520,7 @@ def main() -> None:
         black_rank=args.black_rank,
         white_rank=args.white_rank,
         move_numbers=args.move_numbers,
+        line_color=args.line_color,
         rules=args.rules,
         level=args.level,
         stats_file=args.stats_file,

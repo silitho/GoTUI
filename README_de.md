@@ -169,6 +169,7 @@ Optionen:
 | `--batch-review`    | –            | gespeicherte Partien analysieren, ohne die App zu starten (siehe [Stapelanalyse](#stapelanalyse)) |
 | `--batch-overwrite` | aus          | mit `--batch-review`: die Dateien selbst ändern statt Kopien zu schreiben |
 | `--move-numbers`    | 0 (aus)      | so viele der letzten Züge auf dem Brett nummerieren; nutzt das grafische Brett (zur Laufzeit: `numbers`) |
+| `--line-color`      | blau         | Farbe der Rahmen, Linien und des Titelbalkens, als Name (`green`) oder Wert (`#2e7d32`); die Hilfe bleibt orange. In der Konfigurationsdatei: `line_color` |
 | `--rules`           | wie die Engine | `japanese` oder `chinese` (KataGo und GNU Go; siehe [Regeln und Spielstärke](#regeln-und-spielstärke)) |
 | `--level`           | volle        | Spielstärke als Rang, `30k` bis `9d` (siehe [Regeln und Spielstärke](#regeln-und-spielstärke)) |
 | `--log-file`        | gotui.log    | Datei, in die eine Klartext-Kopie des kompletten Log-Panels (Eingaben, Meldungen, GTP-Verkehr) angehängt wird (leerer String = deaktiviert) |

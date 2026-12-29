@@ -166,6 +166,7 @@ Options:
 | `--batch-review`    | –            | analyze saved games without starting the app (see [Batch review](#batch-review)) |
 | `--batch-overwrite` | off          | with `--batch-review`: change the files instead of writing copies |
 | `--move-numbers`    | 0 (off)      | number this many of the latest moves on the board; uses the graphic board (runtime: `numbers`) |
+| `--line-color`      | blue         | color of the frames, lines and title bar, a name (`green`) or a value (`#2e7d32`); the help panel stays orange. In the config file: `line_color` |
 | `--rules`           | engine's own | `japanese` or `chinese` (KataGo and GNU Go; see [Rules and playing strength](#rules-and-playing-strength)) |
 | `--level`           | full         | playing strength as a rank, `30k` to `9d` (see [Rules and playing strength](#rules-and-playing-strength)) |
 | `--log-file`        | gotui.log    | file to append a plain-text copy of the whole log panel to (your input, GoTUI's own messages, and the raw GTP exchange - empty string = disabled) |

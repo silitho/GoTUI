@@ -57,6 +57,10 @@ a mouse click on a point plays there, and `analyze` marks its candidates
 with the letters A to E. With `autoanalyze` on, a blunder of yours comes with
 the offer to `undo` it.*
 
+*Frames, lines and title bar are blue; start with `--line-color green` (or a
+value like `#2e7d32`), or set `"line_color"` in `~/.gotui.json`, for another
+color. This help panel stays orange.*
+
 *Tip: PageUp/PageDown scroll the log panel right from this input field
 (clicking the scrollbar itself is unreliable in many terminals). This
 help panel scrolls too, if it doesn't all fit at once. It fills the room the
