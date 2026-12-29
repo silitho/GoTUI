@@ -3,6 +3,22 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.55.0] - 2026-12-29
+
+### Changed
+- The game's data is in a box above the log: players (engines without their
+  path), captured stones, board size, komi, clocks and the time of day. The
+  header line, the clock line and the analysis bar are gone; the terminal
+  window is titled with GoTUI's name and version.
+- The winrate graph is a five-row chart under the board that always shows the
+  whole game. Without room there it is one line in the box. The live analysis
+  line is under the board too.
+- Captured stones are counted by GoTUI; the engine's capture lines are no
+  longer shown with the board.
+
+### Fixed
+- The winrate graph wrapped out of sight after the window was made narrower.
+
 ## [1.54.1] - 2026-12-28
 
 ### Added

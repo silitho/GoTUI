@@ -1,0 +1,185 @@
+"""The box with the game's data above the log, and what is shown under the
+board: the live analysis line and the winrate graph of the whole game."""
+from __future__ import annotations
+
+import os
+import re
+import sys
+import time
+
+from rich.markup import escape
+from rich.text import Text
+from textual.css.query import NoMatches
+from textual.widgets import Static
+
+from scoring import replay
+
+#: Capture counts as the engines print them in `showboard`: GNU Go, Pachi,
+#: Leela Zero and (on lines of their own) KataGo. GoTUI shows its own count.
+_CAPTURES_RE = re.compile(
+    r"\s*(?:(?:WHITE|BLACK) \([OX]\) has captured \d+ stones?"
+    r"|(?:WHITE|BLACK) \([OX]\) Prisoners: *\d+"
+    r"|Captures B: *\d+ W: *\d+"
+    r"|^[BW] stones captured: *\d+)",
+    re.IGNORECASE,
+)
+
+#: Dots of a braille cell, by row (top first): (left column, right column).
+_DOTS = ((0x01, 0x08), (0x02, 0x10), (0x04, 0x20), (0x40, 0x80))
+
+
+def strip_captures(board_text: str) -> str:
+    """`showboard` output without the engine's capture counts."""
+    lines = []
+    for line in board_text.split("\n"):
+        stripped = _CAPTURES_RE.sub("", line)
+        if stripped != line:
+            if not stripped.strip():
+                continue
+            stripped = stripped.rstrip()
+        lines.append(stripped)
+    return "\n".join(lines).rstrip()
+
+
+def condense(values: list[float], count: int) -> list[float]:
+    """At most `count` values, each the average of a stretch of `values`."""
+    if len(values) <= count:
+        return list(values)
+    parts = [values[i * len(values) // count:(i + 1) * len(values) // count] for i in range(count)]
+    return [sum(part) / len(part) for part in parts]
+
+
+def line_chart(values: list[float], width: int, rows: int) -> list[str]:
+    """A 0-100% line in braille characters, two values per character, in at
+    most `width` characters. The 50% row is dashed where the line is not."""
+    values = condense(values, width * 2)
+    dots = rows * 4
+    cells = [[0] * ((len(values) + 1) // 2) for _ in range(rows)]
+    previous = None
+    for x, value in enumerate(values):
+        y = round((100 - min(100.0, max(0.0, value))) / 100 * (dots - 1))
+        start = y if previous is None else previous
+        for dot in range(min(start, y), max(start, y) + 1):
+            cells[dot // 4][x // 2] |= _DOTS[dot % 4][x % 2]
+        previous = y
+    middle = rows // 2
+    return [
+        "".join(chr(0x2800 + cell) if cell else ("┄" if number == middle else " ") for cell in row)
+        for number, row in enumerate(cells)
+    ]
+
+
+class GamePanels:
+    """Mixin for the app."""
+
+    GRAPH_ROWS = 5
+    #: a blank line, the title, the rows and the move numbers
+    GRAPH_HEIGHT = GRAPH_ROWS + 3
+    GRAPH_MIN_WIDTH = 30
+    _GRAPH_LABEL = 5
+
+    def _player_name(self, color: str) -> str:
+        configured = self.game_players.get("PB" if color == "B" else "PW")
+        if configured:
+            return configured
+        if self.spectator_mode:
+            engine = self.engine if color == "B" else self.engine2
+        elif color == self.human_color:
+            return "you"
+        else:
+            engine = self.engine
+        name = os.path.basename(engine.path)
+        if name.lower().startswith("python") and engine.args:
+            name = os.path.basename(engine.args[0])
+        return name
+
+    def _shown_game(self) -> tuple[int, float, list[str], list[tuple[str, str]]]:
+        """(size, komi, handicap stones, moves) of the position on the board."""
+        if self.review_mode:
+            size, komi, handicap = self.review_setup
+            return size, komi, handicap, self._review_moves()[:self.review_ply]
+        return self.board_size, self.komi, self.handicap_stones, list(self.move_history)
+
+    def _info_text(self, graph_in_box: bool) -> str:
+        width = self.query_one("#info", Static).content_region.width or 30
+        size, komi, handicap, moves = self._shown_game()
+        _, prisoners = replay(size, handicap, moves)
+        names = {color: self._player_name(color) for color in ("B", "W")}
+        for color, name in names.items():
+            if len(name) > width - 9:  # "● Black  " is nine columns
+                names[color] = name[:max(1, width - 10)] + "…"
+        widest = max(len(name) for name in names.values())
+        #: the capture counts beside the names, or each on a line of its own
+        beside = 9 + widest + 2 + len("captured 000") <= width
+        lines = []
+        for color, stone in (("B", "●"), ("W", "○")):
+            line = f"{stone} {self._color_name(color)}  [bold]{escape(names[color])}[/bold]"
+            taken = f"[dim]captured {prisoners[color]}[/dim]"
+            if beside:
+                lines.append(f"{line}{' ' * (widest - len(names[color]))}  {taken}")
+            else:
+                lines += [line, f"  {taken}"]
+        lines += ["", f"{size}×{size} · komi {komi}", self._clock_text(), time.strftime("%H:%M")]
+        if self._analysis_left_text and graph_in_box:
+            lines += ["", self._analysis_left_text]
+        if self.graph_enabled and graph_in_box:
+            values = self._black_perspective_winrates()
+            if values:
+                spark = self._sparkline(condense(values, max(4, min(20, width - 14))))
+                lines += ["", f"Black {spark} {values[-1]:.1f}%"]
+            else:
+                lines += ["", "[dim]graph: no data yet (needs autoanalyze)[/dim]"]
+        return "\n".join(lines)
+
+    def _graph_text(self, width: int) -> Text:
+        values = self._black_perspective_winrates()
+        if not values:
+            return Text("Winrate graph: no data yet (needs autoanalyze)", style="dim")
+        chart = line_chart(values, width - self._GRAPH_LABEL, self.GRAPH_ROWS)
+        labels = {0: "100%", self.GRAPH_ROWS // 2: " 50%", self.GRAPH_ROWS - 1: "  0%"}
+        text = Text()
+        text.append(f"Winrate Black · {len(values)} moves analyzed · now {values[-1]:.1f}%")
+        for number, row in enumerate(chart):
+            text.append(f"\n{labels.get(number, ''):<{self._GRAPH_LABEL}}{row}")
+        last = str(len(values))
+        text.append(f"\n{'':<{self._GRAPH_LABEL}}1{last:>{max(len(chart[0]) - 1, len(last) + 1)}}", style="dim")
+        return text
+
+    def _draw_panels(self) -> None:
+        """Show the board with what goes under it, and the box beside it.
+        What finds no room under the board goes into the box. Must run on
+        the main thread."""
+        try:
+            board = self.query_one("#board", Static)
+            box = self.query_one("#info", Static)
+            help_open = self.query_one("#help-panel").display
+        except NoMatches:
+            return
+        under: list[Text] = []
+        graph_in_box = True
+        if self._board_drawing is not None:
+            width, height = board.content_region.width, board.content_region.height
+            content = self._board_drawing.copy()
+            if not help_open and width >= self.GRAPH_MIN_WIDTH:
+                used = len(content.plain.split("\n"))
+                if self._analysis_left_text:
+                    under.append(Text.from_markup(self._analysis_left_text))
+                if self.graph_enabled:
+                    under.append(self._graph_text(width))
+                needed = sum(len(part.plain.split("\n")) + 1 for part in under)
+                if used + needed <= height:
+                    graph_in_box = False
+                    for part in under:
+                        content.append("\n\n")
+                        content.append_text(part)
+            board.update(content)
+        self._graph_in_box = graph_in_box
+        box.update(self._info_text(graph_in_box))
+
+    def _set_terminal_title(self, title: str | None) -> None:
+        """Name the terminal window, or (None) give it back its old name."""
+        driver = self._driver
+        if driver is None or self.is_headless or sys.platform == "win32":
+            return
+        driver.write("\x1b[23;0t" if title is None else f"\x1b[22;0t\x1b]0;{title}\x07")
+        driver.flush()

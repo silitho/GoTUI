@@ -182,7 +182,7 @@ Optionen:
 | `--analyze-interval`| 10           | Analyse-Update-Intervall in Centisekunden (engine-seitig) |
 | `--analyze-duration`| 3.0          | Sekunden, die eine Analyse läuft, bevor sie gestoppt und angezeigt wird |
 | `--live-graph`      | an           | Live-Winrate-Balken/Sparkline während der Analyse (`--no-live-graph` zum Deaktivieren; Laufzeit-Umschaltung mit `livegraph`) |
-| `--graph`           | aus          | mit eingeschaltetem Ganzpartie-Winrate-Graph starten, rechtsbündig im Analyse-Balken (braucht `--auto-analyze`; Laufzeit-Umschaltung mit `graph`) |
+| `--graph`           | aus          | mit eingeschaltetem Ganzpartie-Winrate-Graph starten, unter dem Brett (braucht `--auto-analyze`; Laufzeit-Umschaltung mit `graph`) |
 | `--notify`          | off          | Benachrichtigung, wenn du wieder am Zug bist: `off`, `bell`, `os` oder `both` (siehe [Zug-Benachrichtigung](#zug-benachrichtigung)) |
 | `--low-time-stones` | 3            | Benachrichtigung (via `--notify`), wenn nur noch so viele Canadian-Züge übrig sind |
 | `--low-time-seconds` | 30          | Benachrichtigung (via `--notify`), wenn Grundzeit/letzte Periode auf diesen Wert sinkt |
@@ -225,7 +225,7 @@ python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
 - `stats` [apply] → Ergebnisse gegen die Engine und Vorschlag für Vorgabe und Komi (siehe [Partiestatistik](#partiestatistik))
 - `territory` → geschätztes Gebiet auf dem Brett ein-/ausschalten (KataGo; siehe [Gebietsanzeige](#gebietsanzeige))
 - `autoanalyze` → stille Zuganalyse als SGF-Kommentare ein-/ausschalten (siehe [Automatische Zuganalyse](#automatische-zuganalyse))
-- `graph` → Ganzpartie-Winrate-Graph rechtsbündig im Analyse-Balken ein-/ausschalten (siehe [Winrate-Graph](#winrate-graph); braucht `autoanalyze`) - bleibt an, bis erneut ausgeschaltet
+- `graph` → Ganzpartie-Winrate-Graph unter dem Brett ein-/ausschalten (siehe [Winrate-Graph](#winrate-graph); braucht `autoanalyze`) - bleibt an, bis erneut ausgeschaltet
 - `new` / `newgame` → neues Spiel starten (Brett + Uhr zurückgesetzt, gleiche Engine-Sitzung/-Einstellungen)
 - `restart` → Engine-Prozess neu starten (z.B. nach einem Absturz, oder wenn sie wirklich hängt), ohne die App zu beenden — funktioniert auch, wenn die App gerade "busy" meldet, da der Prozess zuerst bedingungslos gekillt wird
 - `savesgf` / `export` [Dateiname] → gespielte Partie als SGF-Datei speichern (Standard: mit Zeitstempel)
@@ -323,7 +323,7 @@ python app.py --engine pachi --main-time 1200 --time-system fischer \
   überschreitet, verliert trotzdem sofort (der Zuwachs belohnt einen
   *abgeschlossenen* Zug, keinen verlorenen).
 
-Oben in der Oberfläche läuft eine Uhrzeile mit, die zeigt, wer gerade am Zug
+Die Uhren im Kasten über dem Log zeigen, wer gerade am Zug
 ist (`*`-Markierung), das verbleibende Budget im jeweils aktiven Stil, und
 wie lange er/sie schon "denkt" (`+Ns`). Die Engine wird vor jedem `genmove`
 per `time_left` über ihre verbleibende Zeit informiert (Canadian nutzt dafür
@@ -439,8 +439,8 @@ oder echtes KataGo separat für die Analyse nutzen (siehe
 allerdings nur `analyze`s Beitrag, nicht das eigene Risiko von `genmove`
 bei großem Zeitbudget.
 
-**Live-Winrate-Graph:** Während die Analyse läuft, aktualisiert sich ein
-Balken oberhalb des Bretts in Echtzeit mit dem aktuellen Topzug, einem
+**Live-Winrate-Graph:** Während die Analyse läuft, aktualisiert sich eine
+Zeile unter dem Brett in Echtzeit mit dem aktuellen Topzug, einem
 Fortschrittsbalken, der Winrate in Prozent, der Besuchszahl und einer
 Sparkline (▁▂▃▄▅▆▇█) der letzten Werte — statt nur die finalen Zahlen nach
 Abschluss der Analyse zu sehen. Mit `--no-live-graph` abschaltbar, oder
@@ -527,25 +527,37 @@ Blunder: White's Q4 cost 70.0% winrate.
   erst mitten in der Partie eingeschaltet) — nie geschätzt oder
   interpoliert.
 
+## Die Spieldaten
+
+Der Kasten über dem Log zeigt, wer Schwarz und Weiß spielt (Engines mit dem
+Namen ihres Programms oder `--black-name`/`--white-name`), wie viele Steine
+jede Seite geschlagen hat, Brettgröße, Komi, die Uhren und die Uhrzeit. Die
+Gefangenen zählt GoTUI selbst und lässt die Zeilen der Engine dazu aus dem
+Brett weg. Das Terminalfenster trägt Name und Version von GoTUI als Titel.
+
 ## Winrate-Graph
 
 Sobald `auto_analyze` etwas Historie gesammelt hat, schaltet `graph`
-einen Winrate-Verlauf der gesamten Partie ein, rechtsbündig im
-Analyse-Balken dargestellt — inspiriert von Lizzies/LizGobans
-Signature-Chart, aber als kompakter, dauerhafter Streifen statt eines
-eigenen Widgets. Anders als `livegraph` (das nur während einer aktiven
-`analyze`-Sitzung eine Rolle spielt), bleibt das an und aktualisiert sich
-weiter, während die Partie läuft, bis `graph` erneut eingegeben wird, um
-es auszuschalten:
+einen Winrate-Verlauf der gesamten Partie unter dem Brett ein — inspiriert
+von Lizzies/LizGobans Signature-Chart. Anders als `livegraph` (das nur
+während einer aktiven `analyze`-Sitzung eine Rolle spielt), bleibt das an
+und aktualisiert sich weiter, bis `graph` erneut eingegeben wird:
 
 ```
-Analysis D4   ██████████░░░░░░░░░░  50.4%  visits 200    ▁▃▅█                    Game ▄▅▆▇█▇▆▅▄▃▂▁  88.5%
+Winrate Black · 4 moves analyzed · now 62.0%
+100%
+     ⣀⠤
+ 50% ⠉┄
+  0%
+     1 4
 ```
 
-Die linke Seite (falls vorhanden) zeigt, was `analyze`/`livegraph` gerade
-darstellt; die rechte Seite ist der Ganzpartie-Graph — beide teilen sich
-eine Zeile, links- bzw. rechtsbündig, mit einem an die tatsächliche
-Balkenbreite angepassten Abstand dazwischen.
+Der Verlauf ist fünf Zeilen hoch, von 0 % bis 100 %, mit zwei Zügen je
+Zeichen. Ist die Partie länger, als das Brettfeld breit ist, werden
+benachbarte Züge gemittelt, sodass immer die ganze Partie zu sehen ist. Ist
+unter dem Brett kein Platz (kleines Fenster, grafisches 19x19-Brett oder
+offene Hilfe), erscheint stattdessen eine einzeilige Sparkline im Kasten
+über dem Log.
 
 Schon beim Start eingeschaltet über `--graph` (zusammen mit
 `--auto-analyze` — sonst gibt es nichts anzuzeigen, bis auch das
@@ -560,10 +572,9 @@ Immer aus **Schwarz' Perspektive** dargestellt — die Winrate, die
 als *Nächstes* am Zug ist, was bei jedem einzelnen Zug die Seite
 wechselt. Würde man das unverändert darstellen, würde der Graph bei
 jedem Schritt zwischen zwei unabhängigen Skalen hin- und herspringen,
-statt einen einheitlichen Verlauf zu zeigen. Die Sparkline skaliert sich
-automatisch auf die in dieser Partie tatsächlich aufgetretene Spanne
-(dieselbe adaptive Skalierung wie der Live-Analyse-Balken), damit echte
-Schwankungen sichtbar bleiben.
+statt einen einheitlichen Verlauf zu zeigen. (Die einzeilige Sparkline im
+Kasten skaliert sich auf die aufgetretene Spanne, damit dort auch kleine
+Schwankungen sichtbar bleiben.)
 
 Braucht `auto_analyze` für mindestens einen Teil der Partie, um überhaupt
 etwas anzuzeigen — Züge, für die es nicht lief, werden einfach
@@ -875,8 +886,8 @@ Zeitkontrolle, Handicap, Analyse, SGF-Export/-Import, `restart` bei einem
 Absturz — funktioniert genauso wie in einer normalen Partie, mit einer
 Ausnahme: `resign` braucht eine explizite Seite (`resign b` / `resign
 w`), da es kein einzelnes "deine Seite" gibt, wenn beide Seiten nur
-Engines sind, die gegeneinander spielen. Die Titelzeile zeigt beide
-Engine-Namen an, solange dieser Modus aktiv ist.
+Engines sind, die gegeneinander spielen. Der Kasten über dem Log zeigt
+beide Engine-Namen.
 
 ## Autoplay
 
@@ -1083,6 +1094,7 @@ GoTUI/
 ├── matches.py               compare und tournament
 ├── stats.py                 Partiestatistik
 ├── scoring.py               Zählen mit toten Steinen
+├── panels.py                Infokasten, Winrate-Graph
 ├── batch.py                 --batch-review
 ├── engine_options.py        --rules / --level je Engine
 ├── board_view.py            grafische Brettansicht (--board graphic)
@@ -1103,7 +1115,7 @@ GoTUI/
 - `gtp_engine.py` — minimaler GTP-Client (Subprocess-Wrapper,
   Request/Response-Parsing, plus Streaming-Analyse-Unterstützung für
   kata-analyze/lz-analyze)
-- `app.py` — Textual-App: Uhr-Panel, Board-Panel (zeigt `showboard`-Output),
+- `app.py` — Textual-App: Board-Panel (zeigt `showboard`-Output),
   Log-Panel, Eingabezeile; Engine-I/O läuft in einem Worker-Thread
 - `help.md` — Inhalt des In-App-Hilfe-Panels (Befehlsübersicht), beim
   Start geladen; diese Datei bearbeiten, um den Hilfetext ohne

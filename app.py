@@ -106,7 +106,7 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.css.query import NoMatches
-from textual.widgets import Footer, Header, Input, Markdown, RichLog, Static
+from textual.widgets import Footer, Input, Markdown, RichLog, Static
 from rich.markup import MarkupError, escape
 from rich.text import Text as RichText
 
@@ -114,6 +114,7 @@ from gtp_engine import EngineError, GTPEngine
 from gtp_engine import API_VERSION as _GTP_ENGINE_API_VERSION
 import batch
 import board_view
+import panels
 import engine_options
 import matches
 import scoring
@@ -215,7 +216,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.54.1"
+__version__ = "1.55.0"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -344,7 +345,9 @@ class BoardView(Static):
             self.app.click_board(offset.x, offset.y)
 
 
-class GoTUI(matches.MatchCommands, scoring.ScoringCommands, stats.StatsCommands, App):
+class GoTUI(
+    matches.MatchCommands, scoring.ScoringCommands, stats.StatsCommands, panels.GamePanels, App
+):
     """The Textual application. Owns the primary engine (`self.engine`,
     Black in spectator mode) and optionally a second one (`self.engine2`,
     White in spectator mode - None otherwise, in which case one process
@@ -361,18 +364,6 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, stats.StatsCommands,
     CSS = """
     Screen {
         layout: vertical;
-    }
-    #clock {
-        height: 1;
-        padding: 0 1;
-        background: $boost;
-        color: $text;
-    }
-    #analysis-bar {
-        height: 1;
-        padding: 0 1;
-        background: $surface;
-        color: $text;
     }
     #cmd-input {
         dock: bottom;
@@ -407,6 +398,12 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, stats.StatsCommands,
     }
     #side:focus-within {
         border: heavy $border;
+    }
+    #info {
+        height: auto;
+        padding: 0 1;
+        border-bottom: solid $primary;
+        background: $background;
     }
     #log {
         height: 1fr;
@@ -516,6 +513,10 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, stats.StatsCommands,
         }
         self.game_players = dict(self.configured_players)
         self._last_board_text: str | None = None
+        #: The board as last drawn, without what _draw_panels() adds under it.
+        self._board_drawing: "RichText | None" = None
+        #: False while live analysis and graph fit under the board.
+        self._graph_in_box = True
         #: Size of the graphic board on screen, None while it shows text.
         self._drawn_size: int | None = None
         #: Where finished games against the engine are recorded ("" = not).
@@ -713,16 +714,13 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, stats.StatsCommands,
     # -- layout -------------------------------------------------------
 
     def compose(self) -> ComposeResult:
-        """Lay out the widget tree. The analysis bar always exists (even
-        blank) rather than being added/removed - see its CSS - so
-        starting/stopping analysis never resizes the board/log panels
-        below it."""
-        yield Header(show_clock=True)
-        yield Static(self._clock_text(), id="clock")
-        yield Static("", id="analysis-bar")
+        """Lay out the widget tree. The game's data is in the box above
+        the log; live analysis and winrate graph go under the board, see
+        panels.py."""
         with Horizontal(id="body"):
             yield BoardView("starting engine...", id="board")
             with Vertical(id="side"):
+                yield Static("", id="info")
                 yield RichLog(id="log", wrap=True, highlight=False, markup=True, min_width=1)
         with VerticalScroll(id="help-panel"):
             yield Markdown(id="help-markdown")
@@ -736,19 +734,12 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, stats.StatsCommands,
         main thread - the engine might take a while to launch and
         respond to setup commands, and blocking here would freeze the
         whole UI until it did)."""
-        if self.spectator_mode:
-            self.title = f"GoTUI v{__version__} — {self.engine.path} (B) vs {self.engine2.path} (W)"
-            self.sub_title = f"{self.board_size}x{self.board_size}, komi {self.komi}, spectator mode"
-        else:
-            self.title = f"GoTUI v{__version__} — {self.engine.path}"
-            self.sub_title = f"{self.board_size}x{self.board_size}, komi {self.komi}, you are {self._color_name(self.human_color)}"
+        self.title = f"GoTUI v{__version__}"
+        self._set_terminal_title(self.title)
         self.query_one("#cmd-input", Input).focus()
         self.query_one("#help-markdown", Markdown).update(self._load_help_markdown())
-        # Deferred (not called directly): the bar's width isn't known yet
-        # at this point in the mount sequence, before the first layout
-        # pass - refreshing right now would right-align against a
-        # fallback width instead of the terminal's actual one.
-        self.call_after_refresh(self._refresh_analysis_bar_now)
+        # Deferred: the panels have no size before the first layout pass.
+        self.call_after_refresh(self._draw_panels)
         self.set_interval(1.0, self._tick_clock_display)
         self._open_log_file()
         self.run_worker(
@@ -1018,9 +1009,10 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, stats.StatsCommands,
     def _update_board_widget(self, board_text: str | None) -> None:
         """Must run on the main thread - called via `self._ui(...)`,
         never directly from a worker thread doing engine I/O."""
-        board = self.query_one("#board", Static)
         self._last_board_text = board_text
         self._drawn_size = None
+        if board_text:
+            board_text = panels.strip_captures(board_text)
         if board_text and self._graphic_board():
             history = self.move_history
             if self.review_mode:
@@ -1049,11 +1041,12 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, stats.StatsCommands,
             drawn = board_view.render(board_text, last_move, ownership, numbers, letters)
             if drawn is not None:
                 self._drawn_size = len(board_view.parse(board_text)[0])
-            board.update(drawn or RichText(board_text))
+            self._board_drawing = drawn or RichText(board_text)
         elif board_text:
-            board.update(RichText(board_text))  # literal, whatever the engine sends
+            self._board_drawing = RichText(board_text)  # literal, whatever the engine sends
         else:
-            board.update("(engine does not support showboard)")
+            self._board_drawing = RichText("(engine does not support showboard)")
+        self._draw_panels()
 
     def _place_handicap_and_set_first_mover(self) -> None:
         """Place fixed handicap stones for Black via GTP (if configured)
@@ -1423,7 +1416,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, stats.StatsCommands,
         an in-progress "+Ns" counter for whoever is currently thinking,
         and a "*" marking whose turn it is."""
         if not self.time_control_enabled:
-            return "no time control — pass/undo/resign, or /time_settings via raw GTP"
+            return "no time limit"
         now = time.monotonic()
         bits = []
         for color in ("B", "W"):
@@ -1443,7 +1436,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, stats.StatsCommands,
                 thinking = f" (+{int(now - self.turn_started_at)}s)"
             marker = "*" if self.turn_color == color else " "
             bits.append(f"{marker}{self._color_name(color)}: {budget}{thinking}")
-        return "   ".join(bits)
+        return "\n".join(bits)
 
     def _tick_clock_display(self) -> None:
         """Called once a second (via `set_interval` in `on_mount`) to
@@ -1453,10 +1446,10 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, stats.StatsCommands,
         nobody is otherwise interacting with the app (an engine thinking
         for a long time doesn't itself trigger any other code path)."""
         try:
-            clock = self.query_one("#clock", Static)
+            box = self.query_one("#info", Static)
         except Exception:
             return  # app is shutting down and the widget is already gone
-        clock.update(self._clock_text())
+        box.update(self._info_text(self._graph_in_box))
         if not self.time_control_enabled or self.game_over:
             return
         if self.turn_color is None or self.turn_started_at is None:
@@ -3352,37 +3345,9 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, stats.StatsCommands,
         self._refresh_analysis_bar()
 
     def _refresh_analysis_bar(self) -> None:
-        """Thread-safe entry point - see `log_line()`'s equivalent note.
-        Recomposes the analysis bar from its two independent parts
-        whenever either one changes: call this after updating
-        `_analysis_left_text` (live per-analysis) or after `move_winrates`
-        gains new data while `graph_enabled` is on (whole-game graph)."""
-        self._ui(self._refresh_analysis_bar_now)
-
-    def _refresh_analysis_bar_now(self) -> None:
-        """Must run on the main thread - called via `_refresh_analysis_bar()`.
-        Combines the left-aligned live-analysis text with the
-        right-aligned whole-game graph (if `graph_enabled`), padded to
-        the bar's actual width - unlike `livegraph` (which only matters
-        during an active `analyze`), the graph here is a persistent
-        toggle and keeps showing/updating regardless of whether analysis
-        is currently running."""
-        try:
-            bar = self.query_one("#analysis-bar", Static)
-        except Exception:
-            return
-        left = self._analysis_left_text
-        if not self.graph_enabled:
-            bar.update(left)
-            return
-        right = self._render_game_graph_compact()
-        width = bar.size.width or 80
-        # Rich markup tags (e.g. [bold]) don't count toward visible
-        # width - measure the plain text so the padding is accurate.
-        left_len = len(RichText.from_markup(left).plain) if left else 0
-        right_len = len(RichText.from_markup(right).plain)
-        padding = max(1, width - left_len - right_len)
-        bar.update(left + " " * padding + right)
+        """Thread-safe: redraw after the live analysis text or the winrate
+        data has changed."""
+        self._ui(self._draw_panels)
 
     def _black_perspective_winrates(self) -> list[float]:
         """Normalize `move_winrates` (which alternate perspective color
@@ -3396,20 +3361,9 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, stats.StatsCommands,
             for color, wr in [entry]
         ]
 
-    def _render_game_graph_compact(self) -> str:
-        """Compact, single-line rendering of the whole-game winrate graph
-        for the analysis bar (right-aligned there) - the same underlying
-        data as a fuller multi-line breakdown would show, just condensed
-        to fit one line since the bar only has room for that."""
-        values = self._black_perspective_winrates()
-        if not values:
-            return "[dim]graph: no data yet (needs autoanalyze)[/dim]"
-        spark = self._sparkline(values)
-        return f"[bold]Game[/bold] {spark} {values[-1]:5.1f}%"
-
     def toggle_game_graph(self) -> None:
         """The 'graph' command: toggle the whole-game winrate graph,
-        shown right-aligned in the analysis bar - unlike `livegraph`
+        shown under the board - unlike `livegraph`
         (which only matters during an active `analyze`), this is a
         persistent toggle that keeps updating as `auto_analyze` collects
         more data over the rest of the game, until `graph` is typed again
@@ -3418,7 +3372,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, stats.StatsCommands,
         state = "on" if self.graph_enabled else "off"
         self.log_line(
             f"[dim]Whole-game winrate graph turned {state} "
-            f"(shown right-aligned in the analysis bar; needs "
+            f"(shown under the board; needs "
             f"'autoanalyze' to have data to show).[/dim]"
         )
         self._refresh_analysis_bar()
@@ -3752,7 +3706,8 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, stats.StatsCommands,
         `display` property."""
         panel = self.query_one("#help-panel", VerticalScroll)
         panel.display = not panel.display
-        self.call_after_refresh(self.fit_panels)
+        self._draw_panels()
+        self.call_after_refresh(self._fit_and_draw)
 
     #: rows the help panel and the board/log row keep in a small window
     MIN_HELP_HEIGHT = 4
@@ -3772,7 +3727,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, stats.StatsCommands,
         if not panel.display:
             body.styles.height = "1fr"
             return
-        others = self.query("Header, #clock, #analysis-bar, #hints, #cmd-input, Footer")
+        others = self.query("#hints, #cmd-input, Footer")
         available = self.size.height - sum(
             w.outer_size.height + w.styles.margin.top + w.styles.margin.bottom for w in others
         )
@@ -3784,7 +3739,11 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, stats.StatsCommands,
         body.styles.height = max(height, self.MIN_BODY_HEIGHT)
 
     def on_resize(self) -> None:
-        self.call_after_refresh(self.fit_panels)
+        self.call_after_refresh(self._fit_and_draw)
+
+    def _fit_and_draw(self) -> None:
+        self.fit_panels()
+        self.call_after_refresh(self._draw_panels)
 
     def _load_help_markdown(self) -> str:
         """Read help.md (next to this script) for the help panel's
@@ -3824,6 +3783,7 @@ class GoTUI(matches.MatchCommands, scoring.ScoringCommands, stats.StatsCommands,
         both engine processes (if any), the review engine (if reviewing),
         and the log file handle are cleaned up regardless of how the app
         is exiting."""
+        self._set_terminal_title(None)
         self._quitting = True
         self._autoplay_stop_requested = True
         self.engine.kill()

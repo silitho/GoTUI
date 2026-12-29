@@ -27,7 +27,7 @@ its own (see the README for why).
 - **numbers** (mn) *[n|off]* - number the last n moves on the board (default 5)
 - **territory** (te) - toggle who is likely to own which point, drawn on the board and updated after every move (KataGo)
 - **autoanalyze** (aa) - toggle silent analysis after every move, saved as SGF comments; also flags costly moves (Blunder/Mistake/Inaccuracy)
-- **graph** (gr) - toggle the whole-game winrate graph, shown right-aligned in the analysis bar (needs autoanalyze); stays on and keeps updating until toggled off again
+- **graph** (gr) - toggle the whole-game winrate graph, shown under the board, or in the box above the log if there is no room (needs autoanalyze); stays on and keeps updating until toggled off again
 - **new / newgame** (n) - start a fresh game (board + clock reset)
 - **restart** - restart the engine process (if it crashed; no shortcut), replaying the game so far (not a new game)
 - **savesgf / export** (ex) - save the game so far as an SGF file (optional filename arg)

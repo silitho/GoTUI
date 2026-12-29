@@ -179,7 +179,7 @@ Options:
 | `--analyze-interval`| 10           | analysis update interval in centiseconds (engine-side) |
 | `--analyze-duration`| 3.0          | seconds an analysis runs before it's stopped and shown |
 | `--live-graph`      | on           | show a live winrate bar/sparkline during analysis (`--no-live-graph` to disable; toggle at runtime with `livegraph`) |
-| `--graph`           | off          | start with the whole-game winrate graph on, right-aligned in the analysis bar (needs `--auto-analyze`; toggle at runtime with `graph`) |
+| `--graph`           | off          | start with the whole-game winrate graph on, under the board (needs `--auto-analyze`; toggle at runtime with `graph`) |
 | `--notify`          | off          | alert when it becomes your turn again: `off`, `bell`, `os`, or `both` (see [Turn notification](#turn-notification)) |
 | `--low-time-stones` | 3            | alert (via `--notify`) once this few canadian stones remain |
 | `--low-time-seconds` | 30          | alert (via `--notify`) once main time/last period drops this low |
@@ -222,7 +222,7 @@ python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
 - `stats` [apply] → results against the engine and suggested handicap and komi (see [Statistics](#statistics))
 - `territory` → toggle the estimated territory on the board (KataGo; see [Territory estimate](#territory-estimate))
 - `autoanalyze` → toggle silent per-move analysis saved as SGF comments (see [Automatic per-move analysis](#automatic-per-move-analysis))
-- `graph` → toggle the whole-game winrate graph, right-aligned in the analysis bar (see [Winrate graph](#winrate-graph); needs `autoanalyze`) - stays on until toggled off again
+- `graph` → toggle the whole-game winrate graph under the board (see [Winrate graph](#winrate-graph); needs `autoanalyze`) - stays on until toggled off again
 - `new` / `newgame` → start a new game (board + clock reset, same engine session/settings)
 - `restart` → restart the engine process (e.g. after it crashed, or even if it's genuinely stuck/hung), without quitting the app - works even while the app shows "busy", since it kills the process first, unconditionally
 - `savesgf` / `export` [filename] → save the game so far as an SGF file (default: auto-timestamped)
@@ -316,7 +316,7 @@ python app.py --engine pachi --main-time 1200 --time-system fischer \
   immediately (the increment rewards a *completed* move, not a
   forfeited one).
 
-A clock line at the top of the UI shows whose turn it is (`*` marker),
+The clocks in the box above the log show whose turn it is (`*` marker),
 their remaining budget in whichever style is active, and how long
 they've been "thinking" (`+Ns`). The engine is told its remaining time
 via `time_left` before every `genmove` (Canadian mode uses GTP's own
@@ -425,7 +425,7 @@ instead (see [Spectator mode](#spectator-mode-engine-vs-engine)) - though
 note this only removes analyze's contribution, not genmove's own risk
 at large time budgets.
 
-**Live winrate graph:** while analysis runs, a bar above the board updates
+**Live winrate graph:** while analysis runs, a line under the board updates
 in real time with the current top move, a filled progress bar, the
 winrate percentage, visit count, and a sparkline (▁▂▃▄▅▆▇█) of recent
 values - instead of only the final numbers once analysis stops. Turn it
@@ -506,24 +506,36 @@ Blunder: White's Q4 cost 70.0% winrate.
   any move whose predecessor has no data (e.g. `auto_analyze` was only
   just turned on mid-game) - never guessed or interpolated.
 
+## The game's data
+
+The box above the log shows who plays Black and White (engines by the name
+of their program, or `--black-name`/`--white-name`), the stones each side
+has captured, board size, komi, the clocks and the time of day. GoTUI counts
+the captures itself and leaves the engine's own capture lines out of the
+board. The terminal window is titled with GoTUI's name and version.
+
 ## Winrate graph
 
 Once `auto_analyze` has collected some history, `graph` toggles a
-whole-game winrate trend on, shown right-aligned in the analysis bar -
-inspired by Lizzie/LizGoban's signature chart, but as a compact,
-persistent strip instead of a separate widget. Unlike `livegraph` (which
-only matters during an active `analyze`), this stays on and keeps
-updating as the game continues, until `graph` is typed again to turn it
-off:
+whole-game winrate chart on, shown under the board - inspired by
+Lizzie/LizGoban's signature chart. Unlike `livegraph` (which only matters
+during an active `analyze`), this stays on and keeps updating as the game
+continues, until `graph` is typed again to turn it off:
 
 ```
-Analysis D4   ██████████░░░░░░░░░░  50.4%  visits 200    ▁▃▅█                    Game ▄▅▆▇█▇▆▅▄▃▂▁  88.5%
+Winrate Black · 4 moves analyzed · now 62.0%
+100%
+     ⣀⠤
+ 50% ⠉┄
+  0%
+     1 4
 ```
 
-The left side (if present) is whatever `analyze`/`livegraph` is showing
-right now; the right side is the whole-game graph - the two share the
-one line, left-aligned and right-aligned respectively, with the gap
-between them sized to the bar's actual width.
+The chart is five rows high, from 0% to 100%, with two moves per character.
+When a game is longer than the board panel is wide, neighbouring moves are
+averaged, so the whole game always stays visible. If there is no room under
+the board (a small window, a 19x19 graphic board, or the help open), the
+graph becomes a single sparkline in the box above the log.
 
 Start with it already on via `--graph` (combine with `--auto-analyze` -
 otherwise there's nothing to show until you turn that on too):
@@ -536,9 +548,8 @@ Always shown from **Black's perspective** - the winrate `auto_analyze`
 actually records is for whoever is about to move *next*, which
 alternates side every single move, so charting it as-is would flip
 between two unrelated scales each step instead of showing one
-consistent trend. The sparkline auto-scales to whatever range actually
-occurred in this game (same adaptive scaling as the live per-analysis
-bar), so real swings stay visible.
+consistent trend. (The one-line sparkline in the box scales to the range
+that occurred, so small swings stay visible there too.)
 
 Needs `auto_analyze` to have been on for at least part of the game to
 have anything to show - moves it wasn't running for are simply skipped,
@@ -830,8 +841,8 @@ and everything else - time control, handicap, analysis, SGF export/
 import, `restart` on a crash - works the same as in a normal game, with
 one exception: `resign` needs an explicit side (`resign b` / `resign
 w`), since there's no single "your side" to resign as when both sides
-are just engines playing each other. The title bar shows both engines'
-names while this mode is active.
+are just engines playing each other. The box above the log shows both
+engines' names.
 
 ## Autoplay
 
@@ -1024,6 +1035,7 @@ GoTUI/
 ├── matches.py               compare and tournament
 ├── stats.py                 game statistics
 ├── scoring.py               counting with dead stones
+├── panels.py                info box, winrate graph
 ├── batch.py                 --batch-review
 ├── engine_options.py        --rules / --level per engine
 ├── board_view.py            graphic board view (--board graphic)
@@ -1044,7 +1056,7 @@ GoTUI/
 - `gtp_engine.py` — minimal GTP client (subprocess wrapper,
   request/response parsing, plus streaming-analysis support for
   kata-analyze/lz-analyze)
-- `app.py` — the Textual app: clock panel, board panel (shows `showboard`
+- `app.py` — the Textual app: board panel (shows `showboard`
   output), log panel, input line; engine I/O runs on a worker thread
 - `help.md` — the in-app help panel's content (command reference),
   loaded at startup; edit this file to customize the help text without

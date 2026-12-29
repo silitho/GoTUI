@@ -152,7 +152,7 @@ def render(
     parsed = parse(text)
     if parsed is None:
         return None
-    rows, info = parsed
+    rows, _ = parsed
     size = len(rows)
     stars = _star_points(size)
     mark_x, mark_y = _find(last_move, rows) or (None, None)
@@ -205,6 +205,4 @@ def render(
         out.append("\n")
     _append_edge(out, size, "▀")
     _append_letters(out, size, mark_x)
-    for line in info:
-        out.append(f"\n{line}", "dim")
     return out
