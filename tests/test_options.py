@@ -71,7 +71,7 @@ class MoveNumbersTest(AppTestCase):
         text = "   A B C\n 3 . . .\n 2 . X O\n 1 . . ."
         plain = board_view.render(text, "C2", numbers={"B2": 7, "C2": 108}).plain
         self.assertIn(" 7 8", plain)
-        self.assertNotIn("⬤", plain)
+        self.assertNotIn("⚫", plain)
 
     async def test_command(self):
         gotui = make_app()
