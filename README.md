@@ -229,7 +229,7 @@ python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
 - `graph winrate` / `graph score` → show the winrate or the score lead there (score: KataGo)
 - `pv` [a-e] → the sequence the engine expects after a candidate (see [Principal variation](#principal-variation))
 - `heat` → coloured fields instead of the candidate letters (see [Heatmap](#heatmap); KataGo, graphic board)
-- `new` / `newgame` → start a new game (board + clock reset, same engine session/settings)
+- `new` / `newgame` [size] → start a new game (board + clock reset, same engine session/settings); `new 19` or `n 9` picks the board size (2 to 25), komi and handicap stay; a size the engine can't play leaves the running game alone
 - `restart` → restart the engine process (e.g. after it crashed, or even if it's genuinely stuck/hung), without quitting the app - works even while the app shows "busy", since it kills the process first, unconditionally
 - `savesgf` / `export` [filename] → save the game so far as an SGF file (default: auto-timestamped)
 - `loadsgf` / `import` <filename> → load an SGF file and replay it (resume a saved game or step through it)
