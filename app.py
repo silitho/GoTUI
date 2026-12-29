@@ -533,14 +533,15 @@ class GoTUI(
         padding: 0 1;
         background: $background;
     }
-    /* Scrollbars in the color of the frame around them. */
+    /* Scrollbars in the color of the frame around them, faded; full while
+       the mouse is on them. */
     #board, #tree, #tree-inline, #log {
-        scrollbar-color: $frame;
+        scrollbar-color: $frame 50%;
         scrollbar-color-hover: $frame-focus;
         scrollbar-color-active: $frame-focus;
     }
     #help-panel, #help-panel * {
-        scrollbar-color: $accent;
+        scrollbar-color: $accent 50%;
         scrollbar-color-hover: $border;
         scrollbar-color-active: $border;
     }

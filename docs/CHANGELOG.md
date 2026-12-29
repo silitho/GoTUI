@@ -7,7 +7,7 @@ All notable changes to this project are documented here. Versioning follows
 
 ### Fixed
 - The scrollbars have the color of the frame around them (`--line-color`,
-  orange in the help panel) instead of Textual's blue.
+  orange in the help panel), slightly faded, instead of Textual's blue.
 - In a window too narrow for a third box (a tablet held upright) the game
   tree no longer covers the log: it sits below it in the side column.
 
