@@ -41,7 +41,7 @@ Controls:
     "graph" - toggle the whole-game graph under the board
     "graph winrate" / "graph score" - show the winrate or the score lead there
     "heat" - coloured fields with the points lost instead of the letters of "analyze"
-    "new" / "newgame" - reset the board and start a fresh game (same engine session)
+    "new" / "newgame" [size] - reset the board and start a fresh game (same engine session)
     "restart"  - kill and restart the engine process (e.g. if it crashed),
                  replaying the game so far into the fresh process (not a new game)
     "savesgf" / "export" [filename] - save the game so far as an SGF file
@@ -221,7 +221,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.57.1"
+__version__ = "1.57.2"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -1513,6 +1513,42 @@ class GoTUI(
         self._start_clock(self.side_to_move)
         if not self.spectator_mode and self.side_to_move != self.human_color:
             self._genmove_for(self.side_to_move)
+
+    def _new_game_command(self, args: list[str]) -> None:
+        """`new [size]`: a size works like 'set size' followed by 'new'. A bad
+        one, or one an engine rejects, leaves the running game alone."""
+        if args:
+            low, high = self._SETTING_RANGES["size"]
+            if len(args) > 1 or not args[0].isdecimal() or not low <= int(args[0]) <= high:
+                self.log_line(f"[yellow]Usage: new \\[size], size {low} to {high}, e.g. 'new 19'[/yellow]")
+                return
+            size = int(args[0])
+            if size != self.board_size and not self._engines_accept_size(size):
+                return
+            self.next_board_size = size
+        self.new_game()
+
+    def _engines_accept_size(self, size: int) -> bool:
+        """Try `boardsize` on the engine(s) before the running game is thrown
+        away. GTP has no way to ask; a rejected size leaves a board as it is."""
+        accepted = []
+        for engine in (self.engine, self.engine2):
+            if engine is None:
+                continue
+            if self.gtp(f"boardsize {size}", quiet=True, engine=engine) is None:
+                break
+            accepted.append(engine)
+        else:
+            return True
+        # An engine that did accept has an empty board now: put the game back.
+        stones = [("B", stone) for stone in self.handicap_stones] + self.move_history
+        for engine in accepted:
+            for command in [f"boardsize {self.board_size}", "clear_board"] + [
+                f"play {color} {coord}" for color, coord in stones
+            ]:
+                self.gtp(command, quiet=True, engine=engine)
+        self.log_line(f"[red]The engine rejects board size {size} - the game goes on.[/red]")
+        return False
 
     def _apply_next_settings(self) -> None:
         """Make the size, komi and time control chosen with 'set' those of the
@@ -4013,8 +4049,9 @@ class GoTUI(
         if low in ("te", "territory"):
             self.toggle_territory()
             return
-        if low in ("n", "new", "newgame"):
-            self.new_game()
+        words = low.split()
+        if words and words[0] in ("n", "new", "newgame"):
+            self._new_game_command(words[1:])
             return
         if low in ("rv", "review") or low.startswith(("review ", "rv ")):
             parts = text.split(maxsplit=1)
@@ -4280,7 +4317,7 @@ In-app commands (type into the input field + Enter):
   autoanalyze (aa)  toggle silent analysis after every move, saved as SGF comments; flags costly moves (Blunder/Mistake/Inaccuracy); needs KataGo or Leela Zero
   graph    (gr)     toggle the whole-game graph under the board
   graph winrate|score  show the winrate or the score lead there
-  new / newgame (n) start a fresh game (board + clock reset)
+  new / newgame (n) [size]  start a fresh game (board + clock reset), e.g. 'n 19'
   restart           restart the engine process (e.g. after a crash), replaying the game so far (not a new game)
   savesgf/export/ex [f]  save the game so far as an SGF file
   loadsgf/import/im <file> load an SGF file and replay it (resume or step through)
