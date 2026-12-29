@@ -58,16 +58,18 @@ class PanelsTest(AppTestCase):
                     await pilot.pause(0.05)
                     self.assertEqual("notify" in str(gotui.query_one("#info").render()), shown)
 
-    async def test_settings_left_out_in_a_small_window(self):
-        for height, shown in ((50, True), (24, False)):
+    async def test_box_scrolls_in_a_small_window(self):
+        for height, scrolls in ((50, False), (24, True)):
             with self.subTest(height=height):
                 gotui = make_app()
                 async with gotui.run_test(size=(120, height)) as pilot:
                     await self.settle(gotui, pilot)
                     gotui._draw_panels()
                     await pilot.pause(0.05)
-                    box = str(gotui.query_one("#info").render())
-                    self.assertEqual("auto-analyze" in box, shown)
+                    self.assertIn("autosave", str(gotui.query_one("#info").render()))
+                    box = gotui.query_one("#info-box")
+                    self.assertEqual(box.max_scroll_y > 0, scrolls)
+                    self.assertGreaterEqual(gotui.query_one("#log").size.height, 8)
 
     async def test_graph_under_the_board_or_in_the_box(self):
         for height, under in ((50, True), (24, False)):

@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.57.7] - 2026-12-29
+
+### Changed
+- The box above the log scrolls in a small window instead of leaving the
+  settings out or cutting them off.
+
 ## [1.57.6] - 2026-12-29
 
 ### Fixed

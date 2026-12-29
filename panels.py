@@ -102,6 +102,8 @@ class GamePanels:
     GRAPH_ROWS = 5
     #: rows the log keeps before the list of settings is left out
     MIN_LOG_ROWS = 10
+    #: and the box above it, however small the window
+    MIN_BOX_ROWS = 6
     #: empty lines between the board and what is shown under it
     BOARD_GAP = 2
     #: whether the terminal has been asked to remember its old title
@@ -160,7 +162,7 @@ class GamePanels:
             else:
                 lines += [line, f"  {taken}"]
         lines += ["", f"{size}×{size} · komi {komi}", self._clock_text()]
-        settings = [""] + self._settings_lines(len(handicap))
+        lines += [""] + self._settings_lines(len(handicap))
         more: list[str] = []
         if self._analysis_left_text and graph_in_box:
             more += ["", self._analysis_left_text]
@@ -177,10 +179,6 @@ class GamePanels:
                 more += ["", f"{'Score' if score else 'Black'} {spark} {now}"]
             else:
                 more += ["", f"[dim]graph: no data yet ({self._no_graph_reason()})[/dim]"]
-        # title bar, the blank under it and the line under the box: 3 rows
-        room = self.query_one("#side").content_region.height
-        if not room or room - 3 - len(lines + settings + more) >= self.MIN_LOG_ROWS:
-            lines += settings
         return "\n".join(lines + more)
 
     def _settings_lines(self, handicap: int) -> list[str]:
@@ -209,6 +207,10 @@ class GamePanels:
         gap = max(1, bar.content_region.width - len(name) - len(now))
         bar.update(f"{name}{' ' * gap}{now}")
         self.query_one("#info", Static).update(self._info_text(graph_in_box))
+        room = self.query_one("#side").content_region.height
+        if room:  # title bar and the blank under it: 2 rows
+            self.query_one("#info-box").styles.max_height = max(
+                self.MIN_BOX_ROWS, room - 2 - self.MIN_LOG_ROWS)
 
     def _no_graph_reason(self) -> str:
         if self._cannot_analyze:

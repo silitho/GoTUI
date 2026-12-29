@@ -93,7 +93,7 @@ class LineColorTest(AppTestCase):
             green = Color.parse("green")
             for name in ("#board", "#side", "#tree"):
                 self.assertEqual(gotui.query_one(name).styles.border_top[1], green)
-            self.assertEqual(gotui.query_one("#info").styles.border_bottom[1], green)
+            self.assertEqual(gotui.query_one("#info-box").styles.border_bottom[1], green)
             self.assertEqual(gotui.query_one("#titlebar").styles.background, green)
             self.assertNotEqual(gotui.query_one("#help-panel").styles.border_top[1], green)
             await self.command(gotui, pilot, "saveconfig saved.json")

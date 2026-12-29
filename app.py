@@ -224,7 +224,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.57.6"
+__version__ = "1.57.7"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -395,7 +395,7 @@ class SideScroll(ScrollableContainer):
 
 
 class HelpScroll(VerticalScroll):
-    """The help panel, likewise."""
+    """The help panel and the box above the log, likewise."""
 
     FOCUS_ON_CLICK = False
 
@@ -505,10 +505,18 @@ class GoTUI(
         color: $frame-text;
         text-style: bold;
     }
+    /* As high as its text; scrolls where that would crowd out the log. */
+    #info-box {
+        height: auto;
+        border-bottom: solid $frame;
+        background: $background;
+        /* the free column on the right is the scrollbar's, one wide */
+        scrollbar-gutter: stable;
+        scrollbar-size-vertical: 1;
+    }
     #info {
         height: auto;
-        padding: 0 1;
-        border-bottom: solid $frame;
+        padding: 0 0 0 1;
         background: $background;
     }
     #log {
@@ -535,7 +543,7 @@ class GoTUI(
     }
     /* Scrollbars in the color of the frame around them, faded; full while
        the mouse is on them. */
-    #board, #tree, #tree-inline, #log {
+    #board, #tree, #tree-inline, #log, #info-box {
         scrollbar-color: $frame 50%;
         scrollbar-color-hover: $frame-focus;
         scrollbar-color-active: $frame-focus;
@@ -545,7 +553,7 @@ class GoTUI(
         scrollbar-color-hover: $border;
         scrollbar-color-active: $border;
     }
-    #board, #tree, #tree-inline, #log, #help-panel, #help-panel * {
+    #board, #tree, #tree-inline, #log, #info-box, #help-panel, #help-panel * {
         scrollbar-background: $background;
         scrollbar-background-hover: $background;
         scrollbar-background-active: $background;
@@ -888,7 +896,8 @@ class GoTUI(
                 yield Static()
             with Vertical(id="side"):
                 yield Static("", id="titlebar")
-                yield Static("", id="info")
+                with HelpScroll(id="info-box"):
+                    yield Static("", id="info")
                 yield LogPanel(id="log", wrap=True, highlight=False, markup=True, min_width=1)
                 with SideScroll(id="tree-inline"):
                     yield Static()
