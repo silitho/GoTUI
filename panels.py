@@ -210,6 +210,7 @@ class GamePanels:
             self.title = title
             self._set_terminal_title(title)
         box.update(self._info_text(graph_in_box))
+        self._draw_tree()
 
     def _set_terminal_title(self, title: str | None) -> None:
         """Name the terminal window, or (None) give it back its old name."""

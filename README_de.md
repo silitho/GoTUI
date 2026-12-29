@@ -6,7 +6,7 @@
 
 ![GoTUI im Terminal: eine 13x13-Partie gegen GNU Go auf dem grafischen Brett, mit Zugvorschlag und Punktschätzung](./docs/screenshot.png)
 
-**Version 1.54.1** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
+**Version 1.56.0** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
 
 Eine schlanke Terminal-UI zum Go-Spielen gegen jede Engine, die das
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/) spricht:
@@ -217,6 +217,7 @@ python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
 - `numbers` [n|off] → die letzten n Züge auf dem Brett nummerieren (Standard 5; `--move-numbers`); nutzt das grafische Brett
 - `comment` [Text|-] → Kommentar des letzten Zugs (oder des in der Durchsicht gezeigten) anzeigen, schreiben oder löschen
 - `var` <n> → im Durchsicht-Modus: Variante n folgen (siehe [SGF-Varianten, Kommentare und Raten](#sgf-varianten-kommentare-und-raten))
+- `tree` → den Spielbaum links vom Verlauf öffnen oder schließen (siehe [Spielbaum](#spielbaum))
 - `guess` <Datei> [b|w] → eine Partie nachspielen und jeden nächsten Zug raten
 - `compare` [auto] → beide Engines analysieren dieselbe Stellung (siehe [Engines vergleichen und Turniere](#engines-vergleichen-und-turniere))
 - `tournament` <n> → n Partien zwischen den beiden Engines
@@ -267,7 +268,7 @@ Kommando:
 | `gu` | `guess` | `cp` | `compare` |
 | `to` | `tournament` | `dd` | `dead` |
 | `nm` | `nextmistake` | `pm` | `prevmistake` |
-| `st` | `stats` | | |
+| `st` | `stats` | `tr` | `tree` |
 
 `resign` und `restart` haben absichtlich keines.
 
@@ -1010,6 +1011,19 @@ rätst, und zählt die Treffer; `guess profipartie.sgf b` fragt nur nach den
 schwarzen Zügen. Deine laufende Partie bleibt unberührt, `exitreview` kehrt zu
 ihr zurück.
 
+### Spielbaum
+
+`tree` (`tr`) öffnet den Spielbaum in einem eigenen Kasten links vom Verlauf und
+schließt ihn wieder. Jede Zeile ist ein Zug; wo sich die Partie verzweigt, sind
+die Fortsetzungen eingerückt und so nummeriert, wie `var <n>` sie kennt. Die
+Stellung auf dem Brett ist hervorgehoben und läuft beim Blättern mit, `✎` zeigt
+einen Kommentar, und der Kasten lässt sich mit dem Mausrad scrollen. Ist das
+Fenster für einen dritten Kasten zu schmal, steht der Baum anstelle des
+Verlaufs, bis du ihn schließt. Beim Raten bleibt er verdeckt.
+
+Im Durchsicht-Modus zeigt das grafische Brett diese Nummern auch auf den
+Punkten, an denen die Fortsetzungen gespielt werden.
+
 ## Engines vergleichen und Turniere
 
 Beides braucht den Zuschauermodus (`--engine2`).
@@ -1094,6 +1108,7 @@ GoTUI/
 ├── app.py                  die Textual-App
 ├── gtp_engine.py            minimaler GTP-Client
 ├── sgf_tree.py              SGF mit Varianten
+├── tree_view.py             der Spielbaum-Bereich (`tree`)
 ├── matches.py               compare und tournament
 ├── stats.py                 Partiestatistik
 ├── scoring.py               Zählen mit toten Steinen
@@ -1136,6 +1151,7 @@ GoTUI/
 
 **Wichtig:** die Python-Dateien gehören zusammen (`app.py`, `gtp_engine.py`,
 `board_view.py`, `engine_options.py`, `matches.py`, `sgf_tree.py`,
+`tree_view.py`,
 `scoring.py`, `batch.py`,
 `stats.py`): immer alle
 zusammen aktualisieren, am besten mit `git pull`. Ein nicht passendes

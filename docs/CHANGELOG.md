@@ -3,6 +3,15 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.56.0] - 2026-12-29
+
+### Added
+- `tree` (`tr`): the game tree in a box left of the log, with the variations
+  numbered as `var <n>` knows them and the shown position highlighted. In a
+  narrow window it takes the log's place. Hidden while guessing.
+- In review mode the graphic board numbers the continuations where the game
+  branches.
+
 ## [1.55.1] - 2026-12-29
 
 ### Changed

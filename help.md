@@ -18,6 +18,7 @@ its own (see the README for why).
 - **playfrom** (pf) - in review mode: drop the later moves and play on from there (the old game is saved first)
 - **comment** (cm) *[text|-]* - show, write or delete the comment of the last move (or the one shown in review)
 - **var** *<n>* - in review mode: follow variation n of a loaded SGF
+- **tree** (tr) - open or close the game tree left of the log; continuations are numbered as `var` knows them, and in review mode the graphic board shows the numbers too
 - **guess** (gu) *<file> [b|w]* - replay a game and guess each next move; `exitreview` stops
 - **compare** (cp) *[auto]* - both engines analyze the position, side by side with a winrate history each (spectator mode)
 - **tournament** (to) *<n>* - n games between the two engines with alternating colors and a tally (spectator mode); `break` stops

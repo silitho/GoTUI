@@ -104,7 +104,7 @@ from datetime import datetime
 from textual import events
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.containers import Horizontal, ScrollableContainer, Vertical, VerticalScroll
 from textual.css.query import NoMatches
 from textual.widgets import Footer, Input, Markdown, RichLog, Static
 from rich.markup import MarkupError, escape
@@ -119,6 +119,7 @@ import engine_options
 import matches
 import scoring
 import sgf_tree
+import tree_view
 import stats
 
 DEFAULT_CONFIG_PATH = os.path.expanduser("~/.gotui.json")
@@ -216,7 +217,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.55.1"
+__version__ = "1.56.0"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -399,6 +400,30 @@ class GoTUI(
     #side:focus-within {
         border: heavy $border;
     }
+    /* The game tree ('tree'): a box of its own left of the side column, or
+       in the log's place if the window is too narrow for that. */
+    #tree {
+        width: 28;
+        height: 100%;
+        border: round $primary;
+        border-title-color: $primary;
+        display: none;
+    }
+    #tree:focus {
+        border: heavy $border;
+    }
+    #tree-inline {
+        height: 1fr;
+        display: none;
+    }
+    #tree, #tree-inline {
+        padding: 0 1;
+        background: $background;
+        scrollbar-background: $background;
+    }
+    #tree Static, #tree-inline Static {
+        width: auto;
+    }
     #info {
         height: auto;
         padding: 0 1;
@@ -513,6 +538,10 @@ class GoTUI(
         }
         self.game_players = dict(self.configured_players)
         self._last_board_text: str | None = None
+        #: 'tree': whether the game tree is open, and what it shows.
+        self.tree_open = False
+        self._tree_shown: tuple | None = None
+        self._log_width = 30  # of the log while the tree covers it
         #: The board as last drawn, without what _draw_panels() adds under it.
         self._board_drawing: "RichText | None" = None
         #: False while live analysis and graph fit under the board.
@@ -720,9 +749,13 @@ class GoTUI(
         panels.py."""
         with Horizontal(id="body"):
             yield BoardView("starting engine...", id="board")
+            with ScrollableContainer(id="tree"):
+                yield Static()
             with Vertical(id="side"):
                 yield Static("", id="info")
                 yield RichLog(id="log", wrap=True, highlight=False, markup=True, min_width=1)
+                with ScrollableContainer(id="tree-inline"):
+                    yield Static()
         with VerticalScroll(id="help-panel"):
             yield Markdown(id="help-markdown")
         yield Static("Press [bold]h[/bold] for commands and shortcuts.", id="hints")
@@ -795,7 +828,9 @@ class GoTUI(
             rendered = RichText.from_markup(text)
         except MarkupError:  # never let a stray bracket end the app
             rendered = RichText(text)
-        self.query_one("#log", RichLog).write(rendered)
+        log = self.query_one("#log", RichLog)
+        # Hidden behind the tree it has no width to wrap to.
+        log.write(rendered, width=None if log.display else self._log_width)
         if self._log_file_handle is not None:
             plain = rendered.plain
             ts = datetime.now().strftime("%H:%M:%S")
@@ -1037,6 +1072,8 @@ class GoTUI(
                 and self._candidates[0] == tuple(self.move_history)
             ):
                 letters = self._candidates[1]
+            elif self.review_mode and self.guess is None:
+                letters = self._variation_labels()
             drawn = board_view.render(board_text, last_move, ownership, numbers, letters)
             if drawn is not None:
                 self._drawn_size = len(board_view.parse(board_text)[0])
@@ -1046,6 +1083,86 @@ class GoTUI(
         else:
             self._board_drawing = RichText("(engine does not support showboard)")
         self._draw_panels()
+
+    def _variation_labels(self) -> dict[str, str]:
+        """Where the reviewed game branches: the number of each continuation
+        ('var <n>') by the point it is played on."""
+        if not self.review_path:
+            return {}
+        children = self.review_path[self.review_ply].children
+        if not 1 < len(children) <= 9:  # one column per label
+            return {}
+        size = self.review_setup[0]
+        return {
+            self._sgf_to_coord(child.move[1], size).upper(): str(i)
+            for i, child in enumerate(children, start=1) if child.move[1]
+        }
+
+    # -- game tree panel ----------------------------------------------------
+
+    #: columns of the tree's own box, and what the side column needs beside it
+    TREE_WIDTH = 28
+    MIN_SIDE_WIDTH = 20
+
+    def toggle_tree(self) -> None:
+        """The 'tree' command: open or close the game tree."""
+        self.tree_open = not self.tree_open
+        self._tree_shown = None
+        self._draw_panels()
+        self.call_after_refresh(self._fit_and_draw)
+
+    def _draw_tree(self) -> None:
+        """Place and fill the tree panel. Must run on the main thread."""
+        try:
+            own = self.query_one("#tree", ScrollableContainer)
+            inline = self.query_one("#tree-inline", ScrollableContainer)
+            log = self.query_one("#log", RichLog)
+        except NoMatches:
+            return
+        room = self.size.width - self.TREE_WIDTH
+        board = 0
+        if self._board_drawing is not None:  # its width, plus frame and padding
+            board = max(line.cell_len for line in self._board_drawing.split("\n")) + 4
+        narrow = room // 4 < self.MIN_SIDE_WIDTH or room * 3 // 4 < board
+        own.display = self.tree_open and not narrow
+        inline.display = self.tree_open and narrow
+        if log.display and inline.display:
+            self._log_width = log.scrollable_content_region.width or self._log_width
+        elif not log.display and not inline.display:
+            self.call_after_refresh(log.scroll_end, animate=False)
+        log.display = not inline.display
+        if not self.tree_open:
+            return
+        panel = inline if inline.display else own
+        panel.border_title = "Tree" if panel is own else None
+        if self.guess is not None:  # it would give the next move away
+            text, line = RichText("Hidden while guessing.", style="dim"), -1
+        else:
+            if self.review_mode:
+                if not self.review_path:
+                    return
+                root, current = self.review_path[0], self.review_path[self.review_ply]
+            else:
+                root, path = self._game_tree()
+                current = path[-1]
+            size = self._shown_game()[0]
+            text, line = tree_view.render(
+                root, current,
+                lambda point: self._sgf_to_coord(point, size).upper() if point else "pass",
+            )
+        shown = (panel.id, text.plain, line)
+        if shown == self._tree_shown:  # leave the person's scrolling alone
+            return
+        self._tree_shown = shown
+        panel.query_one(Static).update(text)
+
+        def show_current() -> None:
+            height = panel.scrollable_content_region.height
+            if not panel.scroll_y <= line < panel.scroll_y + height:
+                panel.scroll_to(y=max(0, line - height // 2), animate=False)
+
+        if line >= 0:
+            self.call_after_refresh(show_current)
 
     def _place_handicap_and_set_first_mover(self) -> None:
         """Place fixed handicap stones for Black via GTP (if configured)
@@ -2352,6 +2469,7 @@ class GoTUI(
                 self.log_line("[dim]No comment here. Write one with 'comment <text>'.[/dim]")
             return
         node.comment = "" if text == "-" else text
+        self._ui(self._draw_panels)
         # Write it into what the game keeps, too.
         if self.sgf_root is None:
             self.sgf_root = sgf_tree.Node()
@@ -3448,6 +3566,11 @@ class GoTUI(
             self.toggle_help()
             return
 
+        if text.lower() in ("tr", "tree"):
+            # Display only, like help.
+            self.toggle_tree()
+            return
+
         if text.lower() in ("gr", "graph"):
             # Display only, no engine call: same reasoning as for help.
             self.toggle_game_graph()
@@ -3477,13 +3600,13 @@ class GoTUI(
                 return
             if low not in (
                 "exitreview", "er", "endreview", "help", "h", "clear", "cls", "c",
-                "graph", "gr", "numbers", "mn",
+                "graph", "gr", "tree", "tr", "numbers", "mn",
             ) and not low.startswith(("numbers ", "mn ")):
                 self.log_line("[yellow]You're guessing - type a move, or 'exitreview' to stop.[/yellow]")
                 return
         if self.review_mode and low not in (
             "back", "b", "forward", "f", "exitreview", "er", "endreview", "review",
-            "rv", "help", "h", "clear", "cls", "c", "graph", "gr", "playfrom", "pf", "numbers", "mn", "comment", "cm",
+            "rv", "help", "h", "clear", "cls", "c", "graph", "gr", "tree", "tr", "playfrom", "pf", "numbers", "mn", "comment", "cm",
             "nextmistake", "nm", "prevmistake", "pm", "stats", "st",
         ) and not low.startswith(("back ", "b ", "forward ", "f ", "review ", "rv ", "numbers ", "mn ", "comment ", "cm ", "var ", "set ", "stats ", "st ")):
             self.log_line(
@@ -3633,6 +3756,9 @@ class GoTUI(
                 f"Comments will {'now ' if self.auto_analyze else 'no longer '}be "
                 f"attached to moves in the SGF export.[/dim]"
             )
+            return
+        if low in ("tr", "tree"):
+            self._ui(self.toggle_tree)
             return
         if low in ("gr", "graph"):
             self.toggle_game_graph()
@@ -3813,6 +3939,7 @@ In-app commands (type into the input field + Enter):
   playfrom  (pf)    in review mode: drop the later moves and play on from here
   comment [text|-] (cm)  show, write or delete the comment of the last (or reviewed) move
   var <n>           in review mode: follow another variation of the SGF
+  tree, tr          open or close the game tree left of the log
   guess <file> [b|w] (gu)  replay a game and guess each next move
   compare [auto] (cp)  both engines analyze the position (spectator mode)
   tournament <n> (to)  n games between the two engines, colors alternating; 'break' stops

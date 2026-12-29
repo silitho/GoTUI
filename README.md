@@ -6,7 +6,7 @@
 
 ![GoTUI in the terminal: a 13x13 game against GNU Go on the graphic board, with hint and score estimate](./docs/screenshot.png)
 
-**Version 1.54.1** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
+**Version 1.56.0** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
 
 A lightweight terminal UI for playing Go against any engine that speaks the
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/): Pachi,
@@ -214,6 +214,7 @@ python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
 - `numbers` [n|off] → number the last n moves on the board (default 5; `--move-numbers`); uses the graphic board
 - `comment` [text|-] → show, write or delete the comment of the last move, or of the move shown in review
 - `var` <n> → in review mode: follow variation n (see [SGF variations, comments and guessing](#sgf-variations-comments-and-guessing))
+- `tree` → open or close the game tree left of the log (see [Game tree](#game-tree))
 - `guess` <file> [b|w] → replay a game and guess each next move
 - `compare` [auto] → both engines analyze the same position (see [Comparing two engines and tournaments](#comparing-two-engines-and-tournaments))
 - `tournament` <n> → n games between the two engines
@@ -263,7 +264,7 @@ Shorthands, each followed by `Enter`, exactly like the full word:
 | `gu` | `guess` | `cp` | `compare` |
 | `to` | `tournament` | `dd` | `dead` |
 | `nm` | `nextmistake` | `pm` | `prevmistake` |
-| `st` | `stats` | | |
+| `st` | `stats` | `tr` | `tree` |
 
 `resign` and `restart` deliberately have none.
 
@@ -956,6 +957,19 @@ your hits; `guess pro_game.sgf b` asks for Black's moves only. Your running
 game is not touched; `exitreview` returns to it. It needs no rules knowledge
 beyond what the engine shows on the board.
 
+### Game tree
+
+`tree` (`tr`) opens the game tree in a box left of the log, and closes it
+again. It has one move per line; where the game branches, the continuations are
+indented and numbered as `var <n>` knows them. The position on the board is
+highlighted and followed while you step through, `✎` marks a comment, and the
+box scrolls with the mouse wheel. If the window is too narrow for a third box,
+the tree takes the log's place until you close it. While guessing it stays
+hidden.
+
+In review mode the graphic board also shows these numbers on the points where
+the continuations are played.
+
 ## Comparing two engines and tournaments
 
 Both need spectator mode (`--engine2`).
@@ -1034,6 +1048,7 @@ GoTUI/
 ├── app.py                  the Textual app
 ├── gtp_engine.py            minimal GTP client
 ├── sgf_tree.py              SGF with variations
+├── tree_view.py             the game tree panel (`tree`)
 ├── matches.py               compare and tournament
 ├── stats.py                 game statistics
 ├── scoring.py               counting with dead stones
@@ -1075,6 +1090,7 @@ GoTUI/
 
 **Important:** the Python files belong together (`app.py`, `gtp_engine.py`,
 `board_view.py`, `engine_options.py`, `matches.py`, `sgf_tree.py`,
+`tree_view.py`,
 `scoring.py`, `batch.py`,
 `stats.py`): update
 them all at once, best with `git pull`. A mismatched `gtp_engine.py` is
