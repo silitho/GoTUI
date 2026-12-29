@@ -57,6 +57,17 @@ def strip_engine_info(board_text: str) -> str:
     return "\n".join(lines).rstrip()
 
 
+def score_text(score: float) -> str:
+    """A score lead from Black's point of view, such as "B+3.5"."""
+    return f"{'B' if score >= 0 else 'W'}+{abs(score):.1f}"
+
+
+def score_limit(scores: list[float]) -> int:
+    """The lead at the top and bottom of the score graph."""
+    widest = max(abs(score) for score in scores)
+    return next((limit for limit in (5, 10, 20, 50, 100, 200) if widest <= limit), 400)
+
+
 def condense(values: list[float], count: int) -> list[float]:
     """At most `count` values, each the average of a stretch of `values`."""
     if len(values) <= count:
@@ -154,13 +165,18 @@ class GamePanels:
         if self._analysis_left_text and graph_in_box:
             more += ["", self._analysis_left_text]
         if self.graph_enabled and graph_in_box:
-            values = self._black_perspective_winrates()
+            score = self.graph_kind == "score"
+            values = self._black_perspective_scores() if score else self._black_perspective_winrates()
             if values:
-                spark = self._sparkline(condense(values, max(4, min(20, width - 14))))
-                more += ["", f"Black {spark} {values[-1]:.1f}%"]
+                limit = score_limit(values) if score else None
+                spark = self._sparkline(
+                    condense(values, max(4, min(20, width - 14))),
+                    *((-limit, limit) if score else ()),
+                )
+                now = score_text(values[-1]) if score else f"{values[-1]:.1f}%"
+                more += ["", f"{'Score' if score else 'Black'} {spark} {now}"]
             else:
-                why = "engine can't analyze" if self._cannot_analyze else "needs autoanalyze"
-                more += ["", f"[dim]graph: no data yet ({why})[/dim]"]
+                more += ["", f"[dim]graph: no data yet ({self._no_graph_reason()})[/dim]"]
         # title bar, the blank under it and the line under the box: 3 rows
         room = self.query_one("#side").content_region.height
         if not room or room - 3 - len(lines + settings + more) >= self.MIN_LOG_ROWS:
@@ -176,9 +192,12 @@ class GamePanels:
             ("level", self.level or "full"),
             ("handicap", handicap or "none"),
             ("auto-analyze", switch(self.auto_analyze)),
-            ("graph", switch(self.graph_enabled)),
+            ("graph", "score" if self.graph_enabled and self.graph_kind == "score"
+             else switch(self.graph_enabled)),
             ("autosave", switch(self.autosave)),
         )
+        if self.live_analysis:
+            settings += (("analyze", "on"),)
         if self.notify != "off":
             settings += (("notify", self.notify),)
         return [f"[dim]{name:<14}[/dim]{escape(str(value))}" for name, value in settings]
@@ -191,15 +210,32 @@ class GamePanels:
         bar.update(f"{name}{' ' * gap}{now}")
         self.query_one("#info", Static).update(self._info_text(graph_in_box))
 
+    def _no_graph_reason(self) -> str:
+        if self._cannot_analyze:
+            return "engine can't analyze"
+        if self.graph_kind == "score" and self._black_perspective_winrates():
+            return "engine reports no score"
+        return "needs autoanalyze"
+
     def _graph_text(self, width: int) -> Text:
-        values = self._black_perspective_winrates()
+        score = self.graph_kind == "score"
+        values = self._black_perspective_scores() if score else self._black_perspective_winrates()
+        name = "Score" if score else "Winrate"
         if not values:
-            why = "this engine can't analyze" if self._cannot_analyze else "needs autoanalyze"
-            return Text(f"Winrate graph: no data yet ({why})", style="dim")
-        chart = line_chart(values, width - self._GRAPH_LABEL, self.GRAPH_ROWS)
-        labels = {0: "100%", self.GRAPH_ROWS // 2: " 50%", self.GRAPH_ROWS - 1: "  0%"}
+            return Text(f"{name} graph: no data yet ({self._no_graph_reason()})", style="dim")
+        if score:  # even in the middle, the widest lead sets the scale
+            limit = score_limit(values)
+            points = [50 + value * 50 / limit for value in values]
+            top, middle, bottom = f"B+{limit}", "   0", f"W+{limit}"
+            now = score_text(values[-1])
+        else:
+            points = values
+            top, middle, bottom = "100%", " 50%", "  0%"
+            now = f"{values[-1]:.1f}%"
+        chart = line_chart(points, width - self._GRAPH_LABEL, self.GRAPH_ROWS)
+        labels = {0: top, self.GRAPH_ROWS // 2: middle, self.GRAPH_ROWS - 1: bottom}
         text = Text()
-        text.append(f"Winrate Black · {len(values)} moves analyzed · now {values[-1]:.1f}%")
+        text.append(f"{name} Black · {len(values)} moves analyzed · now {now}")
         for number, row in enumerate(chart):
             text.append(f"\n{labels.get(number, ''):<{self._GRAPH_LABEL}}{row}")
         axis = "1"

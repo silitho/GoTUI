@@ -210,6 +210,7 @@ python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
 - `autoplay` → wiederholt genmove ausführen, bis die Partie endet oder `break` stoppt - die Engine spielt im Normalmodus beide Seiten, im Zuschauermodus wechseln sich beide Engines ab (siehe [Autoplay](#autoplay))
 - `break` → laufendes `autoplay` stoppen, nach Abschluss des aktuellen Zugs
 - `analyze` → kurze Stellungsanalyse (siehe unten; KataGo, Leela Zero und Pachi)
+- `analyze on` / `analyze off` → analysieren, bis man es wieder ausschaltet (siehe [Dauerhafte Analyse](#dauerhafte-analyse))
 - `analyze avoid <Punkte>` / `analyze allow <Punkte>` → ohne diese nächsten Züge analysieren, oder nur diese (KataGo; siehe [Analyse einschränken](#analyse-einschränken))
 - `hint` → einen guten Zug für die Seite am Zug nennen, ohne ihn zu spielen (`reg_genmove`; bei KataGo der beste Zug einer Analyse)
 - `score` → geschätzter Punktstand inklusive Komi (GNU Go und KataGo)
@@ -226,7 +227,10 @@ python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
 - `stats` [apply] → Ergebnisse gegen die Engine und Vorschlag für Vorgabe und Komi (siehe [Partiestatistik](#partiestatistik))
 - `territory` → geschätztes Gebiet auf dem Brett ein-/ausschalten (KataGo; siehe [Gebietsanzeige](#gebietsanzeige))
 - `autoanalyze` → stille Zuganalyse als SGF-Kommentare ein-/ausschalten (siehe [Automatische Zuganalyse](#automatische-zuganalyse))
-- `graph` → Ganzpartie-Winrate-Graph unter dem Brett ein-/ausschalten (siehe [Winrate-Graph](#winrate-graph); braucht `autoanalyze`) - bleibt an, bis erneut ausgeschaltet
+- `graph` → Ganzpartie-Graph unter dem Brett ein-/ausschalten (siehe [Winrate-Graph](#winrate-graph); braucht `autoanalyze`) - bleibt an, bis erneut ausgeschaltet
+- `graph winrate` / `graph score` → dort die Winrate oder den Punktestand zeigen (Punktestand: KataGo)
+- `pv` [a-e] → die erwartete Zugfolge nach einem Kandidaten (siehe [Hauptvariante](#hauptvariante))
+- `heat` → farbige Felder statt der Kandidatenbuchstaben (siehe [Heatmap](#heatmap); KataGo, grafisches Brett)
 - `new` / `newgame` → neues Spiel starten (Brett + Uhr zurückgesetzt, gleiche Engine-Sitzung/-Einstellungen)
 - `restart` → Engine-Prozess neu starten (z.B. nach einem Absturz, oder wenn sie wirklich hängt), ohne die App zu beenden — funktioniert auch, wenn die App gerade "busy" meldet, da der Prozess zuerst bedingungslos gekillt wird
 - `savesgf` / `export` [Dateiname] → gespielte Partie als SGF-Datei speichern (Standard: mit Zeitstempel)
@@ -450,6 +454,24 @@ automatisch auf die tatsächlich aufgetretene Wertespanne (nicht fest auf
 0–100%), damit sie auch bei realistisch kleinen Schwankungen (meist nur
 wenige Prozentpunkte) empfindlich bleibt, statt diese plattzuwalzen.
 
+### Hauptvariante
+
+Die Tabelle von `analyze` zeigt unter jedem Kandidaten die Zugfolge, die die
+Engine danach erwartet (Hauptvariante, englisch „principal variation“). `pv a`
+(oder `b` ... `e`) nummeriert diese Folge im grafischen Brett in den Farben der
+Spieler, bis `pv` oder der nächste Zug sie wieder wegnimmt. Mit
+`--board classic` bleibt das Brett unverändert und die Folge steht im Log. Dafür
+braucht es KataGo oder Leela Zero.
+
+### Dauerhafte Analyse
+
+`analyze on` (oder `a on`) lässt die Engine suchen, bis `analyze off` kommt.
+Eine Zeile unter dem Brett zeigt die besten Züge mit Winrate und Punktestand,
+und auf dem grafischen Brett laufen die Buchstaben (oder die
+[Heatmap](#heatmap)) mit. Jeder eingegebene Befehl unterbricht die Suche, die
+danach neu startet, sie läuft also nach jedem Zug weiter. Im Review und beim
+Raten pausiert sie, ins Log schreibt sie nichts.
+
 ### Analyse einschränken
 
 Mit KataGo lässt sich eingrenzen, welchen **nächsten Zug** die Analyse
@@ -476,6 +498,16 @@ Dafür braucht es KataGo (`ownership` von `kata-analyze`); solange die Anzeige
 an ist, wird auch bei `--board classic` das grafische Brett gezeichnet. Es ist
 eine Schätzung aus einer kurzen Suche (`--auto-analyze-duration`), nicht das
 Endergebnis.
+
+### Heatmap
+
+Mit `heat` markiert `analyze` auf dem grafischen Brett bis zu acht Kandidaten
+mit farbigen Feldern statt der Buchstaben A bis E: `★` ist der beste Zug, die
+Ziffer sind die Punkte, die ein Zug ihm gegenüber verliert (`+` ab zehn), und
+die Farbe geht von Grün bis Rot. Die Tabelle im Log trägt dieselben Zeichen;
+mit `--board classic` stehen sie nur dort.
+Dafür braucht es eine Engine, die den Punktestand liefert (KataGo); ein
+weiteres `heat` bringt die Buchstaben zurück.
 
 ## Automatische Zuganalyse
 
@@ -592,6 +624,12 @@ erscheint zunächst nur ein "noch keine Daten"-Platzhalter, bis der
 nächste automatisch analysierte Zug eintrifft. Funktioniert auch während
 der [Zug-für-Zug-Durchsicht](#zug-für-zug-durchsicht) (rein lesend, wie
 die anderen Einstellungsbefehle dort).
+
+`graph score` zeigt stattdessen den Punktestand, `graph winrate` schaltet
+zurück; es ist immer nur einer von beiden zu sehen. Die mittlere Zeile ist
+Gleichstand, oben liegt Schwarz vorn, und die Skala (5, 10, 20, 50 ... Punkte)
+richtet sich nach dem größten Vorsprung der Partie. Dafür braucht es eine
+Engine, die den Punktestand liefert (KataGo).
 
 ## Autosave
 

@@ -143,14 +143,18 @@ def render(
     ownership: list[float] | None = None,
     numbers: dict[str, int] | None = None,
     letters: dict[str, str] | None = None,
+    heat: dict[str, tuple[str, str]] | None = None,
+    variation: dict[str, tuple[int, str]] | None = None,
 ) -> Text | None:
     """Draw the board found in `showboard` output `text`, highlighting
     the stone at `last_move` (a GTP coordinate such as "D4"; "pass" or None highlight
     nothing). `ownership` adds a territory estimate: one value per point, row
     by row from the top left, +1 meaning Black's and -1 White's. `numbers`
     maps coordinates to move numbers, written on those stones, `letters`
-    empty points to the letter marking them. Returns None if the text can't
-    be read - see `parse()`."""
+    empty points to the letter marking them, `heat` to (mark, colour) of a
+    coloured field on the crossing, `variation` to (number, "B" or "W") of the
+    move an expected sequence plays there. Returns None if the text can't be read -
+    see `parse()`."""
     parsed = parse(text)
     if parsed is None:
         return None
@@ -173,7 +177,11 @@ def render(
         # the crossing.
         for x, cell in enumerate(row):
             owner = ownership[y * size + x] if ownership else 0.0
-            if cell == ".":
+            step = variation.get(f"{_LETTERS[x]}{number}") if variation else None
+            if cell == "." and step:  # a numbered block in the mover's colour
+                color, ink = (BLACK, WHITE) if step[1] == "B" else (WHITE, BLACK)
+                out.append(f"{step[0]:>2}", f"bold {ink} on {color}")
+            elif cell == ".":
                 glyph = STAR if (x, y) in stars else _grid_char(x, y, size)
                 color = LINE
                 if abs(owner) >= LIKELY:
@@ -183,6 +191,9 @@ def render(
                 letter = letters.get(f"{_LETTERS[x]}{number}") if letters else None
                 if letter:
                     glyph, style = letter, f"{CANDIDATE} on {WOOD}"
+                field = heat.get(f"{_LETTERS[x]}{number}") if heat else None
+                if field:  # one column only, so it can't touch a stone
+                    glyph, style = field[0], f"bold {WHITE} on {field[1]}"
                 out.append("─" if x else " ", f"{LINE} on {WOOD}")
                 out.append(glyph, style)
             else:
