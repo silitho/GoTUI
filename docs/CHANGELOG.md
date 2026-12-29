@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.56.1] - 2026-12-29
+
+### Changed
+- A blue bar on top of the info box shows GoTUI's version and the time.
+- The box lists the settings: rules, level, handicap, auto-analyze, graph and
+  autosave. A small window leaves them out so the log keeps its room.
+
 ## [1.56.0] - 2026-12-29
 
 ### Added

@@ -46,7 +46,18 @@ class PanelsTest(AppTestCase):
                 async with self.run_app(gotui) as pilot:
                     await self.settle(gotui, pilot)
                     self.assertEqual(gotui.title, f"fake_katago.py · 9×9 · {style}")
-                    self.assertIn(f"GoTUI {app.__version__}", str(gotui.query_one("#info").render()))
+                    self.assertIn(f"GoTUI {app.__version__}", str(gotui.query_one("#titlebar").render()))
+
+    async def test_settings_left_out_in_a_small_window(self):
+        for height, shown in ((50, True), (24, False)):
+            with self.subTest(height=height):
+                gotui = make_app()
+                async with gotui.run_test(size=(120, height)) as pilot:
+                    await self.settle(gotui, pilot)
+                    gotui._draw_panels()
+                    await pilot.pause(0.05)
+                    box = str(gotui.query_one("#info").render())
+                    self.assertEqual("auto-analyze" in box, shown)
 
     async def test_graph_under_the_board_or_in_the_box(self):
         for height, under in ((50, True), (24, False)):

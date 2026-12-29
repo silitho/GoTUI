@@ -89,6 +89,8 @@ class GamePanels:
     """Mixin for the app."""
 
     GRAPH_ROWS = 5
+    #: rows the log keeps before the list of settings is left out
+    MIN_LOG_ROWS = 10
     #: empty lines between the board and what is shown under it
     BOARD_GAP = 2
     #: whether the terminal has been asked to remember its old title
@@ -146,17 +148,45 @@ class GamePanels:
                 lines.append(f"{line}{' ' * (widest - len(names[color]))}  {taken}")
             else:
                 lines += [line, f"  {taken}"]
-        lines += ["", f"{size}×{size} · komi {komi}", self._clock_text(), f"GoTUI {self.version} · {time.strftime('%H:%M')}"]
+        lines += ["", f"{size}×{size} · komi {komi}", self._clock_text()]
+        settings = [""] + self._settings_lines(len(handicap))
+        more: list[str] = []
         if self._analysis_left_text and graph_in_box:
-            lines += ["", self._analysis_left_text]
+            more += ["", self._analysis_left_text]
         if self.graph_enabled and graph_in_box:
             values = self._black_perspective_winrates()
             if values:
                 spark = self._sparkline(condense(values, max(4, min(20, width - 14))))
-                lines += ["", f"Black {spark} {values[-1]:.1f}%"]
+                more += ["", f"Black {spark} {values[-1]:.1f}%"]
             else:
-                lines += ["", "[dim]graph: no data yet (needs autoanalyze)[/dim]"]
-        return "\n".join(lines)
+                more += ["", "[dim]graph: no data yet (needs autoanalyze)[/dim]"]
+        # title bar, the blank under it and the line under the box: 3 rows
+        room = self.query_one("#side").content_region.height
+        if not room or room - 3 - len(lines + settings + more) >= self.MIN_LOG_ROWS:
+            lines += settings
+        return "\n".join(lines + more)
+
+    def _settings_lines(self, handicap: int) -> list[str]:
+        def switch(on: bool) -> str:
+            return "on" if on else "off"
+
+        settings = (
+            ("rules", self.rules or "engine's"),
+            ("level", self.level or "full"),
+            ("handicap", handicap or "none"),
+            ("auto-analyze", switch(self.auto_analyze)),
+            ("graph", switch(self.graph_enabled)),
+            ("autosave", switch(self.autosave)),
+        )
+        return [f"[dim]{name:<14}[/dim]{escape(str(value))}" for name, value in settings]
+
+    def _update_box(self, graph_in_box: bool) -> None:
+        """The title bar and the game's data under it."""
+        bar = self.query_one("#titlebar", Static)
+        name, now = f"GoTUI {self.version}", time.strftime("%H:%M")
+        gap = max(1, bar.content_region.width - len(name) - len(now))
+        bar.update(f"{name}{' ' * gap}{now}")
+        self.query_one("#info", Static).update(self._info_text(graph_in_box))
 
     def _graph_text(self, width: int) -> Text:
         values = self._black_perspective_winrates()
@@ -181,7 +211,6 @@ class GamePanels:
         the main thread."""
         try:
             board = self.query_one("#board", Static)
-            box = self.query_one("#info", Static)
             help_open = self.query_one("#help-panel").display
         except NoMatches:
             return
@@ -209,7 +238,7 @@ class GamePanels:
         if title != self.title:
             self.title = title
             self._set_terminal_title(title)
-        box.update(self._info_text(graph_in_box))
+        self._update_box(graph_in_box)
         self._draw_tree()
 
     def _set_terminal_title(self, title: str | None) -> None:

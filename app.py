@@ -217,7 +217,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.56.0"
+__version__ = "1.56.1"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -423,6 +423,14 @@ class GoTUI(
     }
     #tree Static, #tree-inline Static {
         width: auto;
+    }
+    #titlebar {
+        height: 1;
+        margin: 0 1 1 1;
+        padding: 0 1;
+        background: $primary;
+        color: #ffffff;
+        text-style: bold;
     }
     #info {
         height: auto;
@@ -752,6 +760,7 @@ class GoTUI(
             with ScrollableContainer(id="tree"):
                 yield Static()
             with Vertical(id="side"):
+                yield Static("", id="titlebar")
                 yield Static("", id="info")
                 yield RichLog(id="log", wrap=True, highlight=False, markup=True, min_width=1)
                 with ScrollableContainer(id="tree-inline"):
@@ -1565,7 +1574,7 @@ class GoTUI(
             box = self.query_one("#info", Static)
         except Exception:
             return  # app is shutting down and the widget is already gone
-        box.update(self._info_text(self._graph_in_box))
+        self._update_box(self._graph_in_box)
         if not self.time_control_enabled or self.game_over:
             return
         if self.turn_color is None or self.turn_started_at is None:
