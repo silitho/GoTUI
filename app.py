@@ -41,7 +41,7 @@ Controls:
     "graph" - toggle the whole-game graph under the board
     "graph winrate" / "graph score" - show the winrate or the score lead there
     "heat" - coloured fields with the points lost instead of the letters of "analyze"
-    "new" / "newgame" [size] - reset the board and start a fresh game (same engine session)
+    "new" / "newgame" [9|13|19] - reset the board and start a fresh game (same engine session)
     "restart"  - kill and restart the engine process (e.g. if it crashed),
                  replaying the game so far into the fresh process (not a new game)
     "savesgf" / "export" [filename] - save the game so far as an SGF file
@@ -1622,13 +1622,15 @@ class GoTUI(
         if not self.spectator_mode and self.side_to_move != self.human_color:
             self._genmove_for(self.side_to_move)
 
+    #: the board sizes 'new' takes; 'set size' allows the others
+    NEW_GAME_SIZES = ("9", "13", "19")
+
     def _new_game_command(self, args: list[str]) -> None:
-        """`new [size]`: a size works like 'set size' followed by 'new'. A bad
+        """`new [9|13|19]`: a size works like 'set size' followed by 'new'. A bad
         one, or one an engine rejects, leaves the running game alone."""
         if args:
-            low, high = self._SETTING_RANGES["size"]
-            if len(args) > 1 or not args[0].isdecimal() or not low <= int(args[0]) <= high:
-                self.log_line(f"[yellow]Usage: new \\[size], size {low} to {high}, e.g. 'new 19'[/yellow]")
+            if len(args) > 1 or args[0] not in self.NEW_GAME_SIZES:
+                self.log_line("[yellow]Usage: new \\[9|13|19], e.g. 'new 19'[/yellow]")
                 return
             size = int(args[0])
             if size != self.board_size and not self._engines_accept_size(size):
@@ -4447,7 +4449,7 @@ In-app commands (type into the input field + Enter):
   autoanalyze (aa)  toggle silent analysis after every move, saved as SGF comments; flags costly moves (Blunder/Mistake/Inaccuracy); needs KataGo or Leela Zero
   graph    (gr)     toggle the whole-game graph under the board
   graph winrate|score  show the winrate or the score lead there
-  new / newgame (n) [size]  start a fresh game (board + clock reset), e.g. 'n 19'
+  new / newgame (n) [9|13|19]  start a fresh game (board + clock reset), e.g. 'n 19'
   restart           restart the engine process (e.g. after a crash), replaying the game so far (not a new game)
   savesgf/export/ex [f]  save the game so far as an SGF file
   loadsgf/import/im <file> load an SGF file and replay it (resume or step through)

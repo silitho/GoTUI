@@ -9,6 +9,12 @@ All notable changes to this project are documented here. Versioning follows
 - The box above the log scrolls in a small window instead of leaving the
   settings out or cutting them off.
 
+## [1.57.7] - 2026-12-29
+
+### Changed
+- `new <size>` takes only 9, 13 and 19. Other sizes are still set with
+  `set size` followed by `new`.
+
 ## [1.57.6] - 2026-12-29
 
 ### Fixed
