@@ -27,7 +27,7 @@ its own (see the README for why).
 - **stats** (st) *[apply]* - results of your games against the engine and a suggested handicap and komi for the next one; `apply` takes it over
 - **numbers** (mn) *[n|off]* - number the last n moves on the board (default 5)
 - **territory** (te) - toggle who is likely to own which point, drawn on the board and updated after every move (KataGo)
-- **autoanalyze** (aa) - toggle silent analysis after every move, saved as SGF comments; also flags costly moves (Blunder/Mistake/Inaccuracy)
+- **autoanalyze** (aa) - toggle silent analysis after every move, saved as SGF comments; also flags costly moves (Blunder/Mistake/Inaccuracy); needs an engine that can analyze (KataGo, Leela Zero)
 - **graph** (gr) - toggle the whole-game winrate graph, shown under the board, or in the box above the log if there is no room (needs autoanalyze); stays on and keeps updating until toggled off again
 - **new / newgame** (n) - start a fresh game (board + clock reset)
 - **restart** - restart the engine process (if it crashed; no shortcut), replaying the game so far (not a new game)

@@ -1,6 +1,6 @@
 import unittest
 
-from tests.helpers import AppTestCase, make_app
+from tests.helpers import MOCK_ENGINE, AppTestCase, make_app
 
 
 class CandidateTest(AppTestCase):
@@ -29,6 +29,16 @@ class BlunderTest(AppTestCase):
             await self.command(gotui, pilot, "undo")
             self.assertEqual([c for _, c in gotui.move_history][:1], ["D4"])
             self.assertEqual(len(gotui.move_history), 2)
+
+
+class NoAnalysisTest(AppTestCase):
+    async def test_reported_once(self):
+        gotui = make_app(MOCK_ENGINE, auto_analyze=True)
+        async with self.run_app(gotui) as pilot:
+            await self.settle(gotui, pilot)
+            self.assertIn("can't analyze", await self.command(gotui, pilot, "D4"))
+            self.assertNotIn("can't analyze", await self.command(gotui, pilot, "C3"))
+            self.assertIn("engine can't analyze", str(gotui._graph_text(80)))
 
 
 class MistakeJumpTest(AppTestCase):

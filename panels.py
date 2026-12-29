@@ -159,7 +159,8 @@ class GamePanels:
                 spark = self._sparkline(condense(values, max(4, min(20, width - 14))))
                 more += ["", f"Black {spark} {values[-1]:.1f}%"]
             else:
-                more += ["", "[dim]graph: no data yet (needs autoanalyze)[/dim]"]
+                why = "engine can't analyze" if self._cannot_analyze else "needs autoanalyze"
+                more += ["", f"[dim]graph: no data yet ({why})[/dim]"]
         # title bar, the blank under it and the line under the box: 3 rows
         room = self.query_one("#side").content_region.height
         if not room or room - 3 - len(lines + settings + more) >= self.MIN_LOG_ROWS:
@@ -193,7 +194,8 @@ class GamePanels:
     def _graph_text(self, width: int) -> Text:
         values = self._black_perspective_winrates()
         if not values:
-            return Text("Winrate graph: no data yet (needs autoanalyze)", style="dim")
+            why = "this engine can't analyze" if self._cannot_analyze else "needs autoanalyze"
+            return Text(f"Winrate graph: no data yet ({why})", style="dim")
         chart = line_chart(values, width - self._GRAPH_LABEL, self.GRAPH_ROWS)
         labels = {0: "100%", self.GRAPH_ROWS // 2: " 50%", self.GRAPH_ROWS - 1: "  0%"}
         text = Text()
