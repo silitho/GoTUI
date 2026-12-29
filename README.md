@@ -208,6 +208,7 @@ python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
 - `autoplay` → repeatedly genmove until the game ends or `break` stops it - the engine plays both sides in normal mode, both engines alternate in spectator mode (see [Autoplay](#autoplay))
 - `break` → stop a running autoplay, after the current move finishes
 - `analyze` → a short position analysis (see below; KataGo, Leela Zero and Pachi)
+- `analyze on` / `analyze off` → keep analyzing until switched off (see [Continuous analysis](#continuous-analysis))
 - `analyze avoid <points>` / `analyze allow <points>` → analyze without these next moves, or only these (KataGo; see [Restricting the analysis](#restricting-the-analysis))
 - `hint` → name a good move for whoever is to move, without playing it (`reg_genmove`; with KataGo the best move of an analysis)
 - `score` → estimated score right now, komi included (GNU Go and KataGo)
@@ -224,7 +225,10 @@ python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
 - `stats` [apply] → results against the engine and suggested handicap and komi (see [Statistics](#statistics))
 - `territory` → toggle the estimated territory on the board (KataGo; see [Territory estimate](#territory-estimate))
 - `autoanalyze` → toggle silent per-move analysis saved as SGF comments (see [Automatic per-move analysis](#automatic-per-move-analysis))
-- `graph` → toggle the whole-game winrate graph under the board (see [Winrate graph](#winrate-graph); needs `autoanalyze`) - stays on until toggled off again
+- `graph` → toggle the whole-game graph under the board (see [Winrate graph](#winrate-graph); needs `autoanalyze`) - stays on until toggled off again
+- `graph winrate` / `graph score` → show the winrate or the score lead there (score: KataGo)
+- `pv` [a-e] → the sequence the engine expects after a candidate (see [Principal variation](#principal-variation))
+- `heat` → coloured fields instead of the candidate letters (see [Heatmap](#heatmap); KataGo, graphic board)
 - `new` / `newgame` → start a new game (board + clock reset, same engine session/settings)
 - `restart` → restart the engine process (e.g. after it crashed, or even if it's genuinely stuck/hung), without quitting the app - works even while the app shows "busy", since it kills the process first, unconditionally
 - `savesgf` / `export` [filename] → save the game so far as an SGF file (default: auto-timestamped)
@@ -437,6 +441,23 @@ occurred (not a fixed 0-100%), so it stays sensitive to realistic small
 fluctuations (typically just a few percentage points) instead of
 flattening them out.
 
+### Continuous analysis
+
+`analyze on` (or `a on`) keeps the engine searching until `analyze off`. One
+line under the board shows the best moves with winrate and score, and on the
+graphic board the letters (or the [heatmap](#heatmap)) follow along. Every
+command you type interrupts the search, which starts again afterwards, so it
+goes on after each move. It pauses in review mode and while guessing, and
+writes nothing into the log.
+
+### Principal variation
+
+The table of `analyze` shows under each candidate the sequence the engine
+expects after it. `pv a` (or `b` ... `e`) numbers that sequence on the graphic
+board, in the colours of the players, until `pv` or the next move removes it.
+With `--board classic` the board stays as it is and the sequence is in the log.
+It needs KataGo or Leela Zero.
+
 ### Restricting the analysis
 
 With KataGo you can narrow down which **next move** the analysis looks at:
@@ -461,6 +482,15 @@ a stone expected to be dead. It needs KataGo (`ownership` of `kata-analyze`)
 and always draws the graphic board while it is on, even with `--board classic`.
 It is an estimate from a short search (`--auto-analyze-duration`), not the
 final score.
+
+### Heatmap
+
+With `heat` on, `analyze` marks up to eight candidates on the graphic board
+with coloured fields instead of the letters A to E: `★` is the best move, the
+digit is the number of points a move loses against it (`+` for ten or more),
+and the colour runs from green to red. The table in the log carries the same
+marks; with `--board classic` they are only there. It needs an engine that reports the score (KataGo); `heat` again brings
+the letters back.
 
 ## Automatic per-move analysis
 
@@ -565,6 +595,11 @@ not guessed at; turning `graph` on before that just shows a "no data
 yet" placeholder until the next auto-analyzed move arrives. Also works
 during [review mode](#review-mode) (it's read-only, like the other
 settings commands there).
+
+`graph score` shows the score lead instead, and `graph winrate` goes back;
+only one of the two is shown. The middle row is an even game, the top Black
+ahead, and the scale (5, 10, 20, 50 ... points) follows the widest lead of
+the game. It needs an engine that reports the score (KataGo).
 
 ## Autosave
 

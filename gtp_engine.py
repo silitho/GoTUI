@@ -48,7 +48,7 @@ from typing import Callable
 #: app.py checks this at startup so a mismatched pair of files (e.g. only
 #: one of the two got updated) fails with a clear message instead of a
 #: raw TypeError/AttributeError deep inside some call.
-API_VERSION = 5
+API_VERSION = 6
 
 #: How many lines of the engine's stderr are kept.
 STDERR_LINES = 40
@@ -308,6 +308,7 @@ class GTPEngine:
         duration: float,
         follow_up: str = "showboard",
         on_info: Callable[[str], None] | None = None,
+        stop: threading.Event | None = None,
     ) -> tuple[list[str], bool, GTPResponse | None]:
         """Send a KataGo/Leela-Zero style streaming analysis command (e.g.
         ``kata-analyze b 50``), collect the raw ``info ...`` lines it emits
@@ -352,6 +353,10 @@ class GTPEngine:
         `on_info`, if given, is called with each raw "info ..." line as it
         arrives (including the first one), letting the caller show a live
         update instead of waiting for the whole collection window to end.
+
+        `stop`, if given, ends the collection as soon as it is set (checked
+        between two lines). Only the latest line is kept then, since such a
+        stream may run for a long time.
         """
         if not self.is_alive():
             raise EngineError("engine is not running")
@@ -438,7 +443,7 @@ class GTPEngine:
             for l in info_lines:
                 on_info(l)
         deadline = time.monotonic() + max(0.0, duration)
-        while True:
+        while stop is None or not stop.is_set():
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 break
@@ -447,6 +452,8 @@ class GTPEngine:
                 break  # engine went quiet or died - stop collecting either way
             line = line.rstrip("\n")
             if line:
+                if stop is not None:
+                    info_lines.clear()
                 info_lines.append(line)
                 if on_info is not None:
                     on_info(line)
