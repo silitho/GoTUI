@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.57.1] - 2026-12-29
+
+### Added
+- `new <size>` (`n 9`, `new 19`) starts a new game on that board size. Komi and
+  handicap stay, and a later `new` keeps the size. A size outside 2 to 25, or
+  one the engine rejects, leaves the running game alone.
+
 ## [1.57.0] - 2026-12-29
 
 ### Added
