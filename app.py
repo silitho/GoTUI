@@ -93,6 +93,7 @@ Analysis mode (KataGo / Leela Zero):
 from __future__ import annotations
 
 import argparse
+from collections import deque
 import json
 import math
 import os
@@ -223,7 +224,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.57.4"
+__version__ = "1.57.5"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -337,6 +338,63 @@ class CommandInput(Input):
             self._browse(-1 if event.key == "up" else 1)
             return
         await super()._on_key(event)
+
+
+class LogPanel(RichLog):
+    """The log. A click leaves the keyboard with the input line, and a
+    change of width wraps everything written so far again."""
+
+    FOCUS_ON_CLICK = False
+    #: entries kept for wrapping again
+    MAX_ENTRIES = 2000
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._entries: deque = deque(maxlen=self.MAX_ENTRIES)
+        self._wrapped_at = 0  # columns the lines on screen are wrapped to
+        self._replaying = False
+
+    def write(self, content, width=None, expand=False, shrink=True,
+              scroll_end=None, animate=False):
+        # Before its first size RichLog holds writes back and calls write
+        # again later, so only that call is remembered.
+        if self._size_known and not self._replaying:
+            self._entries.append(content)
+            self._wrapped_at = width or self.scrollable_content_region.width or self._wrapped_at
+        return super().write(content, width, expand, shrink, scroll_end, animate)
+
+    def clear(self):
+        if not self._replaying:
+            self._entries.clear()
+        return super().clear()
+
+    def on_resize(self, event: events.Resize) -> None:
+        width = self.scrollable_content_region.width
+        if not width or width == self._wrapped_at:
+            return
+        at_end = self.scroll_offset.y >= self.max_scroll_y
+        self._wrapped_at = width
+        self._replaying = True
+        try:
+            self.clear()
+            for content in list(self._entries):
+                self.write(content, scroll_end=False)
+        finally:
+            self._replaying = False
+        if at_end:
+            self.scroll_end(animate=False)
+
+
+class SideScroll(ScrollableContainer):
+    """The tree panel: scrolls without taking the keyboard on a click."""
+
+    FOCUS_ON_CLICK = False
+
+
+class HelpScroll(VerticalScroll):
+    """The help panel, likewise."""
+
+    FOCUS_ON_CLICK = False
 
 
 class BoardView(Static):
@@ -453,6 +511,8 @@ class GoTUI(
     #log {
         height: 1fr;
         overflow-x: hidden;
+        /* the scrollbar never lies over the last column */
+        scrollbar-gutter: stable;
         background: $background;
         padding: 0 1;
         scrollbar-background: $background;
@@ -485,9 +545,8 @@ class GoTUI(
         # prevent an accidental single keystroke from firing a game
         # action (worst case: 'n' silently starting a new game and
         # discarding the current one). These letters are only handled via
-        # the input field's own text-command dispatch.
-        Binding("h", "help", "Help", show=False),
-        Binding("q", "quit", "Quit"),
+        # the input field's own text-command dispatch. 'h' and 'q' are no
+        # keys either: typed anywhere they go to the input line, see on_key.
         Binding("ctrl+c", "quit", "Quit", show=False),
     ]
 
@@ -806,15 +865,15 @@ class GoTUI(
         panels.py."""
         with Horizontal(id="body"):
             yield BoardView("starting engine...", id="board")
-            with ScrollableContainer(id="tree"):
+            with SideScroll(id="tree"):
                 yield Static()
             with Vertical(id="side"):
                 yield Static("", id="titlebar")
                 yield Static("", id="info")
-                yield RichLog(id="log", wrap=True, highlight=False, markup=True, min_width=1)
-                with ScrollableContainer(id="tree-inline"):
+                yield LogPanel(id="log", wrap=True, highlight=False, markup=True, min_width=1)
+                with SideScroll(id="tree-inline"):
                     yield Static()
-        with VerticalScroll(id="help-panel"):
+        with HelpScroll(id="help-panel"):
             yield Markdown(id="help-markdown")
         yield Static("Press [bold]h[/bold] for commands and shortcuts.", id="hints")
         yield CommandInput(placeholder="move or command — h for help", id="cmd-input")
@@ -2534,7 +2593,11 @@ class GoTUI(
 
         return {
             "root": root,
-            "players": {prop: value(prop) for prop in ("PB", "PW", "BR", "WR")},
+            # "Black" and "White" are what GoTUI writes without a name
+            "players": {
+                prop: "" if value(prop) == {"PB": "Black", "PW": "White"}.get(prop) else value(prop)
+                for prop in ("PB", "PW", "BR", "WR")
+            },
             "size": number("SZ", int, self.board_size),
             "komi": number("KM", float, self.komi),
             "handicap": number("HA", int, 0),
@@ -3194,7 +3257,7 @@ class GoTUI(
                     f"{mover_coord} cost {drop:.1f}% winrate.[/yellow]"
                 )
 
-        extra = f", scoreLead {score}" if score else ""
+        extra = f", scoreLead {float(score):.1f}" if score else ""
         comment = f"{used_cmd}: {mv} winrate {wr_pct:.1f}% visits {visits}{extra}{quality_note}"
         self.move_analysis.append(comment)
         self.move_winrates.append((analyze_color, wr_pct, float(score) if score else None))
@@ -3846,6 +3909,9 @@ class GoTUI(
         )
         self._refresh_analysis_bar()
 
+    #: moves of each expected sequence written to the log ('pv' shows more)
+    LOG_PV_MOVES = 6
+
     def _format_analysis(self, line: str) -> str:
         """Render the final analysis line (after the collection window
         ends) as a short table of the top candidate moves, for the log
@@ -3859,15 +3925,21 @@ class GoTUI(
         sequences = self._principal_variations(line)
         for mv, visits, winrate, score in matches[:self.HEAT_MOVES if heat else 5]:
             wr_pct = self._winrate_to_pct(winrate)
-            extra = f", scoreLead {score}" if score else ""
-            letter = f"{lettered[mv.upper()]}  " if mv.upper() in lettered else ""
+            lead = ""
+            if score:  # for the side to move; shown with the colour ahead
+                black = self.side_to_move == "B"
+                lead = panels.score_text(float(score) if black else -float(score))
+            letter = f"{lettered[mv.upper()]} " if mv.upper() in lettered else "  "
             if heat:
                 field = heat.get(mv.upper())
-                letter = f"[bold #ffffff on {field[1]}]{field[0]}[/]  " if field else "   "
-            rows.append(f"  {letter}{mv:<4}  winrate {wr_pct:5.1f}%   visits {visits}{extra}")
+                letter = f"[bold #ffffff on {field[1]}]{field[0]}[/] " if field else "  "
+            rows.append(f" {letter}{mv:<4}{wr_pct:5.1f}% {lead:<6}{visits:>5}")
             if sequences.get(mv.upper()):
-                rows.append(f"[dim]     {' '.join(sequences[mv.upper()])}[/dim]")
-        header = f"[bold]Top candidates for {self._color_name(self.side_to_move)}:[/bold]"
+                moves = sequences[mv.upper()]
+                more = " …" if len(moves) > self.LOG_PV_MOVES else ""
+                rows.append(f"[dim]   {' '.join(moves[:self.LOG_PV_MOVES])}{more}[/dim]")
+        header = (f"[bold]Top candidates for {self._color_name(self.side_to_move)}:[/bold]"
+                  "\n[dim]   move   win score vis.[/dim]")
         return header + "\n" + "\n".join(rows)
 
     # -- input handling ---------------------------------------------------
@@ -4203,13 +4275,21 @@ class GoTUI(
 
     # -- key bindings ---------------------------------------------------
 
-    def action_help(self) -> None:
-        """Bound to 'h' (the one letter kept as a global keybinding - see
-        the BINDINGS comment for why the others aren't). No engine call
-        involved - just toggles a panel, so this can run directly on the
-        main thread without going through the engine lock."""
-        self.log_line("[bold cyan]> h[/bold cyan]")
-        self.toggle_help()
+    def on_key(self, event: events.Key) -> None:
+        """A character typed while the input line doesn't have the keyboard
+        (after Tab to the log, say) goes there all the same."""
+        if len(self.screen_stack) > 1 or not event.is_printable:
+            return
+        try:
+            line = self.query_one("#cmd-input", Input)
+        except NoMatches:
+            return
+        if self.focused is line or event.character is None:
+            return
+        event.stop()
+        event.prevent_default()
+        line.focus()
+        line.insert_text_at_cursor(event.character)
 
     def toggle_help(self) -> None:
         """Show/hide the help panel - it always exists in the layout

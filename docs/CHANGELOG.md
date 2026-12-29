@@ -3,6 +3,21 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.57.5] - 2026-12-29
+
+### Fixed
+- A click on the log or another panel no longer takes the keyboard from the
+  input line. Characters typed while a panel has it (after `Tab`) go to the
+  input line too; `q` no longer quits at once, type it and press `Enter`.
+- After `loadsgf` of a game without player names the box shows "you" and the
+  engine again, not "Black" and "White".
+- The log wraps its text again when its width changes, so opening the tree no
+  longer cuts lines off.
+
+### Changed
+- `analyze` writes its candidates as a short table (winrate, lead as `B+1.5`,
+  visits) and shortens the expected sequences; `pv` still shows them whole.
+
 ## [1.57.4] - 2026-12-29
 
 ### Changed

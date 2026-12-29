@@ -6,7 +6,7 @@
 
 ![GoTUI in the terminal: a 13x13 game against GNU Go on the graphic board, with hint and score estimate](./docs/screenshot.png)
 
-**Version 1.56.0** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
+**Version 1.57.5** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
 
 A lightweight terminal UI for playing Go against any engine that speaks the
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/): Pachi,
@@ -290,6 +290,8 @@ shell.
 from the input field (no Tab needed) - handy since clicking the scrollbar
 itself is unreliable in many terminal emulators. To jump all the way to
 the top/bottom: Tab until the log panel is focused, then `Home`/`End`.
+A click on a panel leaves the keyboard with the input field, and whatever you
+type while the log has it goes to the input field too.
 
 ## Time control
 

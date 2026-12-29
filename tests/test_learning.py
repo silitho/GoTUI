@@ -9,7 +9,7 @@ class CandidateTest(AppTestCase):
         async with self.run_app(gotui) as pilot:
             await self.settle(gotui, pilot)
             output = await self.command(gotui, pilot, "analyze")
-            self.assertIn("A  D4", output)
+            self.assertIn("A D4", output)
             # "D4" is the fake engine's first candidate: row 4, fourth column.
             row = str(gotui.query_one("#board").render()).split("\n")[7]
             self.assertEqual(row[11], "A")

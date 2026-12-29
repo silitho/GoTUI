@@ -6,7 +6,7 @@
 
 ![GoTUI im Terminal: eine 13x13-Partie gegen GNU Go auf dem grafischen Brett, mit Zugvorschlag und Punktschätzung](./docs/screenshot.png)
 
-**Version 1.56.0** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
+**Version 1.57.5** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
 
 Eine schlanke Terminal-UI zum Go-Spielen gegen jede Engine, die das
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/) spricht:
@@ -296,6 +296,8 @@ direkt aus dem Eingabefeld heraus (kein Tab nötig) — praktisch, da ein
 Klick auf die Scrollbar selbst in vielen Terminals unzuverlässig ist. Für
 ganz nach oben/unten: Tab drücken, bis das Log-Panel fokussiert ist, dann
 `Pos1`/`Ende`.
+Ein Klick auf ein Panel lässt die Tastatur beim Eingabefeld, und was du
+tippst, während das Log sie hat, landet ebenfalls dort.
 
 ## Zeitkontrolle
 
