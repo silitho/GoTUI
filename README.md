@@ -1140,6 +1140,22 @@ fallback message instead of the full command reference, rather than crashing.
 
 ## Possible next steps (if wanted)
 
+Gaps against [Sabaki](https://github.com/SabakiHQ/Sabaki) (compared with its
+version 0.60.3 on 2026-12-29), none of them planned for certain:
+
+- set up positions, and load setup stones (`AB`/`AW`) from SGF
+- show and set SGF markup (marks, labels, lines)
+- rate moves yourself and mark key positions
+- create and edit variations in review mode
+- search and jump commands in review mode
+- show and edit the game information
+- open SGF files with several games
+- read SGF files in other encodings than UTF-8
+- import NGF, GIB and UGF games
+- copy SGF and board diagrams via the clipboard
+- play a loaded game back automatically
+- rotate or flip the board, choose the coordinate style
+- correct single territory points when scoring
 
 ## License
 

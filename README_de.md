@@ -1206,6 +1206,22 @@ vollständigen Befehlsübersicht, statt abzustürzen.
 
 ## Nächste Ausbaustufen (falls gewünscht)
 
+Lücken gegenüber [Sabaki](https://github.com/SabakiHQ/Sabaki) (verglichen mit
+Version 0.60.3 am 29.12.2026), nichts davon ist fest geplant:
+
+- Stellungen aufbauen und Setup-Steine (`AB`/`AW`) aus SGF laden
+- SGF-Markierungen (Zeichen, Beschriftungen, Linien) zeigen und setzen
+- Züge selbst bewerten und Schlüsselstellen markieren
+- Varianten im Review anlegen und bearbeiten
+- Suche und Sprungbefehle im Review
+- Partie-Informationen zeigen und bearbeiten
+- SGF-Dateien mit mehreren Partien öffnen
+- SGF-Dateien in anderen Zeichensätzen als UTF-8 lesen
+- NGF-, GIB- und UGF-Partien importieren
+- SGF und Brettdiagramme über die Zwischenablage kopieren
+- eine geladene Partie automatisch abspielen
+- Brett drehen oder spiegeln, Koordinatenart wählen
+- beim Zählen einzelne Gebietspunkte korrigieren
 
 ## Lizenz
 
