@@ -89,10 +89,10 @@ class GamePanels:
     """Mixin for the app."""
 
     GRAPH_ROWS = 5
+    #: empty lines between the board and what is shown under it
+    BOARD_GAP = 2
     #: whether the terminal has been asked to remember its old title
     _title_saved = False
-    #: a blank line, the title, the rows and the move numbers
-    GRAPH_HEIGHT = GRAPH_ROWS + 3
     GRAPH_MIN_WIDTH = 30
     _GRAPH_LABEL = 5
 
@@ -196,11 +196,12 @@ class GamePanels:
                     under.append(Text.from_markup(self._analysis_left_text))
                 if self.graph_enabled:
                     under.append(self._graph_text(width))
-                needed = sum(len(part.plain.split("\n")) + 1 for part in under)
+                gaps = [self.BOARD_GAP] + [1] * (len(under) - 1)
+                needed = sum(len(part.plain.split("\n")) + gap for part, gap in zip(under, gaps))
                 if used + needed <= height:
                     graph_in_box = False
-                    for part in under:
-                        content.append("\n\n")
+                    for part, gap in zip(under, gaps):
+                        content.append("\n" * (gap + 1))
                         content.append_text(part)
             board.update(content)
         self._graph_in_box = graph_in_box

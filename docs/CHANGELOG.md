@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.55.1] - 2026-12-29
+
+### Changed
+- One more empty line between the board and the graph or analysis line under it.
+
 ## [1.55.0] - 2026-12-29
 
 ### Changed
