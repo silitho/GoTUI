@@ -359,8 +359,11 @@ class LogPanel(RichLog):
         # Before its first size RichLog holds writes back and calls write
         # again later, so only that call is remembered.
         if self._size_known and not self._replaying:
+            # Only the first entry sets the width: a later one may be written
+            # after the log has narrowed but before on_resize hears of it.
+            if not self._entries:
+                self._wrapped_at = width or self.scrollable_content_region.width
             self._entries.append(content)
-            self._wrapped_at = width or self.scrollable_content_region.width or self._wrapped_at
         return super().write(content, width, expand, shrink, scroll_end, animate)
 
     def clear(self):
