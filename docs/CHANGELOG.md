@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.57.6] - 2026-12-29
+
+### Fixed
+- The scrollbars have the color of the frame around them (`--line-color`,
+  orange in the help panel) instead of Textual's blue.
+- In a window too narrow for a third box (a tablet held upright) the game
+  tree no longer covers the log: it sits below it in the side column.
+
 ## [1.57.5] - 2026-12-29
 
 ### Fixed

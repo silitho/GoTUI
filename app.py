@@ -224,7 +224,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.57.5"
+__version__ = "1.57.6"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -464,7 +464,6 @@ class GoTUI(
         text-overflow: clip;
         overflow-x: auto;
         overflow-y: auto;
-        scrollbar-background: $background;
     }
     #side {
         width: 1fr;
@@ -474,7 +473,7 @@ class GoTUI(
         border: heavy $frame-focus;
     }
     /* The game tree ('tree'): a box of its own left of the side column, or
-       in the log's place if the window is too narrow for that. */
+       below the log if the window is too narrow for that. */
     #tree {
         width: 28;
         height: 100%;
@@ -487,12 +486,13 @@ class GoTUI(
     }
     #tree-inline {
         height: 1fr;
+        border-top: solid $frame;
+        border-title-color: $frame;
         display: none;
     }
     #tree, #tree-inline {
         padding: 0 1;
         background: $background;
-        scrollbar-background: $background;
     }
     #tree Static, #tree-inline Static {
         width: auto;
@@ -518,7 +518,6 @@ class GoTUI(
         scrollbar-gutter: stable;
         background: $background;
         padding: 0 1;
-        scrollbar-background: $background;
     }
     #help-panel {
         /* Takes whatever the board leaves over, see fit_panels(). */
@@ -526,7 +525,6 @@ class GoTUI(
         border: round $accent;
         padding: 0 1;
         display: none;
-        scrollbar-background: $background;
     }
     #help-panel:focus, #help-panel:focus-within {
         border: heavy $border;
@@ -534,6 +532,23 @@ class GoTUI(
     #help-markdown {
         padding: 0 1;
         background: $background;
+    }
+    /* Scrollbars in the color of the frame around them. */
+    #board, #tree, #tree-inline, #log {
+        scrollbar-color: $frame;
+        scrollbar-color-hover: $frame-focus;
+        scrollbar-color-active: $frame-focus;
+    }
+    #help-panel, #help-panel * {
+        scrollbar-color: $accent;
+        scrollbar-color-hover: $border;
+        scrollbar-color-active: $border;
+    }
+    #board, #tree, #tree-inline, #log, #help-panel, #help-panel * {
+        scrollbar-background: $background;
+        scrollbar-background-hover: $background;
+        scrollbar-background-active: $background;
+        scrollbar-corner-color: $background;
     }
     """
 
@@ -627,7 +642,7 @@ class GoTUI(
         #: 'tree': whether the game tree is open, and what it shows.
         self.tree_open = False
         self._tree_shown: tuple | None = None
-        self._log_width = 30  # of the log while the tree covers it
+        self._tree_below_log = False  # sharing the side column, narrow window
         #: The board as last drawn, without what _draw_panels() adds under it.
         self._board_drawing: "RichText | None" = None
         #: False while live analysis and graph fit under the board.
@@ -948,9 +963,7 @@ class GoTUI(
             rendered = RichText.from_markup(text)
         except MarkupError:  # never let a stray bracket end the app
             rendered = RichText(text)
-        log = self.query_one("#log", RichLog)
-        # Hidden behind the tree it has no width to wrap to.
-        log.write(rendered, width=None if log.display else self._log_width)
+        self.query_one("#log", RichLog).write(rendered)
         if self._log_file_handle is not None:
             plain = rendered.plain
             ts = datetime.now().strftime("%H:%M:%S")
@@ -1376,15 +1389,15 @@ class GoTUI(
         narrow = room // 4 < self.MIN_SIDE_WIDTH or room * 3 // 4 < board
         own.display = self.tree_open and not narrow
         inline.display = self.tree_open and narrow
-        if log.display and inline.display:
-            self._log_width = log.scrollable_content_region.width or self._log_width
-        elif not log.display and not inline.display:
+        shared = self.tree_open and narrow
+        # The log gives up (or gets back) rows: keep its last lines in view.
+        if shared != self._tree_below_log:
+            self._tree_below_log = shared
             self.call_after_refresh(log.scroll_end, animate=False)
-        log.display = not inline.display
         if not self.tree_open:
             return
         panel = inline if inline.display else own
-        panel.border_title = "Tree" if panel is own else None
+        panel.border_title = "Tree"
         if self.guess is not None:  # it would give the next move away
             text, line = RichText("Hidden while guessing.", style="dim"), -1
         else:
@@ -4412,7 +4425,7 @@ In-app commands (type into the input field + Enter):
   playfrom  (pf)    in review mode: drop the later moves and play on from here
   comment [text|-] (cm)  show, write or delete the comment of the last (or reviewed) move
   var <n>           in review mode: follow another variation of the SGF
-  tree, tr          open or close the game tree left of the log
+  tree, tr          open or close the game tree (narrow window: below the log)
   guess <file> [b|w] (gu)  replay a game and guess each next move
   compare [auto] (cp)  both engines analyze the position (spectator mode)
   tournament <n> (to)  n games between the two engines, colors alternating; 'break' stops

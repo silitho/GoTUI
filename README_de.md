@@ -1064,8 +1064,8 @@ schließt ihn wieder. Jede Zeile ist ein Zug; wo sich die Partie verzweigt, sind
 die Fortsetzungen eingerückt und so nummeriert, wie `var <n>` sie kennt. Die
 Stellung auf dem Brett ist hervorgehoben und läuft beim Blättern mit, `✎` zeigt
 einen Kommentar, und der Kasten lässt sich mit dem Mausrad scrollen. Ist das
-Fenster für einen dritten Kasten zu schmal, steht der Baum anstelle des
-Verlaufs, bis du ihn schließt. Beim Raten bleibt er verdeckt.
+Fenster für einen dritten Kasten zu schmal, teilt er sich die Seitenspalte mit dem
+Verlauf und steht darunter, bis du ihn schließt. Beim Raten bleibt er verdeckt.
 
 Im Durchsicht-Modus zeigt das grafische Brett diese Nummern auch auf den
 Punkten, an denen die Fortsetzungen gespielt werden.

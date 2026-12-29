@@ -30,7 +30,7 @@ class TreeViewTest(unittest.TestCase):
 
 
 class TreePanelTest(AppTestCase):
-    async def check(self, width: int, shown: str, log_shown: bool) -> None:
+    async def check(self, width: int, shown: str) -> None:
         with open("game.sgf", "w", encoding="utf-8") as f:
             f.write(GAME)
         gotui = make_app(board_style="graphic")
@@ -39,13 +39,14 @@ class TreePanelTest(AppTestCase):
             await self.command(gotui, pilot, "loadsgf game.sgf")
             await self.command(gotui, pilot, "tree")
             self.assertTrue(gotui.query_one(shown).display)
-            self.assertEqual(gotui.query_one("#log").display, log_shown)
+            self.assertTrue(gotui.query_one("#log").display)
+            self.assertGreater(gotui.query_one("#log").size.height, 0)
             await self.command(gotui, pilot, "review 2")
             self.assertEqual(gotui._variation_labels(), {"E5": "1", "C7": "2"})
             self.assertIn("2)", str(gotui.query_one(f"{shown} Static").render()))
             await self.command(gotui, pilot, "var 2")
             self.assertEqual(gotui._tree_shown[2], 4)  # the line of C7
-            # what is logged behind the tree is still wrapped to the log's width
+            # what is logged next to the tree is wrapped to the log's width
             wrapped = [line.text.strip() for line in gotui.query_one("#log").lines]
             self.assertGreater(max(map(len, wrapped)), 10, wrapped)
             await self.command(gotui, pilot, "tr")
@@ -54,10 +55,10 @@ class TreePanelTest(AppTestCase):
             self.assertTrue(log.display)
 
     async def test_own_box_in_a_wide_window(self):
-        await self.check(160, "#tree", True)
+        await self.check(160, "#tree")
 
-    async def test_log_place_in_a_narrow_window(self):
-        await self.check(80, "#tree-inline", False)
+    async def test_below_the_log_in_a_narrow_window(self):
+        await self.check(80, "#tree-inline")
 
     async def test_hidden_while_guessing(self):
         with open("game.sgf", "w", encoding="utf-8") as f:

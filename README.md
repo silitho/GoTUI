@@ -1006,7 +1006,7 @@ again. It has one move per line; where the game branches, the continuations are
 indented and numbered as `var <n>` knows them. The position on the board is
 highlighted and followed while you step through, `✎` marks a comment, and the
 box scrolls with the mouse wheel. If the window is too narrow for a third box,
-the tree takes the log's place until you close it. While guessing it stays
+the tree shares the side column and sits below the log until you close it. While guessing it stays
 hidden.
 
 In review mode the graphic board also shows these numbers on the points where
