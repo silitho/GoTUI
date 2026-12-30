@@ -225,7 +225,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.57.12"
+__version__ = "1.57.13"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -459,7 +459,7 @@ class GoTUI(
         width: 3fr;
         height: 100%;
         border: round $frame;
-        padding: 1 1;
+        padding: 1 0 1 1;
         content-align: left top;
         text-wrap: nowrap;
         text-overflow: clip;
@@ -492,7 +492,8 @@ class GoTUI(
         display: none;
     }
     #tree, #tree-inline {
-        padding: 0 1;
+        /* no room right of the text: the scrollbar sits at the frame */
+        padding: 0 0 0 1;
         background: $background;
     }
     #tree Static, #tree-inline Static {
@@ -520,6 +521,8 @@ class GoTUI(
         background: $background;
     }
     #log {
+        /* RichLog's own width would leave two columns free beside it */
+        width: 100%;
         height: 1fr;
         overflow-x: hidden;
         /* the scrollbar never lies over the last column */
@@ -531,7 +534,7 @@ class GoTUI(
         /* Takes whatever the board leaves over, see fit_panels(). */
         height: 1fr;
         border: round $accent;
-        padding: 0 1;
+        padding: 0 0 0 1;
         display: none;
     }
     #help-panel:focus, #help-panel:focus-within {

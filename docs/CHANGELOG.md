@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.57.13] - 2026-12-30
+
+### Fixed
+- All scrollbars sit right at their frame, like the one of the box above the
+  log. Beside the log two columns stayed empty.
+
 ## [1.57.12] - 2026-12-30
 
 ### Fixed
