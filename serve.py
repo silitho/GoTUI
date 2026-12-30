@@ -50,6 +50,13 @@ TOUCH_SCRIPT = """
       field.focus({preventScroll: true});
     }
   }
+  function mouse(type, point, buttons) {
+    target.dispatchEvent(new MouseEvent(type, {
+      bubbles: true, cancelable: true, view: window, detail: 1,
+      button: 0, buttons: buttons, clientX: point.clientX, clientY: point.clientY,
+    }));
+  }
+  function stop(event) { event.preventDefault(); event.stopPropagation(); }
   document.addEventListener("touchstart", (event) => {
     const inside = event.target.closest && event.target.closest(".textual-terminal");
     if (!inside || event.touches.length !== 1) { start = null; return; }

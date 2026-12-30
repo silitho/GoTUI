@@ -225,7 +225,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.57.13"
+__version__ = "1.57.14"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -486,6 +486,7 @@ class GoTUI(
         border: heavy $frame-focus;
     }
     #tree-inline {
+        width: 100%;  /* as #log: else two columns stay free */
         height: 1fr;
         border-top: solid $frame;
         border-title-color: $frame;

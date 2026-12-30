@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.57.14] - 2026-12-30
+
+### Fixed
+- Swiping and dragging on a tablet work again (broken since 1.57.12).
+- The scrollbar of the game tree below the log sits at the frame too.
+
 ## [1.57.13] - 2026-12-30
 
 ### Fixed
