@@ -18,7 +18,9 @@ nav{display:flex;flex-wrap:wrap;gap:2px 22px;align-items:center;padding-bottom:c
 nav a{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}nav a:hover{text-decoration:underline;text-decoration-color:var(--accent)}
 nav .logo{gap:12px;font-weight:800;font-size:22px;margin-right:auto}nav svg{width:42px;height:42px}
 button{font:inherit;color:inherit;cursor:pointer}
-#sw,nav button{min-height:44px;padding:0 14px;border:1px solid #ffffff80;border-radius:6px;background:none}
+nav button{min-height:44px;padding:0 14px;border:1px solid #ffffff80;border-radius:6px;background:none}
+#sw{display:inline-flex;border:1px solid #ffffff80;border-radius:6px;overflow:hidden}
+#sw>*{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:42px}#sw .cur{background:var(--accent);color:#111;font-weight:700}
 .hero{padding-top:14px}
 .top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.02fr);gap:clamp(28px,5vw,72px);align-items:center}
 .top p{font-size:19px;margin:18px 0 26px}

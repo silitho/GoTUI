@@ -35,6 +35,14 @@ TAGLINE = {"en": "Play Go in your terminal against Pachi, GNU Go, KataGo or any 
            "de": "Spiel Go im Terminal gegen Pachi, GNU Go, KataGo oder jede andere GTP-Engine. Kostenlos und quelloffen."}
 
 
+def switch(de, other):
+    """DE | EN, the language of the page filled in, the other one a link to it."""
+    here = lambda code: f'<span class="cur" aria-current="true">{code}</span>'
+    link = lambda lang, code, name: f'<a lang="{lang}" hreflang="{lang}" href="{other}" title="{name}">{code}</a>'
+    pair = here("DE") + link("en", "EN", "English") if de else link("de", "DE", "Deutsch") + here("EN")
+    return f'<span id="sw">{pair}</span>'
+
+
 def shell(lang, page, title, head_html, body, hero=False):
     de = lang == "de"
     root = "../" if de else ""
@@ -57,7 +65,7 @@ def shell(lang, page, title, head_html, body, hero=False):
 <link rel="canonical" href="{url}"><link rel="alternate" hreflang="{"en" if de else "de"}" href="{other}">
 <meta property="og:type" content="website"><meta property="og:site_name" content="GoTUI"><meta property="og:title" content="{full}"><meta property="og:description" content="{TAGLINE[lang]}"><meta property="og:url" content="{url}"><meta property="og:image" content="{SITE}img/graphic.png">
 <link rel="icon" type="image/svg+xml" href="{root}favicon.svg"><link rel="stylesheet" href="{root}style.css"></head><body>
-<header class="{cls}"><nav><a class="logo" href="index.html"><svg aria-hidden="true" viewBox="0 0 48 48">{LOGO}</svg>GoTUI</a>{nav}<a id="sw" lang="{"en" if de else "de"}" href="{other}">{"English" if de else "Deutsch"}</a></nav>
+<header class="{cls}"><nav><a class="logo" href="index.html"><svg aria-hidden="true" viewBox="0 0 48 48">{LOGO}</svg>GoTUI</a>{nav}{switch(de, other)}</nav>
 {head_html}</header>
 {body}
 {foot}
