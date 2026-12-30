@@ -24,21 +24,39 @@ Engine mal nicht antwortet.
 
 ## Setup
 
-Ohne Python: jedes [Release](https://github.com/silitho/GoTUI/releases/latest) enthält das fertige
-Programm als einzelne Datei, [`gotui-macos-arm64.tar.gz`](https://github.com/silitho/GoTUI/releases/latest/download/gotui-macos-arm64.tar.gz)
+Du brauchst eine Go-Engine, zum Beispiel Pachi oder GNU Go (`brew install pachi` oder `brew install gnu-go`).
+GoTUI selbst braucht kein Python: jedes [Release](https://github.com/silitho/GoTUI/releases/latest) enthält das
+fertige Programm als einzelne Datei,
+[`gotui-macos-arm64.tar.gz`](https://github.com/silitho/GoTUI/releases/latest/download/gotui-macos-arm64.tar.gz)
 (Apple Silicon) und [`gotui-linux-x86_64.tar.gz`](https://github.com/silitho/GoTUI/releases/latest/download/gotui-linux-x86_64.tar.gz).
-Mit `tar -xzf` entpacken, auf dem Mac die Quarantäne entfernen (`xattr -d com.apple.quarantine
-gotui-macos-arm64`, das Programm ist nicht signiert) und starten. Eine Engine braucht es trotzdem.
-Die Schritte unten gelten für den Start aus den Quellen.
+
+Einmal als `gotui` installieren (unter Linux die `linux-x86_64`-Namen nehmen und die `xattr`-Zeile weglassen):
 
 ```bash
-# Engine installieren, z.B. Pachi via Homebrew
-brew install pachi
-# oder GNU Go
-brew install gnu-go
+tar -xzf gotui-macos-arm64.tar.gz
+xattr -d com.apple.quarantine gotui-macos-arm64   # das Programm ist nicht signiert
+sudo mkdir -p /usr/local/bin
+sudo mv gotui-macos-arm64 /usr/local/bin/gotui
+```
 
+Danach startest du es aus jedem Ordner einfach mit `gotui`:
+
+```bash
+gotui                                              # Pachi, die Standard-Engine
+gotui --engine gnugo --engine-args "--mode gtp"    # GNU Go
+gotui --board graphic --size 9                     # Holzbrett, 9x9
+gotui --help                                       # alle Optionen
+```
+
+### Start aus den Quellen
+
+Statt des fertigen Programms kannst du das Repository klonen und überall, wo hier `gotui` steht,
+`python app.py` verwenden:
+
+```bash
 # Python-Abhängigkeiten
 pip install -r requirements.txt --break-system-packages   # oder eine venv nutzen — siehe unten
+python app.py
 ```
 
 Siehe [Unterstützte Engines](#unterstützte-engines) unten für GNU Go,
@@ -72,7 +90,7 @@ tatsächlich getestet:
   Config-Datei erzeugen mit `katago genconfig -model
   /pfad/zu/modell.bin.gz -output gtp.cfg`, dann starten mit:
   ```bash
-  python app.py --engine katago --engine-args "gtp -model /pfad/zu/modell.bin.gz -config /pfad/zu/gtp.cfg"
+  gotui --engine katago --engine-args "gtp -model /pfad/zu/modell.bin.gz -config /pfad/zu/gtp.cfg"
   ```
 - **[Leela Zero](https://github.com/leela-zero/leela-zero)** — das
   Open-Source-Projekt, auf dem KataGo aufbaut; unterstützt ebenfalls
@@ -82,7 +100,7 @@ tatsächlich getestet:
   für aktuelle Download-Links, da es community-gepflegt wird und sich
   die Speicherorte ändern) — die Programmdatei heißt meist `leelaz`:
   ```bash
-  python app.py --engine leelaz --engine-args "--gtp -w /pfad/zu/weights.txt"
+  gotui --engine leelaz --engine-args "--gtp -w /pfad/zu/weights.txt"
   ```
 
 ## Virtuelle Umgebung (venv) nutzen (empfohlen)
@@ -148,7 +166,7 @@ eine Neuinstallation ist nur nötig, wenn sich `requirements.txt` ändert.
 ## Start
 
 ```bash
-python app.py --engine pachi --size 9 --komi 6.5 --color b
+gotui --engine pachi --size 9 --komi 6.5 --color b
 ```
 
 Optionen:
@@ -205,7 +223,7 @@ Optionen:
 Beispiel für GNU Go statt Pachi:
 
 ```bash
-python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
+gotui --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
 ```
 
 ## Im Browser und auf dem Tablet
@@ -323,14 +341,14 @@ Standardmäßig aus (unbegrenzte Bedenkzeit, wie bisher). Aktivieren mit
 
 ```bash
 # Japanisches Byoyomi (Standard): 10 Min Grundzeit + 3x30s Perioden
-python app.py --engine pachi --main-time 600 --byoyomi-time 30 --byoyomi-periods 3
+gotui --engine pachi --main-time 600 --byoyomi-time 30 --byoyomi-periods 3
 
 # Canadian Byoyomi: 20 Min Grundzeit + 25 Züge pro 10-Minuten-Periode
-python app.py --engine pachi --main-time 1200 --time-system canadian \
+gotui --engine pachi --main-time 1200 --time-system canadian \
   --byoyomi-time 600 --byoyomi-stones 25
 
 # Fischer-Zuwachs: 20 Min Grundzeit + 15s werden nach jedem Zug addiert
-python app.py --engine pachi --main-time 1200 --time-system fischer \
+gotui --engine pachi --main-time 1200 --time-system fischer \
   --fischer-increment 15
 ```
 
@@ -362,7 +380,7 @@ größerer Suchbaum), keine Fehlfunktion der TUI. Bei Pachi lässt sich das
 über `--engine-args` begrenzen:
 
 ```bash
-python app.py --engine pachi --engine-args "threads=4,max_tree_size=500" \
+gotui --engine pachi --engine-args "threads=4,max_tree_size=500" \
   --main-time 600 --byoyomi-time 30 --byoyomi-periods 3
 ```
 
@@ -393,7 +411,7 @@ am Zug befindliche Seite (nicht fest an deine konfigurierte Farbe gebunden —
 siehe [Zuschauermodus](#zuschauermodus-engine-gegen-engine), warum das wichtig ist):
 
 ```bash
-python app.py --engine katago --engine-args "gtp -model /pfad/zu/DEIN_MODELL.bin.gz -config /pfad/zu/DEINE_CONFIG.cfg" \
+gotui --engine katago --engine-args "gtp -model /pfad/zu/DEIN_MODELL.bin.gz -config /pfad/zu/DEINE_CONFIG.cfg" \
   --analyze-cmd kata-analyze --analyze-duration 4
 ```
 
@@ -445,7 +463,7 @@ der Baum muss nur groß genug werden, egal wodurch das Wachstum ausgelöst
 wurde.
 
 ```bash
-python app.py --engine pachi --engine-args "threads=1,max_tree_size=800" \
+gotui --engine pachi --engine-args "threads=1,max_tree_size=800" \
   --main-time 60 --byoyomi-time 15 --byoyomi-periods 1 --genmove-timeout 90
 ```
 
@@ -538,7 +556,7 @@ Zuschauermodus) still eine kurze Analyse durch und hängt sie als
 Kommentar an diesen Zug im SGF-Export an:
 
 ```bash
-python app.py --engine pachi --auto-analyze --auto-analyze-duration 2
+gotui --engine pachi --auto-analyze --auto-analyze-duration 2
 ```
 
 Kann die Engine gar nicht analysieren (z. B. GNU Go), meldet GoTUI das
@@ -629,7 +647,7 @@ Schon beim Start eingeschaltet über `--graph` (zusammen mit
 eingeschaltet wird):
 
 ```bash
-python app.py --engine pachi --auto-analyze --graph
+gotui --engine pachi --auto-analyze --graph
 ```
 
 Immer aus **Schwarz' Perspektive** dargestellt — die Winrate, die
@@ -663,7 +681,7 @@ Zug still in eine feste Datei — unabhängig vom manuellen
 Partie nichts kostet:
 
 ```bash
-python app.py --engine pachi --autosave --autosave-file meine_laufende_partie.sgf
+gotui --engine pachi --autosave --autosave-file meine_laufende_partie.sgf
 ```
 
 Die Datei (Standard: `autosave.sgf`) wird jedes Mal überschrieben und
@@ -748,7 +766,7 @@ funktionieren weiterhin normal.
 ## Handicap
 
 ```bash
-python app.py --engine pachi --handicap 4 --komi 0.5 --color w
+gotui --engine pachi --handicap 4 --komi 0.5 --color w
 ```
 
 Platziert N Vorgabesteine für Schwarz über das engine-eigene
@@ -774,7 +792,7 @@ Falls die App stattdessen automatisch aufgeben soll, setze eine feste
 Obergrenze pro Zug:
 
 ```bash
-python app.py --engine pachi --main-time 600 --byoyomi-time 30 --byoyomi-periods 3 \
+gotui --engine pachi --main-time 600 --byoyomi-time 30 --byoyomi-periods 3 \
   --genmove-timeout 700
 ```
 
@@ -833,7 +851,7 @@ cp gotui.example.json ~/.gotui.json
 Mit allem in der Konfigurationsdatei reduziert sich der Start auf:
 
 ```bash
-python app.py
+gotui
 ```
 
 — keine Flags mehr nötig, außer man will für einen einzelnen Lauf etwas
@@ -870,7 +888,7 @@ KataGo"), jeden als benanntes Profil speichern und beim Start auswählen:
 # in der laufenden App
 saveconfig --profile katago19
 # später
-python app.py --profile katago19
+gotui --profile katago19
 ```
 
 Ein Profil ist eine gewöhnliche Konfigurationsdatei unter
@@ -886,7 +904,7 @@ nachdenken — leicht aus den Augen zu verlieren, wenn man nebenbei etwas
 anderes macht. Benachrichtigung, sobald man wieder am Zug ist:
 
 ```bash
-python app.py --engine pachi --main-time 600 --byoyomi-time 30 --byoyomi-periods 3 --notify bell
+gotui --engine pachi --main-time 600 --byoyomi-time 30 --byoyomi-periods 3 --notify bell
 ```
 
 `--notify` akzeptiert:
@@ -911,7 +929,7 @@ nützlich, da eine reine Zugwechsel-Benachrichtigung nichts darüber
 aussagt, wie *knapp* es gerade wird:
 
 ```bash
-python app.py --engine pachi --main-time 600 --byoyomi-time 30 --byoyomi-periods 3 \
+gotui --engine pachi --main-time 600 --byoyomi-time 30 --byoyomi-periods 3 \
   --notify bell --low-time-seconds 60
 ```
 
@@ -932,7 +950,7 @@ Zwei *unterschiedliche* Engines gegeneinander spielen lassen, statt einer
 Engine gegen sich selbst über `g`:
 
 ```bash
-python app.py --engine pachi --engine2 katago \
+gotui --engine pachi --engine2 katago \
   --engine2-args "gtp -model /pfad/zu/DEIN_MODELL.bin.gz -config /pfad/zu/DEINE_CONFIG.cfg"
 ```
 
@@ -1009,7 +1027,7 @@ automatisch fort, ohne manuelles `restart` + `autoplay` nach jedem
 einzelnen Ausfall:
 
 ```bash
-python app.py --engine pachi --engine-args "threads=1,max_tree_size=800" \
+gotui --engine pachi --engine-args "threads=1,max_tree_size=800" \
   --genmove-timeout 30 --autoplay-auto-restart
 ```
 
@@ -1124,7 +1142,7 @@ wird nicht erkannt: Augen im Seki zählen als Gebiet.
 ## Stapelanalyse
 
 ```bash
-python app.py --engine katago --engine-args "gtp -model MODELL.bin.gz -config CONFIG.cfg" \
+gotui --engine katago --engine-args "gtp -model MODELL.bin.gz -config CONFIG.cfg" \
   --analyze-duration 1 --batch-review partie1.sgf partie2.sgf
 ```
 

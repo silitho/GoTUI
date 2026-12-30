@@ -2,6 +2,13 @@ Type a command below and press Enter. The letters in parentheses are a
 shorthand for the full word - it also needs Enter, it doesn't fire on
 its own (see the README for why).
 
+## Starting
+
+- **gotui** - the finished program needs no Python (from the sources: `python app.py`)
+- **gotui --engine gnugo --engine-args "--mode gtp"** - another engine than Pachi
+- **gotui --board graphic --size 9** - wooden board, 9x9
+- **gotui --help** - all options
+
 ## Game
 
 - **D4, G16, ...** - play a move at that coordinate
