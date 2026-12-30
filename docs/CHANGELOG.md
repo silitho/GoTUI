@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.57.10] - 2026-12-30
+
+### Fixed
+- In the browser on a tablet, a tap on the input line brings the on-screen
+  keyboard back after it was closed, although the line still had the focus.
+
 ## [1.57.9] - 2026-12-30
 
 ### Added

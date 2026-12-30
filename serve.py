@@ -34,8 +34,10 @@ TOUCH_SCRIPT = """
     const row = parseFloat(field.style.height) || 21;  // xterm makes it a cell
     const above = screen.getBoundingClientRect().bottom - point.clientY;
     const wanted = above >= 2 * row && above <= 5 * row ? "text" : "none";
-    if (field.inputMode === wanted) return;
-    field.blur();  // a focused field would not ask again
+    // A tap on the input line always focuses anew: the field may have the focus
+    // while the keyboard is closed (hidden by hand), and asks only on focus.
+    if (wanted === "none" && field.inputMode === wanted) return;
+    field.blur();
     field.inputMode = wanted;
     field.focus({preventScroll: true});
   }
