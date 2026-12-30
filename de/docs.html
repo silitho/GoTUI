@@ -6,8 +6,8 @@
 <link rel="icon" type="image/svg+xml" href="../favicon.svg"><link rel="stylesheet" href="../style.css"></head><body>
 <header class="band dark hero sub page"><nav><a class="logo" href="index.html"><svg aria-hidden="true" viewBox="0 0 48 48"><rect width="48" height="48" rx="5" fill="#eab366"/><g transform="translate(24 24) scale(1.09375) translate(-24 -24)"><path d="M16 8v32M24 8v32M32 8v32M8 16h32M8 24h32M8 32h32" stroke="#111" stroke-width=".549"/><path d="M8 8h32v32H8z" fill="none" stroke="#111" stroke-width=".549"/><circle cx="24" cy="24" r="1.3" fill="#111"/><circle cx="16" cy="16" r="5.6" fill="#111"/><circle cx="32" cy="32" r="5.6" fill="#111"/><circle cx="32" cy="16" r="5.6" fill="#fff"/><circle cx="16" cy="32" r="5.6" fill="#fff"/></g></svg>GoTUI</a><a href="install.html">Installieren</a><a href="news.html">Neuigkeiten</a><a href="features.html">Funktionen</a><a href="docs.html" aria-current=page>Doku</a><a href="contribute.html">Mitmachen</a><a href="about.html">Über</a><a id="sw" lang="en" href="../docs.html">English</a></nav>
 <h1>Dokumentation</h1></header>
-<section class="band"><div class="docs"><aside class="toc"><a href="#start">Start</a><a href="#bedienung">Bedienung</a><a href="#zeitkontrolle">Zeitkontrolle</a><a href="#analyse-modus-katago--leela-zero">Analyse-Modus (KataGo / Leela Zero)</a><a href="#automatische-zuganalyse">Automatische Zuganalyse</a><a href="#winrate-graph">Winrate-Graph</a><a href="#autosave">Autosave</a><a href="#sgf-export">SGF-Export</a><a href="#sgf-import">SGF-Import</a><a href="#zug-für-zug-durchsicht">Zug-für-Zug-Durchsicht</a><a href="#handicap">Handicap</a><a href="#umgang-mit-hängender-engine">Umgang mit hängender Engine</a><a href="#konfigurationsdatei">Konfigurationsdatei</a><a href="#profile">Profile</a><a href="#zug-benachrichtigung">Zug-Benachrichtigung</a><a href="#zuschauermodus-engine-gegen-engine">Zuschauermodus (Engine gegen Engine)</a><a href="#autoplay">Autoplay</a><a href="#ohne-installierte-engine-testen">Ohne installierte Engine testen</a><a href="#regeln-und-spielstärke">Regeln und Spielstärke</a><a href="#sgf-varianten-kommentare-und-raten">SGF-Varianten, Kommentare und Raten</a><a href="#engines-vergleichen-und-turniere">Engines vergleichen und Turniere</a><a href="#zählen-mit-toten-steinen">Zählen mit toten Steinen</a><a href="#stapelanalyse">Stapelanalyse</a><a href="#aus-fehlern-lernen">Aus Fehlern lernen</a><a href="#partiestatistik">Partiestatistik</a></aside><div class="prose"><h2 id="start">Start</h2>
-<div class="code"><pre><code class="language-bash">python app.py --engine pachi --size 9 --komi 6.5 --color b
+<section class="band"><div class="docs"><aside class="toc"><a href="#start">Start</a><a href="#im-browser-und-auf-dem-tablet">Im Browser und auf dem Tablet</a><a href="#bedienung">Bedienung</a><a href="#zeitkontrolle">Zeitkontrolle</a><a href="#analyse-modus-katago--leela-zero">Analyse-Modus (KataGo / Leela Zero)</a><a href="#automatische-zuganalyse">Automatische Zuganalyse</a><a href="#die-spieldaten">Die Spieldaten</a><a href="#winrate-graph">Winrate-Graph</a><a href="#autosave">Autosave</a><a href="#sgf-export">SGF-Export</a><a href="#sgf-import">SGF-Import</a><a href="#zug-für-zug-durchsicht">Zug-für-Zug-Durchsicht</a><a href="#handicap">Handicap</a><a href="#umgang-mit-hängender-engine">Umgang mit hängender Engine</a><a href="#konfigurationsdatei">Konfigurationsdatei</a><a href="#profile">Profile</a><a href="#zug-benachrichtigung">Zug-Benachrichtigung</a><a href="#zuschauermodus-engine-gegen-engine">Zuschauermodus (Engine gegen Engine)</a><a href="#autoplay">Autoplay</a><a href="#ohne-installierte-engine-testen">Ohne installierte Engine testen</a><a href="#regeln-und-spielstärke">Regeln und Spielstärke</a><a href="#sgf-varianten-kommentare-und-raten">SGF-Varianten, Kommentare und Raten</a><a href="#engines-vergleichen-und-turniere">Engines vergleichen und Turniere</a><a href="#zählen-mit-toten-steinen">Zählen mit toten Steinen</a><a href="#stapelanalyse">Stapelanalyse</a><a href="#aus-fehlern-lernen">Aus Fehlern lernen</a><a href="#partiestatistik">Partiestatistik</a></aside><div class="prose"><h2 id="start">Start</h2>
+<div class="code"><pre><code class="language-bash">gotui --engine pachi --size 9 --komi 6.5 --color b
 </code></pre><button type="button" class="copy" title="Kopieren" aria-label="Kopieren"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button></div>
 <p>Optionen:</p>
 <div class="scroll"><table>
@@ -102,7 +102,7 @@
 <tr>
 <td><code>--board</code></td>
 <td>classic</td>
-<td><code>classic</code> zeigt den <code>showboard</code>-Text der Engine, <code>graphic</code> zeichnet ein Holzbrett mit Gitterlinien, runden Steinen und markiertem letztem Zug (roter Stein und rote Koordinaten: dunkelrot ist Schwarz, lachsrot Weiß) (auch <code>klassisch</code>/<code>grafisch</code>; liest GNU Go, Pachi, KataGo und Leela Zero, sonst erscheint der Text). Auf dem grafischen Brett setzt ein Mausklick auf einen Punkt dort einen Stein</td>
+<td><code>classic</code> zeigt den <code>showboard</code>-Text der Engine, <code>graphic</code> zeichnet ein Holzbrett mit Gitterlinien, runden Steinen und markiertem letztem Zug (farbiger Stein und rote Koordinaten: 🔴 ist Schwarz, 🟠 Weiß) (auch <code>klassisch</code>/<code>grafisch</code>; liest GNU Go, Pachi, KataGo und Leela Zero, sonst erscheint der Text). Auf dem grafischen Brett setzt ein Mausklick auf einen Punkt dort einen Stein</td>
 </tr>
 <tr>
 <td><code>--stats-file</code></td>
@@ -123,6 +123,11 @@
 <td><code>--move-numbers</code></td>
 <td>0 (aus)</td>
 <td>so viele der letzten Züge auf dem Brett nummerieren; nutzt das grafische Brett (zur Laufzeit: <code>numbers</code>)</td>
+</tr>
+<tr>
+<td><code>--line-color</code></td>
+<td>blau</td>
+<td>Farbe der Rahmen, Linien und des Titelbalkens, als Name (<code>green</code>) oder Wert (<code>#2e7d32</code>); die Hilfe bleibt orange. In der Konfigurationsdatei: <code>line_color</code></td>
 </tr>
 <tr>
 <td><code>--rules</code></td>
@@ -192,7 +197,7 @@
 <tr>
 <td><code>--graph</code></td>
 <td>aus</td>
-<td>mit eingeschaltetem Ganzpartie-Winrate-Graph starten, rechtsbündig im Analyse-Balken (braucht <code>--auto-analyze</code>; Laufzeit-Umschaltung mit <code>graph</code>)</td>
+<td>mit eingeschaltetem Ganzpartie-Winrate-Graph starten, unter dem Brett (braucht <code>--auto-analyze</code>; Laufzeit-Umschaltung mit <code>graph</code>)</td>
 </tr>
 <tr>
 <td><code>--notify</code></td>
@@ -247,8 +252,16 @@
 </tbody>
 </table></div>
 <p>Beispiel für GNU Go statt Pachi:</p>
-<div class="code"><pre><code class="language-bash">python app.py --engine gnugo --engine-args &quot;--mode gtp&quot; --size 19 --komi 7.5
+<div class="code"><pre><code class="language-bash">gotui --engine gnugo --engine-args &quot;--mode gtp&quot; --size 19 --komi 7.5
 </code></pre><button type="button" class="copy" title="Kopieren" aria-label="Kopieren"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button></div>
+<h2 id="im-browser-und-auf-dem-tablet">Im Browser und auf dem Tablet</h2>
+<div class="code"><pre><code>pip install textual-serve
+python serve.py --host 192.168.0.10 --port 8000 -- --engine katago --board graphic
+</code></pre><button type="button" class="copy" title="Kopieren" aria-label="Kopieren"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button></div>
+<p><code>--host</code> ist die Adresse dieses Rechners in deinem Netz; alles hinter <code>--</code> geht
+an <code>app.py</code>. Dann <code>http://192.168.0.10:8000</code> öffnen. Auf dem Tablet scrollt ein
+Wischen über einen Bereich, der Scrollbalken lässt sich ziehen, ein Tipp ist ein
+Klick. Die Bildschirmtastatur kommt, wenn du die Eingabezeile antippst. Wer die Adresse erreicht, kann mitspielen, also nur im eigenen Netz.</p>
 <h2 id="bedienung">Bedienung</h2>
 <ul>
 <li>
@@ -276,6 +289,9 @@
 <p><code>analyze</code> → kurze Stellungsanalyse (siehe unten; KataGo, Leela Zero und Pachi)</p>
 </li>
 <li>
+<p><code>analyze on</code> / <code>analyze off</code> → analysieren, bis man es wieder ausschaltet (siehe <a href="#dauerhafte-analyse">Dauerhafte Analyse</a>)</p>
+</li>
+<li>
 <p><code>analyze avoid &lt;Punkte&gt;</code> / <code>analyze allow &lt;Punkte&gt;</code> → ohne diese nächsten Züge analysieren, oder nur diese (KataGo; siehe <a href="#analyse-einschränken">Analyse einschränken</a>)</p>
 </li>
 <li>
@@ -295,6 +311,9 @@
 </li>
 <li>
 <p><code>var</code> <n> → im Durchsicht-Modus: Variante n folgen (siehe <a href="#sgf-varianten-kommentare-und-raten">SGF-Varianten, Kommentare und Raten</a>)</p>
+</li>
+<li>
+<p><code>tree</code> → den Spielbaum links vom Verlauf öffnen oder schließen (siehe <a href="#spielbaum">Spielbaum</a>)</p>
 </li>
 <li>
 <p><code>guess</code> <Datei> [b|w] → eine Partie nachspielen und jeden nächsten Zug raten</p>
@@ -321,10 +340,19 @@
 <p><code>autoanalyze</code> → stille Zuganalyse als SGF-Kommentare ein-/ausschalten (siehe <a href="#automatische-zuganalyse">Automatische Zuganalyse</a>)</p>
 </li>
 <li>
-<p><code>graph</code> → Ganzpartie-Winrate-Graph rechtsbündig im Analyse-Balken ein-/ausschalten (siehe <a href="#winrate-graph">Winrate-Graph</a>; braucht <code>autoanalyze</code>) - bleibt an, bis erneut ausgeschaltet</p>
+<p><code>graph</code> → Ganzpartie-Graph unter dem Brett ein-/ausschalten (siehe <a href="#winrate-graph">Winrate-Graph</a>; braucht <code>autoanalyze</code>) - bleibt an, bis erneut ausgeschaltet</p>
 </li>
 <li>
-<p><code>new</code> / <code>newgame</code> → neues Spiel starten (Brett + Uhr zurückgesetzt, gleiche Engine-Sitzung/-Einstellungen)</p>
+<p><code>graph winrate</code> / <code>graph score</code> → dort die Winrate oder den Punktestand zeigen (Punktestand: KataGo)</p>
+</li>
+<li>
+<p><code>pv</code> [a-e] → die erwartete Zugfolge nach einem Kandidaten (siehe <a href="#hauptvariante">Hauptvariante</a>)</p>
+</li>
+<li>
+<p><code>heat</code> → farbige Felder statt der Kandidatenbuchstaben (siehe <a href="#heatmap">Heatmap</a>; KataGo, grafisches Brett)</p>
+</li>
+<li>
+<p><code>new</code> / <code>newgame</code> [9|13|19] → neues Spiel starten (Brett + Uhr zurückgesetzt, gleiche Engine-Sitzung/-Einstellungen); <code>new 19</code>, <code>n 13</code> oder <code>n 9</code> wählt die Brettgröße (andere Größen: <code>set size</code>), Komi und Vorgabe bleiben; kann die Engine die Größe nicht, läuft die Partie weiter</p>
 </li>
 <li>
 <p><code>restart</code> → Engine-Prozess neu starten (z.B. nach einem Absturz, oder wenn sie wirklich hängt), ohne die App zu beenden — funktioniert auch, wenn die App gerade &quot;busy&quot; meldet, da der Prozess zuerst bedingungslos gekillt wird</p>
@@ -483,8 +511,8 @@ Kommando:</p>
 <tr>
 <td><code>st</code></td>
 <td><code>stats</code></td>
-<td></td>
-<td></td>
+<td><code>tr</code></td>
+<td><code>tree</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -504,19 +532,21 @@ durch das, was du vorher eingegeben hast.</p>
 direkt aus dem Eingabefeld heraus (kein Tab nötig) — praktisch, da ein
 Klick auf die Scrollbar selbst in vielen Terminals unzuverlässig ist. Für
 ganz nach oben/unten: Tab drücken, bis das Log-Panel fokussiert ist, dann
-<code>Pos1</code>/<code>Ende</code>.</p>
+<code>Pos1</code>/<code>Ende</code>.
+Ein Klick auf ein Panel lässt die Tastatur beim Eingabefeld, und was du
+tippst, während das Log sie hat, landet ebenfalls dort.</p>
 <h2 id="zeitkontrolle">Zeitkontrolle</h2>
 <p>Standardmäßig aus (unbegrenzte Bedenkzeit, wie bisher). Aktivieren mit
 <code>--main-time</code>, dann ein Stil mit <code>--time-system</code> wählen:</p>
 <div class="code"><pre><code class="language-bash"># Japanisches Byoyomi (Standard): 10 Min Grundzeit + 3x30s Perioden
-python app.py --engine pachi --main-time 600 --byoyomi-time 30 --byoyomi-periods 3
+gotui --engine pachi --main-time 600 --byoyomi-time 30 --byoyomi-periods 3
 
 # Canadian Byoyomi: 20 Min Grundzeit + 25 Züge pro 10-Minuten-Periode
-python app.py --engine pachi --main-time 1200 --time-system canadian \
+gotui --engine pachi --main-time 1200 --time-system canadian \
   --byoyomi-time 600 --byoyomi-stones 25
 
 # Fischer-Zuwachs: 20 Min Grundzeit + 15s werden nach jedem Zug addiert
-python app.py --engine pachi --main-time 1200 --time-system fischer \
+gotui --engine pachi --main-time 1200 --time-system fischer \
   --fischer-increment 15
 </code></pre><button type="button" class="copy" title="Kopieren" aria-label="Kopieren"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button></div>
 <ul>
@@ -534,7 +564,7 @@ addiert. Ein Zug, der schon für sich genommen die aktuelle Grundzeit
 überschreitet, verliert trotzdem sofort (der Zuwachs belohnt einen
 <em>abgeschlossenen</em> Zug, keinen verlorenen).</li>
 </ul>
-<p>Oben in der Oberfläche läuft eine Uhrzeile mit, die zeigt, wer gerade am Zug
+<p>Die Uhren im Kasten über dem Log zeigen, wer gerade am Zug
 ist (<code>*</code>-Markierung), das verbleibende Budget im jeweils aktiven Stil, und
 wie lange er/sie schon &quot;denkt&quot; (<code>+Ns</code>). Die Engine wird vor jedem <code>genmove</code>
 per <code>time_left</code> über ihre verbleibende Zeit informiert (Canadian nutzt dafür
@@ -545,7 +575,7 @@ gibst, desto mehr CPU/RAM wird sie verbrauchen — bei Monte-Carlo-Baumsuche-
 Engines wie Pachi ist das gewolltes Verhalten (mehr Zeit = mehr Playouts =
 größerer Suchbaum), keine Fehlfunktion der TUI. Bei Pachi lässt sich das
 über <code>--engine-args</code> begrenzen:</p>
-<div class="code"><pre><code class="language-bash">python app.py --engine pachi --engine-args &quot;threads=4,max_tree_size=500&quot; \
+<div class="code"><pre><code class="language-bash">gotui --engine pachi --engine-args &quot;threads=4,max_tree_size=500&quot; \
   --main-time 600 --byoyomi-time 30 --byoyomi-periods 3
 </code></pre><button type="button" class="copy" title="Kopieren" aria-label="Kopieren"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button></div>
 <p><code>threads=N</code> begrenzt die genutzten CPU-Kerne, <code>max_tree_size=N</code> die
@@ -572,7 +602,7 @@ Sekunden die laufenden Kandidatenzüge ein, unterbricht die Analyse dann
 gezielt und zeigt die Top-Züge mit Winrate/Visits/Score für die aktuell
 am Zug befindliche Seite (nicht fest an deine konfigurierte Farbe gebunden —
 siehe <a href="#zuschauermodus-engine-gegen-engine">Zuschauermodus</a>, warum das wichtig ist):</p>
-<div class="code"><pre><code class="language-bash">python app.py --engine katago --engine-args &quot;gtp -model /pfad/zu/DEIN_MODELL.bin.gz -config /pfad/zu/DEINE_CONFIG.cfg&quot; \
+<div class="code"><pre><code class="language-bash">gotui --engine katago --engine-args &quot;gtp -model /pfad/zu/DEIN_MODELL.bin.gz -config /pfad/zu/DEINE_CONFIG.cfg&quot; \
   --analyze-cmd kata-analyze --analyze-duration 4
 </code></pre><button type="button" class="copy" title="Kopieren" aria-label="Kopieren"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button></div>
 <p>Funktioniert <strong>nicht</strong> mit GNU Go — das unterstützt dieses
@@ -617,7 +647,7 @@ vollständig: ein Bericht zeigte wiederholte Abstürze selbst mit
 Grundzeit), nicht nur während <code>analyze</code>/Pondern wie zunächst vermutet —
 der Baum muss nur groß genug werden, egal wodurch das Wachstum ausgelöst
 wurde.</p>
-<div class="code"><pre><code class="language-bash">python app.py --engine pachi --engine-args &quot;threads=1,max_tree_size=800&quot; \
+<div class="code"><pre><code class="language-bash">gotui --engine pachi --engine-args &quot;threads=1,max_tree_size=800&quot; \
   --main-time 60 --byoyomi-time 15 --byoyomi-periods 1 --genmove-timeout 90
 </code></pre><button type="button" class="copy" title="Kopieren" aria-label="Kopieren"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button></div>
 <p>Ein <strong>deutlich kleineres Zeitbudget</strong> (zusätzlich zu <code>threads=1</code>) ist die
@@ -634,8 +664,8 @@ oder echtes KataGo separat für die Analyse nutzen (siehe
 <a href="#zuschauermodus-engine-gegen-engine">Zuschauermodus</a>) — das entfernt
 allerdings nur <code>analyze</code>s Beitrag, nicht das eigene Risiko von <code>genmove</code>
 bei großem Zeitbudget.</p>
-<p><strong>Live-Winrate-Graph:</strong> Während die Analyse läuft, aktualisiert sich ein
-Balken oberhalb des Bretts in Echtzeit mit dem aktuellen Topzug, einem
+<p><strong>Live-Winrate-Graph:</strong> Während die Analyse läuft, aktualisiert sich eine
+Zeile unter dem Brett in Echtzeit mit dem aktuellen Topzug, einem
 Fortschrittsbalken, der Winrate in Prozent, der Besuchszahl und einer
 Sparkline (▁▂▃▄▅▆▇█) der letzten Werte — statt nur die finalen Zahlen nach
 Abschluss der Analyse zu sehen. Mit <code>--no-live-graph</code> abschaltbar, oder
@@ -643,6 +673,20 @@ jederzeit per Befehl <code>livegraph</code> umschaltbar. Die Sparkline skaliert 
 automatisch auf die tatsächlich aufgetretene Wertespanne (nicht fest auf
 0–100%), damit sie auch bei realistisch kleinen Schwankungen (meist nur
 wenige Prozentpunkte) empfindlich bleibt, statt diese plattzuwalzen.</p>
+<h3 id="hauptvariante">Hauptvariante</h3>
+<p>Die Tabelle von <code>analyze</code> zeigt unter jedem Kandidaten die Zugfolge, die die
+Engine danach erwartet (Hauptvariante, englisch „principal variation“). <code>pv a</code>
+(oder <code>b</code> ... <code>e</code>) nummeriert diese Folge im grafischen Brett in den Farben der
+Spieler, bis <code>pv</code> oder der nächste Zug sie wieder wegnimmt. Mit
+<code>--board classic</code> bleibt das Brett unverändert und die Folge steht im Log. Dafür
+braucht es KataGo oder Leela Zero.</p>
+<h3 id="dauerhafte-analyse">Dauerhafte Analyse</h3>
+<p><code>analyze on</code> (oder <code>a on</code>) lässt die Engine suchen, bis <code>analyze off</code> kommt.
+Eine Zeile unter dem Brett zeigt die besten Züge mit Winrate und Punktestand,
+und auf dem grafischen Brett laufen die Buchstaben (oder die
+<a href="#heatmap">Heatmap</a>) mit. Jeder eingegebene Befehl unterbricht die Suche, die
+danach neu startet, sie läuft also nach jedem Zug weiter. Im Review und beim
+Raten pausiert sie, ins Log schreibt sie nichts.</p>
 <h3 id="analyse-einschränken">Analyse einschränken</h3>
 <p>Mit KataGo lässt sich eingrenzen, welchen <strong>nächsten Zug</strong> die Analyse
 betrachtet:</p>
@@ -663,14 +707,24 @@ Dafür braucht es KataGo (<code>ownership</code> von <code>kata-analyze</code>);
 an ist, wird auch bei <code>--board classic</code> das grafische Brett gezeichnet. Es ist
 eine Schätzung aus einer kurzen Suche (<code>--auto-analyze-duration</code>), nicht das
 Endergebnis.</p>
+<h3 id="heatmap">Heatmap</h3>
+<p>Mit <code>heat</code> markiert <code>analyze</code> auf dem grafischen Brett bis zu acht Kandidaten
+mit farbigen Feldern statt der Buchstaben A bis E: <code>★</code> ist der beste Zug, die
+Ziffer sind die Punkte, die ein Zug ihm gegenüber verliert (<code>+</code> ab zehn), und
+die Farbe geht von Grün bis Rot. Die Tabelle im Log trägt dieselben Zeichen;
+mit <code>--board classic</code> stehen sie nur dort.
+Dafür braucht es eine Engine, die den Punktestand liefert (KataGo); ein
+weiteres <code>heat</code> bringt die Buchstaben zurück.</p>
 <h2 id="automatische-zuganalyse">Automatische Zuganalyse</h2>
 <p><code>analyze</code> ist manuell — man fragt, man bekommt eine Momentaufnahme.
 <code>--auto-analyze</code> (bzw. der Befehl <code>autoanalyze</code>) führt stattdessen nach
 <em>jedem</em> Zug (deinem und dem der Engine, in jedem Modus inklusive
 Zuschauermodus) still eine kurze Analyse durch und hängt sie als
 Kommentar an diesen Zug im SGF-Export an:</p>
-<div class="code"><pre><code class="language-bash">python app.py --engine pachi --auto-analyze --auto-analyze-duration 2
+<div class="code"><pre><code class="language-bash">gotui --engine pachi --auto-analyze --auto-analyze-duration 2
 </code></pre><button type="button" class="copy" title="Kopieren" aria-label="Kopieren"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button></div>
+<p>Kann die Engine gar nicht analysieren (z. B. GNU Go), meldet GoTUI das
+einmal im Log; <code>autoanalyze</code> und <code>graph</code> haben dann keine Daten.</p>
 <p>Dabei erscheint sonst nichts auf dem Bildschirm — keine zusätzliche
 Log-Zeile, kein Live-Balken — es passiert einfach im Hintergrund
 zwischen den Zügen (außer bei einem auffällig kostspieligen Zug, siehe
@@ -706,35 +760,52 @@ jedem Zug, dessen Vorgänger keine Daten hat (z.B. <code>auto_analyze</code> wur
 erst mitten in der Partie eingeschaltet) — nie geschätzt oder
 interpoliert.</li>
 </ul>
+<h2 id="die-spieldaten">Die Spieldaten</h2>
+<p>Der Kasten über dem Log zeigt, wer Schwarz und Weiß spielt (Engines mit dem
+Namen ihres Programms oder <code>--black-name</code>/<code>--white-name</code>), wie viele Steine
+jede Seite geschlagen hat, Brettgröße, Komi, die Uhren und die
+Einstellungen (Regeln, Stärke, Vorgabe, Autoanalyze, Graph, Autosave, dazu Notify, wenn es an ist). Neben
+jedem Spieler steht, wer am Zug ist (<code>to move</code>) und wer gepasst hat (<code>passed</code>);
+nach Spielende, wer gewonnen hat (<code>WINS</code>, mit Abstand) und wie der andere
+verloren hat (<code>resigned</code>, <code>lost on time</code>, <code>forfeit</code>), oder <code>draw</code>. Eine
+geladene oder nachgespielte Partie zeigt das Ergebnis aus ihrer Datei. In
+einem kleinen Fenster scrollt der Kasten, damit dem Log sein Platz bleibt. Ein blauer Balken darüber zeigt die
+Version von GoTUI und die Uhrzeit. Die Gefangenen zählt GoTUI selbst und lässt die
+Zeilen der Engine dazu aus dem Brett weg, ebenso die Statuszeilen und
+Zugziffern von KataGo. Der Titel des Terminalfensters (oder Tabs) benennt
+die Partie: <code>KataGo · 13×13 · graphic</code>, bei zwei Engines etwa <code>GNU Go vs KataGo · 13×13 · classic</code>.</p>
 <h2 id="winrate-graph">Winrate-Graph</h2>
 <p>Sobald <code>auto_analyze</code> etwas Historie gesammelt hat, schaltet <code>graph</code>
-einen Winrate-Verlauf der gesamten Partie ein, rechtsbündig im
-Analyse-Balken dargestellt — inspiriert von Lizzies/LizGobans
-Signature-Chart, aber als kompakter, dauerhafter Streifen statt eines
-eigenen Widgets. Anders als <code>livegraph</code> (das nur während einer aktiven
-<code>analyze</code>-Sitzung eine Rolle spielt), bleibt das an und aktualisiert sich
-weiter, während die Partie läuft, bis <code>graph</code> erneut eingegeben wird, um
-es auszuschalten:</p>
-<div class="code"><pre><code>Analysis D4   ██████████░░░░░░░░░░  50.4%  visits 200    ▁▃▅█                    Game ▄▅▆▇█▇▆▅▄▃▂▁  88.5%
+einen Winrate-Verlauf der gesamten Partie unter dem Brett ein — inspiriert
+von Lizzies/LizGobans Signature-Chart. Anders als <code>livegraph</code> (das nur
+während einer aktiven <code>analyze</code>-Sitzung eine Rolle spielt), bleibt das an
+und aktualisiert sich weiter, bis <code>graph</code> erneut eingegeben wird:</p>
+<div class="code"><pre><code>Winrate Black · 4 moves analyzed · now 62.0%
+100%
+     ⣀⠤
+ 50% ⠉┄
+  0%
+     1 4
 </code></pre><button type="button" class="copy" title="Kopieren" aria-label="Kopieren"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button></div>
-<p>Die linke Seite (falls vorhanden) zeigt, was <code>analyze</code>/<code>livegraph</code> gerade
-darstellt; die rechte Seite ist der Ganzpartie-Graph — beide teilen sich
-eine Zeile, links- bzw. rechtsbündig, mit einem an die tatsächliche
-Balkenbreite angepassten Abstand dazwischen.</p>
+<p>Der Verlauf ist fünf Zeilen hoch, von 0 % bis 100 %, mit zwei Zügen je
+Zeichen. Ist die Partie länger, als das Brettfeld breit ist, werden
+benachbarte Züge gemittelt, sodass immer die ganze Partie zu sehen ist. Ist
+unter dem Brett kein Platz (kleines Fenster, grafisches 19x19-Brett oder
+offene Hilfe), erscheint stattdessen eine einzeilige Sparkline im Kasten
+über dem Log.</p>
 <p>Schon beim Start eingeschaltet über <code>--graph</code> (zusammen mit
 <code>--auto-analyze</code> — sonst gibt es nichts anzuzeigen, bis auch das
 eingeschaltet wird):</p>
-<div class="code"><pre><code class="language-bash">python app.py --engine pachi --auto-analyze --graph
+<div class="code"><pre><code class="language-bash">gotui --engine pachi --auto-analyze --graph
 </code></pre><button type="button" class="copy" title="Kopieren" aria-label="Kopieren"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button></div>
 <p>Immer aus <strong>Schwarz' Perspektive</strong> dargestellt — die Winrate, die
 <code>auto_analyze</code> tatsächlich aufzeichnet, gilt jeweils für die Seite, die
 als <em>Nächstes</em> am Zug ist, was bei jedem einzelnen Zug die Seite
 wechselt. Würde man das unverändert darstellen, würde der Graph bei
 jedem Schritt zwischen zwei unabhängigen Skalen hin- und herspringen,
-statt einen einheitlichen Verlauf zu zeigen. Die Sparkline skaliert sich
-automatisch auf die in dieser Partie tatsächlich aufgetretene Spanne
-(dieselbe adaptive Skalierung wie der Live-Analyse-Balken), damit echte
-Schwankungen sichtbar bleiben.</p>
+statt einen einheitlichen Verlauf zu zeigen. (Die einzeilige Sparkline im
+Kasten skaliert sich auf die aufgetretene Spanne, damit dort auch kleine
+Schwankungen sichtbar bleiben.)</p>
 <p>Braucht <code>auto_analyze</code> für mindestens einen Teil der Partie, um überhaupt
 etwas anzuzeigen — Züge, für die es nicht lief, werden einfach
 übersprungen, nicht geschätzt; schaltet man <code>graph</code> schon vorher ein,
@@ -742,12 +813,17 @@ erscheint zunächst nur ein &quot;noch keine Daten&quot;-Platzhalter, bis der
 nächste automatisch analysierte Zug eintrifft. Funktioniert auch während
 der <a href="#zug-für-zug-durchsicht">Zug-für-Zug-Durchsicht</a> (rein lesend, wie
 die anderen Einstellungsbefehle dort).</p>
+<p><code>graph score</code> zeigt stattdessen den Punktestand, <code>graph winrate</code> schaltet
+zurück; es ist immer nur einer von beiden zu sehen. Die mittlere Zeile ist
+Gleichstand, oben liegt Schwarz vorn, und die Skala (5, 10, 20, 50 ... Punkte)
+richtet sich nach dem größten Vorsprung der Partie. Dafür braucht es eine
+Engine, die den Punktestand liefert (KataGo).</p>
 <h2 id="autosave">Autosave</h2>
 <p><code>--autosave</code> (bzw. der Befehl <code>autosave</code>) schreibt die Partie nach jedem
 Zug still in eine feste Datei — unabhängig vom manuellen
 <code>savesgf</code>/<code>export</code> — damit ein Absturz von App oder Engine mitten in der
 Partie nichts kostet:</p>
-<div class="code"><pre><code class="language-bash">python app.py --engine pachi --autosave --autosave-file meine_laufende_partie.sgf
+<div class="code"><pre><code class="language-bash">gotui --engine pachi --autosave --autosave-file meine_laufende_partie.sgf
 </code></pre><button type="button" class="copy" title="Kopieren" aria-label="Kopieren"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button></div>
 <p>Die Datei (Standard: <code>autosave.sgf</code>) wird jedes Mal überschrieben und
 enthält immer die aktuellste Stellung — inklusive Endergebnis, falls die
@@ -813,7 +889,7 @@ zusammen mit dem Brett angezeigt, sobald man dort ankommt.</p>
 zum Abzweigen in eine andere Variante. Einstellungen, <code>help</code> und <code>clear</code>
 funktionieren weiterhin normal.</p>
 <h2 id="handicap">Handicap</h2>
-<div class="code"><pre><code class="language-bash">python app.py --engine pachi --handicap 4 --komi 0.5 --color w
+<div class="code"><pre><code class="language-bash">gotui --engine pachi --handicap 4 --komi 0.5 --color w
 </code></pre><button type="button" class="copy" title="Kopieren" aria-label="Kopieren"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button></div>
 <p>Platziert N Vorgabesteine für Schwarz über das engine-eigene
 <code>fixed_handicap</code>-GTP-Kommando beim Spielstart (und erneut bei
@@ -833,7 +909,7 @@ ist (eine starke Engine mit großem Zeitbudget kann durchaus legitim mehrere
 Minuten brauchen).</p>
 <p>Falls die App stattdessen automatisch aufgeben soll, setze eine feste
 Obergrenze pro Zug:</p>
-<div class="code"><pre><code class="language-bash">python app.py --engine pachi --main-time 600 --byoyomi-time 30 --byoyomi-periods 3 \
+<div class="code"><pre><code class="language-bash">gotui --engine pachi --main-time 600 --byoyomi-time 30 --byoyomi-periods 3 \
   --genmove-timeout 700
 </code></pre><button type="button" class="copy" title="Kopieren" aria-label="Kopieren"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button></div>
 <p>(Etwas oberhalb des tatsächlichen Zeitbudgets ansetzen — hier 600s
@@ -879,7 +955,7 @@ kopieren und nach Belieben anpassen:</p>
 <div class="code"><pre><code class="language-bash">cp gotui.example.json ~/.gotui.json
 </code></pre><button type="button" class="copy" title="Kopieren" aria-label="Kopieren"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button></div>
 <p>Mit allem in der Konfigurationsdatei reduziert sich der Start auf:</p>
-<div class="code"><pre><code class="language-bash">python app.py
+<div class="code"><pre><code class="language-bash">gotui
 </code></pre><button type="button" class="copy" title="Kopieren" aria-label="Kopieren"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button></div>
 <p>— keine Flags mehr nötig, außer man will für einen einzelnen Lauf etwas
 gezielt überschreiben.</p>
@@ -910,7 +986,7 @@ KataGo&quot;), jeden als benanntes Profil speichern und beim Start auswählen:</
 <div class="code"><pre><code class="language-bash"># in der laufenden App
 saveconfig --profile katago19
 # später
-python app.py --profile katago19
+gotui --profile katago19
 </code></pre><button type="button" class="copy" title="Kopieren" aria-label="Kopieren"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button></div>
 <p>Ein Profil ist eine gewöhnliche Konfigurationsdatei unter
 <code>~/.gotui/&lt;Name&gt;.json</code> und lässt sich auch von Hand bearbeiten. Es gilt
@@ -921,7 +997,7 @@ hast. <code>--profile</code> und <code>--config</code> schließen sich aus.</p>
 <p>Bei langer Zeitkontrolle kann eine Engine durchaus mehrere Minuten
 nachdenken — leicht aus den Augen zu verlieren, wenn man nebenbei etwas
 anderes macht. Benachrichtigung, sobald man wieder am Zug ist:</p>
-<div class="code"><pre><code class="language-bash">python app.py --engine pachi --main-time 600 --byoyomi-time 30 --byoyomi-periods 3 --notify bell
+<div class="code"><pre><code class="language-bash">gotui --engine pachi --main-time 600 --byoyomi-time 30 --byoyomi-periods 3 --notify bell
 </code></pre><button type="button" class="copy" title="Kopieren" aria-label="Kopieren"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button></div>
 <p><code>--notify</code> akzeptiert:</p>
 <ul>
@@ -943,7 +1019,7 @@ bist dran&quot;). Jederzeit per <code>set notify &lt;Wert&gt;</code> umschaltbar
 unabhängig bei schrumpfendem Zeitbudget, nicht nur bei Zugwechsel —
 nützlich, da eine reine Zugwechsel-Benachrichtigung nichts darüber
 aussagt, wie <em>knapp</em> es gerade wird:</p>
-<div class="code"><pre><code class="language-bash">python app.py --engine pachi --main-time 600 --byoyomi-time 30 --byoyomi-periods 3 \
+<div class="code"><pre><code class="language-bash">gotui --engine pachi --main-time 600 --byoyomi-time 30 --byoyomi-periods 3 \
   --notify bell --low-time-seconds 60
 </code></pre><button type="button" class="copy" title="Kopieren" aria-label="Kopieren"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button></div>
 <ul>
@@ -960,7 +1036,7 @@ mit <code>set low-time-stones &lt;n&gt;</code> / <code>set low-time-seconds &lt;
 <h2 id="zuschauermodus-engine-gegen-engine">Zuschauermodus (Engine gegen Engine)</h2>
 <p>Zwei <em>unterschiedliche</em> Engines gegeneinander spielen lassen, statt einer
 Engine gegen sich selbst über <code>g</code>:</p>
-<div class="code"><pre><code class="language-bash">python app.py --engine pachi --engine2 katago \
+<div class="code"><pre><code class="language-bash">gotui --engine pachi --engine2 katago \
   --engine2-args &quot;gtp -model /pfad/zu/DEIN_MODELL.bin.gz -config /pfad/zu/DEINE_CONFIG.cfg&quot;
 </code></pre><button type="button" class="copy" title="Kopieren" aria-label="Kopieren"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button></div>
 <p>⚠️ <code>/pfad/zu/DEIN_MODELL.bin.gz</code> und <code>/pfad/zu/DEINE_CONFIG.cfg</code> durch
@@ -982,8 +1058,8 @@ damit beide internen Bretter übereinstimmen), und alles Weitere —
 Zeitkontrolle, Handicap, Analyse, SGF-Export/-Import, <code>restart</code> bei einem
 Absturz — funktioniert genauso wie in einer normalen Partie, mit einer
 Ausnahme: <code>resign</code> braucht eine explizite Seite (<code>resign b</code> / <code>resign w</code>), da es kein einzelnes &quot;deine Seite&quot; gibt, wenn beide Seiten nur
-Engines sind, die gegeneinander spielen. Die Titelzeile zeigt beide
-Engine-Namen an, solange dieser Modus aktiv ist.</p>
+Engines sind, die gegeneinander spielen. Der Kasten über dem Log zeigt
+beide Engine-Namen.</p>
 <h2 id="autoplay">Autoplay</h2>
 <p>Statt für jeden einzelnen Zug <code>g</code> zu drücken, läuft <code>autoplay</code> von
 alleine weiter:</p>
@@ -1026,7 +1102,7 @@ startet die Engine neu (mit der bisherigen Partie nachgespielt, genau
 wie bei manuellem <code>restart</code> — keine neue Partie) und <code>autoplay</code> setzt
 automatisch fort, ohne manuelles <code>restart</code> + <code>autoplay</code> nach jedem
 einzelnen Ausfall:</p>
-<div class="code"><pre><code class="language-bash">python app.py --engine pachi --engine-args &quot;threads=1,max_tree_size=800&quot; \
+<div class="code"><pre><code class="language-bash">gotui --engine pachi --engine-args &quot;threads=1,max_tree_size=800&quot; \
   --genmove-timeout 30 --autoplay-auto-restart
 </code></pre><button type="button" class="copy" title="Kopieren" aria-label="Kopieren"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button></div>
 <p>Die abschließende &quot;Autoplay stopped&quot;-Meldung zeigt, wie viele
@@ -1084,6 +1160,16 @@ letzten Zug (oder zum in der Durchsicht gezeigten), <code>comment -</code> lösc
 rätst, und zählt die Treffer; <code>guess profipartie.sgf b</code> fragt nur nach den
 schwarzen Zügen. Deine laufende Partie bleibt unberührt, <code>exitreview</code> kehrt zu
 ihr zurück.</p>
+<h3 id="spielbaum">Spielbaum</h3>
+<p><code>tree</code> (<code>tr</code>) öffnet den Spielbaum in einem eigenen Kasten links vom Verlauf und
+schließt ihn wieder. Jede Zeile ist ein Zug; wo sich die Partie verzweigt, sind
+die Fortsetzungen eingerückt und so nummeriert, wie <code>var &lt;n&gt;</code> sie kennt. Die
+Stellung auf dem Brett ist hervorgehoben und läuft beim Blättern mit, <code>✎</code> zeigt
+einen Kommentar, und der Kasten lässt sich mit dem Mausrad scrollen. Ist das
+Fenster für einen dritten Kasten zu schmal, teilt er sich die Seitenspalte mit dem
+Verlauf und steht darunter, bis du ihn schließt. Beim Raten bleibt er verdeckt.</p>
+<p>Im Durchsicht-Modus zeigt das grafische Brett diese Nummern auch auf den
+Punkten, an denen die Fortsetzungen gespielt werden.</p>
 <h2 id="engines-vergleichen-und-turniere">Engines vergleichen und Turniere</h2>
 <p>Beides braucht den Zuschauermodus (<code>--engine2</code>).</p>
 <p><code>compare</code> lässt beide Engines die aktuelle Stellung analysieren und stellt ihre
@@ -1108,7 +1194,7 @@ SGF).</p>
 Gebiet plus Gefangene; die meisten anderen: Fläche). Mit <code>--rules chinese</code> bekommt Weiß je Vorgabestein einen Punkt. Seki
 wird nicht erkannt: Augen im Seki zählen als Gebiet.</p>
 <h2 id="stapelanalyse">Stapelanalyse</h2>
-<div class="code"><pre><code class="language-bash">python app.py --engine katago --engine-args &quot;gtp -model MODELL.bin.gz -config CONFIG.cfg&quot; \
+<div class="code"><pre><code class="language-bash">gotui --engine katago --engine-args &quot;gtp -model MODELL.bin.gz -config CONFIG.cfg&quot; \
   --analyze-duration 1 --batch-review partie1.sgf partie2.sgf
 </code></pre><button type="button" class="copy" title="Kopieren" aria-label="Kopieren"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button></div>
 <p>Analysiert jeden Zug der Hauptlinie jeder Datei mit <code>--analyze-duration</code>

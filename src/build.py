@@ -16,6 +16,8 @@ from markdown_it import MarkdownIt
 repo, out, assets = (Path(p) for p in sys.argv[1:4])
 GH = "https://github.com/silitho/GoTUI"
 SITE = "https://silitho.github.io/GoTUI/"
+DL = GH + "/releases/latest/download/gotui-"
+MAC, LINUX = DL + "macos-arm64.tar.gz", DL + "linux-x86_64.tar.gz"
 VERSION = re.search(r'__version__ = "([^"]+)"', (repo / "app.py").read_text()).group(1)
 
 # ---- logo: a small wooden Go board: grid with a margin, stones on the crossings ----
@@ -163,19 +165,29 @@ def readme_pages(lang):
     titles = [t for t, _ in secs]
     start = titles.index("Start")
     stop = titles.index("Tests")
-    inst, docs = secs[:start], secs[start:stop]
+    inst, docs = [s for s in secs[:start] if s[0] != "Setup"], secs[start:stop]
     anchors = {}
     for page, group in (("install", inst), ("docs", docs)):
         for _, body in group:
             for h in re.findall(r"^#{2,4} (.+)$", body, re.M):
                 anchors[slug(h.replace("`", ""))] = page
     de = lang == "de"
-    lead = ("Du brauchst Python 3 und eine GTP-Engine. Zu bauen ist nichts." if de
-            else "You need Python 3 and a GTP engine. There is nothing to build.")
+    lead = ("Du brauchst eine GTP-Engine. Das fertige Programm läuft ohne Python." if de
+            else "You need a GTP engine. The finished program runs without Python.")
     name = "Installieren" if de else "Install"
-    clone = f'<h2 id="get">{"GoTUI holen" if de else "Get GoTUI"}</h2><pre><code>git clone {GH}.git\ncd GoTUI</code></pre>'
+    clone = f'<h2 id="get">{"Aus den Quellen starten" if de else "Run from the sources"}</h2><pre><code>git clone {GH}.git\ncd GoTUI</code></pre>'
+    load = (f'<h2 id="download">{"Herunterladen" if de else "Download"}</h2><p>'
+            f'<a href="{MAC}">{"macOS (Apple Silicon)" if de else "macOS (Apple silicon)"}</a> · <a href="{LINUX}">Linux (x86_64)</a></p>'
+            '<pre><code>tar -xzf gotui-macos-arm64.tar.gz\n'
+            'xattr -d com.apple.quarantine gotui-macos-arm64\n'
+            'sudo mkdir -p /usr/local/bin\n'
+            'sudo mv gotui-macos-arm64 /usr/local/bin/gotui</code></pre>'
+            + (f'<p>Unter Linux die Namen mit <code>linux-x86_64</code> nehmen und die <code>xattr</code>-Zeile weglassen. <a href="{GH}/releases">Alle Releases</a></p>' if de
+               else f'<p>On Linux use the <code>linux-x86_64</code> names and leave out the <code>xattr</code> line. <a href="{GH}/releases">All releases</a></p>')
+            + f'<p>{"Danach aus jedem Ordner starten:" if de else "Then start it from any folder:"}</p>'
+            '<pre><code>gotui --engine gnugo --engine-args "--mode gtp" --board graphic</code></pre>')
     shell(lang, "install", name, f'<h1>{name}</h1><p class="lead">{lead}</p>',
-          f'<section class="band"><div class="prose">{engine_cards(lang)}{copyable(clone + render([b for _, b in inst], "install", anchors), lang)}</div></section>')
+          f'<section class="band"><div class="prose">{engine_cards(lang)}{copyable(load + clone + render([b for _, b in inst], "install", anchors), lang)}</div></section>')
     toc = "".join(f'<a href="#{slug(t)}">{html.escape(t)}</a>' for t, _ in docs)
     name = "Dokumentation" if de else "Documentation"
     shell(lang, "docs", name, f"<h1>{name}</h1>",
@@ -193,6 +205,12 @@ def marked(items):
 
 
 NEWS = [
+    ("binary", "2026-12-30", "30 December 2026", "30. Dezember 2026",
+     ("GoTUI 1.58.0, now without Python", f'Every release now has the finished program for macOS and Linux. <a href="{GH}/releases/latest">Download it</a>, unpack it and start.'),
+     ("GoTUI 1.58.0, jetzt ohne Python", f'Jedes Release enthält nun das fertige Programm für macOS und Linux. <a href="{GH}/releases/latest">Herunterladen</a>, entpacken, starten.')),
+    ("views", "2026-12-30", "30 December 2026", "30. Dezember 2026",
+     ("Info box, game tree and more analysis", "The game’s data sits in a box beside the board. New are the game tree, continuous analysis, a score graph, a heatmap and the browser mode for tablets."),
+     ("Infokasten, Spielbaum und mehr Analyse", "Die Daten der Partie stehen in einem Kasten neben dem Brett. Neu sind der Spielbaum, die laufende Analyse, ein Punktegraph, eine Heatmap und der Browser-Modus fürs Tablet.")),
     ("public", "2026-12-28", "28 December 2026", "28. Dezember 2026",
      ("GoTUI is public and free software", "The source is on GitHub under the GPL, version 3 or later, with a wiki in English and German."),
      ("GoTUI ist öffentlich und freie Software", "Der Quellcode liegt auf GitHub unter der GPL, Version 3 oder später, mit einem Wiki auf Deutsch und Englisch.")),
@@ -213,17 +231,17 @@ T = {
                ("Understand", "Analysis, hints, territory estimate and a note when a move cost you a lot.", "features.html", "Analysis and learning"),
                ("Look back", "Save games as SGF, step through them and guess the moves.", "docs.html#sgf-export", "SGF and review")],
         term_h="The engine knows the rules", term_p="GoTUI starts the engine as a program of its own and talks to it in the Go Text Protocol. Captures, ko and scoring come from the engine.",
-        term_link="Supported engines", gal="Two boards", gal_p="The engine’s text board, or a wooden board you can click.",
-        cap1="Graphic board, with a score estimate", cap2="Classic board, with a hint",
+        term_link="Supported engines", gal="The board", gal_p="A wooden board you can click, with the game tree beside it when you want it.",
+        cap1="Graphic board, with a score estimate", cap2="Review with the game tree and its variations",
         why="Why GoTUI?",
         why_items=[("Any GTP engine", "Tested with Pachi, GNU Go, KataGo and Leela Zero."),
-                   ("Just a terminal", "Python and one package, Textual."),
+                   ("Just a terminal", "One file to download, or Python and one package, Textual."),
                    ("Stays responsive", "The engine runs in the background, so you can always quit."),
                    ("Your games stay with you", "SGF files and statistics are stored on your computer."),
                    ("Keyboard first", "Type a point or a command; most have a short form."),
                    ("Free", "GPL-3 or later, with open source code.")],
-        all="All features", news="News", get="Get GoTUI", get_p="Clone it and start, there is nothing to build.",
-        git="With Git", zip="As ZIP"),
+        all="All features", news="News", get="Get GoTUI", get_p="Download the finished program, no Python needed, or run it from the sources.",
+        git="With Git", zip="As ZIP", mac="Download for macOS", linux="Download for Linux"),
     "de": dict(
         h1="Go im Terminal", install="Installieren", features="Zu den Funktionen",
         free="Kein Konto, keine Cloud, läuft auf deinem Rechner",
@@ -232,17 +250,17 @@ T = {
                ("Verstehen", "Analyse, Zugvorschlag, Gebietsschätzung und ein Hinweis, wenn ein Zug viel gekostet hat.", "features.html", "Analyse und Lernen"),
                ("Zurückblicken", "Partien als SGF speichern, durchsehen und die Züge erraten.", "docs.html#sgf-export", "SGF und Durchsicht")],
         term_h="Die Regeln kennt die Engine", term_p="GoTUI startet die Engine als eigenes Programm und spricht mit ihr im Go Text Protocol. Schlagen, Ko und Zählen kommen von der Engine.",
-        term_link="Unterstützte Engines", gal="Zwei Bretter", gal_p="Das Textbrett der Engine oder ein Holzbrett zum Anklicken.",
-        cap1="Grafisches Brett, mit Punktschätzung", cap2="Klassisches Brett, mit Zugvorschlag",
+        term_link="Unterstützte Engines", gal="Das Brett", gal_p="Ein Holzbrett zum Anklicken, auf Wunsch mit dem Spielbaum daneben.",
+        cap1="Grafisches Brett, mit Punktschätzung", cap2="Durchsicht mit Spielbaum und Varianten",
         why="Warum GoTUI?",
         why_items=[("Jede GTP-Engine", "Getestet mit Pachi, GNU Go, KataGo und Leela Zero."),
-                   ("Nur ein Terminal", "Python und ein Paket, Textual."),
+                   ("Nur ein Terminal", "Eine Datei zum Herunterladen, oder Python und ein Paket, Textual."),
                    ("Bleibt bedienbar", "Die Engine läuft im Hintergrund, Beenden geht immer."),
                    ("Deine Partien bleiben bei dir", "SGF-Dateien und Statistik liegen auf deinem Rechner."),
                    ("Für die Tastatur", "Tippe einen Punkt oder Befehl; die meisten haben ein Kürzel."),
                    ("Frei", "GPL-3 oder später, mit offenem Quellcode.")],
-        all="Alle Funktionen", news="Neuigkeiten", get="GoTUI holen", get_p="Klonen und starten, zu bauen ist nichts.",
-        git="Mit Git", zip="Als ZIP"),
+        all="Alle Funktionen", news="Neuigkeiten", get="GoTUI holen", get_p="Das fertige Programm herunterladen, ohne Python, oder aus den Quellen starten.",
+        git="Mit Git", zip="Als ZIP", mac="Für macOS laden", linux="Für Linux laden"),
 }
 
 FEATURES = {
@@ -250,15 +268,19 @@ FEATURES = {
                      ("Time control", "Japanese and Canadian byoyomi, Fischer increment."),
                      ("Handicap and strength", "Handicap stones, komi, Japanese or Chinese rules and a playing level, as far as the engine supports them."),
                      ("Undo and resign", "Take back an exchange, pass or resign."),
+                     ("Info box", "Players, captures, clocks, whose turn it is and the result."),
+                     ("Browser and tablet", "Play in the browser, with touch controls on a tablet."),
                      ("Turn notification", "A bell or a system message when it is your turn."),
                      ("Profiles", "Save your settings and start with them again.")]),
            ("Analyse and learn", [("Analysis", "Candidate moves with winrate, also on the board (KataGo, Leela Zero, Pachi)."),
-                     ("Winrate graph", "The course of the whole game in one line."),
+                     ("Winrate or score graph", "The course of the whole game under the board."),
+                     ("Continuous analysis", "Runs along after every move, with the expected sequence and a heatmap (KataGo)."),
                      ("Territory", "Who is likely to own which point (KataGo)."),
                      ("Hints and score", "A good move without playing it, and an estimate of the score."),
                      ("Mistakes", "Costly moves are marked, and you can jump from one to the next."),
                      ("Guess the move", "Replay a saved game and guess each next move.")]),
            ("Games and engines", [("SGF", "Save and load games with variations and comments."),
+                     ("Game tree", "All variations beside the log."),
                      ("Review", "Step back and forth without touching the live game, or play on from an earlier move."),
                      ("Batch review", "Write analysis into saved games without opening the app."),
                      ("Engine against engine", "Watch two engines, compare their analysis or run a tournament."),
@@ -268,15 +290,19 @@ FEATURES = {
                      ("Zeitkontrolle", "Japanisches und kanadisches Byoyomi, Fischer-Inkrement."),
                      ("Vorgabe und Stärke", "Vorgabesteine, Komi, japanische oder chinesische Regeln und Spielstärke, soweit die Engine das kann."),
                      ("Zurücknehmen und aufgeben", "Einen Zugwechsel zurücknehmen, passen oder aufgeben."),
+                     ("Infokasten", "Spieler, Gefangene, Uhren, wer am Zug ist und das Ergebnis."),
+                     ("Browser und Tablet", "Im Browser spielen, auf dem Tablet mit dem Finger."),
                      ("Zug-Benachrichtigung", "Ton oder Systemmeldung, wenn du dran bist."),
                      ("Profile", "Einstellungen speichern und wieder damit starten.")]),
            ("Analysieren und lernen", [("Analyse", "Kandidatenzüge mit Winrate, auch auf dem Brett (KataGo, Leela Zero, Pachi)."),
-                     ("Winrate-Graph", "Der Verlauf der ganzen Partie in einer Zeile."),
+                     ("Winrate- oder Punktegraph", "Der Verlauf der ganzen Partie unter dem Brett."),
+                     ("Laufende Analyse", "Läuft nach jedem Zug weiter, mit erwarteter Zugfolge und Heatmap (KataGo)."),
                      ("Gebiet", "Wem welcher Punkt wahrscheinlich gehört (KataGo)."),
                      ("Vorschlag und Punktestand", "Ein guter Zug, ohne ihn zu spielen, und eine Schätzung des Ergebnisses."),
                      ("Fehler", "Teure Züge werden markiert, und du springst von einem zum nächsten."),
                      ("Züge raten", "Eine gespeicherte Partie nachspielen und jeden Zug erraten.")]),
            ("Partien und Engines", [("SGF", "Partien mit Varianten und Kommentaren speichern und laden."),
+                     ("Spielbaum", "Alle Varianten neben dem Log."),
                      ("Durchsicht", "Vor und zurück, ohne die laufende Partie zu ändern, oder ab einem früheren Zug weiterspielen."),
                      ("Stapelanalyse", "Analyse in gespeicherte Partien schreiben, ohne die App zu öffnen."),
                      ("Engine gegen Engine", "Zwei Engines zusehen, ihre Analyse vergleichen oder ein Turnier spielen."),
@@ -288,7 +314,7 @@ FEATURES = {
 def news_items(lang, full=False):
     de = lang == "de"
     res = []
-    for key, iso, den, dde, en, dd in NEWS:
+    for key, iso, den, dde, en, dd in NEWS if full else NEWS[:3]:
         head, text = dd if de else en
         date = dde if de else den
         if full:
@@ -304,23 +330,23 @@ def pages(lang):
     hero = (f'<div class="top"><div><h1>{t["h1"]}</h1><p class="plain">{TAGLINE[lang]}</p>'
             f'<a class="btn" href="install.html">{t["install"]}</a><a class="btn alt" href="features.html">{t["features"]}</a>'
             f'<p class="free">{t["free"]}</p></div><div><picture><source media="(max-width:600px)" srcset="{img}brett.png" width="665" height="640">'
-            f'<img class="hero-shot" src="{img}graphic.png" width="2282" height="1564" alt="{t["shot"]}"></picture></div></div>')
+            f'<img class="hero-shot" src="{img}graphic.png" width="2282" height="1529" alt="{t["shot"]}"></picture></div></div>')
     goals = "".join(f'<div><h3>{h}</h3><p>{p}</p><p><a href="{u}">{a}</a></p></div>' for h, p, u, a in t["goals"])
     body = f'''<section class="band goals-band"><h2>{t["want"]}</h2><div class="goals">{goals}</div></section>
 <section class="band soft"><div class="two"><div><h2>{t["term_h"]}</h2><p class="lead">{t["term_p"]}</p><p style="margin-top:16px"><a href="install.html">{t["term_link"]}</a></p></div>
-<pre class="term" tabindex="0">python app.py --engine pachi
+<pre class="term" tabindex="0">gotui --engine pachi
 
-python app.py --engine gnugo \\
+gotui --engine gnugo \\
     --engine-args "--mode gtp" --board graphic
 
-python app.py --engine katago \\
+gotui --engine katago \\
     --engine-args "gtp -model MODEL.bin.gz -config gtp.cfg"</pre></div></section>
 <section class="band"><h2>{t["gal"]}</h2><p class="lead">{t["gal_p"]}</p><div class="pics">
-<figure><img src="{img}graphic.png" width="2282" height="1564" alt="{t["cap1"]}" loading="lazy"><figcaption>{t["cap1"]}</figcaption></figure>
-<figure><img src="{img}classic.png" width="2282" height="1564" alt="{t["cap2"]}" loading="lazy"><figcaption>{t["cap2"]}</figcaption></figure></div></section>
+<figure><img src="{img}graphic.png" width="2282" height="1529" alt="{t["cap1"]}" loading="lazy"><figcaption>{t["cap1"]}</figcaption></figure>
+<figure><img src="{img}tree.png" width="2330" height="1562" alt="{t["cap2"]}" loading="lazy"><figcaption>{t["cap2"]}</figcaption></figure></div></section>
 <section class="band dark"><h2>{t["why"]}</h2><div class="cards">{marked(t["why_items"])}</div><p style="margin-top:36px"><a href="features.html">{t["all"]}</a></p></section>
 <section class="band"><h2>{t["news"]}</h2><ul class="news">{news_items(lang)}</ul></section>
-<section class="band get-band"><h2>{t["get"]}</h2><p class="lead">{t["get_p"]}</p><div style="margin-top:22px"><a class="btn" href="install.html">{t["git"]}</a><a class="btn alt" href="{GH}/archive/refs/heads/main.zip">{t["zip"]}</a></div></section>'''
+<section class="band get-band"><h2>{t["get"]}</h2><p class="lead">{t["get_p"]}</p><div style="margin-top:22px"><a class="btn" href="{MAC}">{t["mac"]}</a><a class="btn alt" href="{LINUX}">{t["linux"]}</a><a class="btn alt" href="install.html#get">{t["git"]}</a><a class="btn alt" href="{GH}/archive/refs/heads/main.zip">{t["zip"]}</a></div></section>'''
     shell(lang, "index", "GoTUI", hero, body, hero=True)
 
     name = "Neuigkeiten" if de else "News"
@@ -343,7 +369,7 @@ python app.py --engine katago \\
                  ("Doku verbessern", f'Unklare Stellen auf Deutsch oder Englisch? Auch kleine Hinweise helfen.</p><p><a href="{GH}/wiki/Startseite">Zum Wiki</a>'),
                  ("Code ansehen", f'Der Quellcode ist offen. Vorschläge zum Code bitte als Issue.</p><p><a href="{GH}">Zum Quellcode</a>'),
                  ("Weitersagen", f'Du kennst jemanden, der Go spielt? Erzähl von GoTUI.</p><p><a href="{GH}">Zum GitHub-Projekt</a>')]
-        h, rep, checks = "So kannst du helfen", "Ein guter Fehlerbericht", ["Betriebssystem und Python-Version", "Engine und Aufruf von GoTUI", "Die Ausgabe aus dem Log, möglichst vollständig", "Was du erwartet hast"]
+        h, rep, checks = "So kannst du helfen", "Ein guter Fehlerbericht", ["Betriebssystem, beim Start aus den Quellen auch die Python-Version", "Engine und Aufruf von GoTUI", "Die Ausgabe aus dem Log, möglichst vollständig", "Was du erwartet hast"]
     else:
         items = [("Report a bug", f'Something fails or looks wrong? A short report is enough.</p><p><a href="{GH}/issues/new">Report a bug</a>'),
                  ("Suggest an idea", f'Missing a command or a view? Describe what you need it for.</p><p><a href="{GH}/issues/new?labels=enhancement">Suggest an idea</a>'),
@@ -351,7 +377,7 @@ python app.py --engine katago \\
                  ("Improve the docs", f'Unclear passages in English or German? Small hints help too.</p><p><a href="{GH}/wiki">Go to the wiki</a>'),
                  ("Read the code", f'The source is open. Please send suggestions about the code as an issue.</p><p><a href="{GH}">Go to the source</a>'),
                  ("Spread the word", f'Know someone who plays Go? Tell them about GoTUI.</p><p><a href="{GH}">Go to the GitHub project</a>')]
-        h, rep, checks = "How you can help", "A good bug report", ["Operating system and Python version", "Engine and the command you ran", "The output from the log, as complete as possible", "What you expected"]
+        h, rep, checks = "How you can help", "A good bug report", ["Operating system, and the Python version if run from the sources", "Engine and the command you ran", "The output from the log, as complete as possible", "What you expected"]
     shell(lang, "contribute", name, f"<h1>{name}</h1>",
           f'<section class="band"><h2>{h}</h2><div class="rest">{cards(items)}</div></section>'
           f'<section class="band soft"><h2>{rep}</h2><ul class="check">{"".join(f"<li>{c}</li>" for c in checks)}</ul></section>')
@@ -386,7 +412,7 @@ out.mkdir(parents=True, exist_ok=True)
 for lang in ("en", "de"):
     pages(lang)
 (out / "img").mkdir(exist_ok=True)
-for name in ("graphic.png", "classic.png", "brett.png", "tatami.jpg", "wood.jpg"):
+for name in ("graphic.png", "tree.png", "brett.png", "tatami.jpg", "wood.jpg"):
     shutil.copyfile(assets / name, out / "img" / name)
 shutil.copyfile(Path(__file__).with_name("style.css"), out / "style.css")
 (out / "favicon.svg").write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">{LOGO}</svg>\n')
