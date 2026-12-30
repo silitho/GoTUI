@@ -1882,10 +1882,9 @@ class GoTUI(
         nobody is otherwise interacting with the app (an engine thinking
         for a long time doesn't itself trigger any other code path)."""
         try:
-            box = self.query_one("#info", Static)
-        except Exception:
-            return  # app is shutting down and the widget is already gone
-        self._update_box(self._graph_in_box)
+            self._update_box(self._graph_in_box)
+        except NoMatches:
+            return  # app is shutting down and its widgets are already gone
         if not self.time_control_enabled or self.game_over:
             return
         if self.turn_color is None or self.turn_started_at is None:
