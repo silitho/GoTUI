@@ -177,7 +177,7 @@ def readme_pages(lang):
     name = "Installieren" if de else "Install"
     clone = f'<h2 id="get">{"Aus den Quellen starten" if de else "Run from the sources"}</h2><pre><code>git clone {GH}.git\ncd GoTUI</code></pre>'
     load = (f'<h2 id="download">{"Herunterladen" if de else "Download"}</h2><p>'
-            f'<a href="{MAC}">{"macOS (Apple Silicon)" if de else "macOS (Apple silicon)"}</a> · <a href="{LINUX}">Linux (x86_64)</a></p>'
+            f'<a href="{MAC}">{"macOS 11 oder neuer (Apple Silicon)" if de else "macOS 11 or later (Apple silicon)"}</a> · <a href="{LINUX}">Linux (x86_64)</a></p>'
             '<pre><code>tar -xzf gotui-macos-arm64.tar.gz\n'
             'xattr -d com.apple.quarantine gotui-macos-arm64\n'
             'sudo mkdir -p /usr/local/bin\n'
