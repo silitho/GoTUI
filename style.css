@@ -19,8 +19,11 @@ nav a{display:inline-flex;align-items:center;min-height:44px;text-decoration:non
 nav .logo{gap:12px;font-weight:800;font-size:22px;margin-right:auto}nav svg{width:42px;height:42px}
 button{font:inherit;color:inherit;cursor:pointer}
 nav button{min-height:44px;padding:0 14px;border:1px solid #ffffff80;border-radius:6px;background:none}
-#sw{display:inline-flex;border:1px solid #ffffff80;border-radius:6px;overflow:hidden}
-#sw>*{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:42px}#sw .cur{background:var(--accent);color:#111;font-weight:700}
+#sw{position:relative}
+#sw summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:118px;min-height:44px;padding:0 14px;border:1px solid #ffffff80;border-radius:6px;cursor:pointer;list-style:none}
+#sw summary::-webkit-details-marker{display:none}#sw summary::after{content:"▾";color:var(--accent)}#sw[open] summary::after{content:"▴"}
+#sw div{position:absolute;right:0;top:calc(100% + 4px);z-index:10;min-width:100%;background:#111;border:1px solid #ffffff80;border-radius:6px;overflow:hidden;box-shadow:0 8px 18px #0008}
+#sw div>*{display:flex;align-items:center;min-height:44px;padding:0 14px}#sw .cur{background:var(--accent);color:#111;font-weight:700}
 .hero{padding-top:14px}
 .top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.02fr);gap:clamp(28px,5vw,72px);align-items:center}
 .top p{font-size:19px;margin:18px 0 26px}
