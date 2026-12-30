@@ -3,6 +3,16 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.58.1] - 2026-12-30
+
+### Changed
+- Frames, lines and title bar are light green (`#c8cea5`) instead of blue.
+  `--line-color` / `"line_color"` still picks another color.
+
+### Fixed
+- The help panel's frame and scrollbar stay orange when clicked or under the
+  mouse; they turned blue.
+
 ## [1.58.0] - 2026-12-30
 
 ### Added

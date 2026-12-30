@@ -191,7 +191,7 @@ Options:
 | `--batch-review`    | –            | analyze saved games without starting the app (see [Batch review](#batch-review)) |
 | `--batch-overwrite` | off          | with `--batch-review`: change the files instead of writing copies |
 | `--move-numbers`    | 0 (off)      | number this many of the latest moves on the board; uses the graphic board (runtime: `numbers`) |
-| `--line-color`      | blue         | color of the frames, lines and title bar, a name (`green`) or a value (`#2e7d32`); the help panel stays orange. In the config file: `line_color` |
+| `--line-color`      | `#c8cea5`    | color of the frames, lines and title bar, a name (`green`) or a value (`#2e7d32`); the help panel stays orange. In the config file: `line_color` |
 | `--rules`           | engine's own | `japanese` or `chinese` (KataGo and GNU Go; see [Rules and playing strength](#rules-and-playing-strength)) |
 | `--level`           | full         | playing strength as a rank, `30k` to `9d` (see [Rules and playing strength](#rules-and-playing-strength)) |
 | `--log-file`        | gotui.log    | file to append a plain-text copy of the whole log panel to (your input, GoTUI's own messages, and the raw GTP exchange - empty string = disabled) |
@@ -589,7 +589,7 @@ each player it says whose turn it is (`to move`) and who has `passed`; when the
 game is over, who `WINS` (with the margin) and how the other side lost
 (`resigned`, `lost on time`, `forfeit`), or `draw`. A loaded or reviewed game
 shows the result stored in its file. In a small window the box scrolls, so that the
-log keeps its room. A blue
+log keeps its room. A
 bar on top carries GoTUI's version and the time of day. GoTUI counts the captures itself and leaves the engine's own capture
 lines out of the board, as well as the status lines and move digits KataGo
 adds. The terminal window (or tab) is titled after the game: `KataGo · 13×13

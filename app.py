@@ -225,7 +225,10 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.58.0"
+__version__ = "1.58.1"
+
+#: Frames, lines and title bar, unless `line_color` names another color.
+DEFAULT_LINE_COLOR = "#c8cea5"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -539,7 +542,7 @@ class GoTUI(
         display: none;
     }
     #help-panel:focus, #help-panel:focus-within {
-        border: heavy $border;
+        border: heavy $accent;
     }
     #help-markdown {
         padding: 0 1;
@@ -554,8 +557,8 @@ class GoTUI(
     }
     #help-panel, #help-panel * {
         scrollbar-color: $accent 50%;
-        scrollbar-color-hover: $border;
-        scrollbar-color-active: $border;
+        scrollbar-color-hover: $accent;
+        scrollbar-color-active: $accent;
     }
     #board, #tree, #tree-inline, #log, #info-box, #help-panel, #help-panel * {
         scrollbar-background: $background;
@@ -639,7 +642,7 @@ class GoTUI(
         created for White, and the human plays no fixed side - `_engine_for()`
         routes each command to whichever engine is responsible for the
         color in question."""
-        #: Color of the frames, lines and title bar ("" = the theme's blue).
+        #: Color of the frames, lines and title bar ("" = DEFAULT_LINE_COLOR).
         #: Set before super().__init__(), which already asks for the CSS.
         self.line_color = line_color
         super().__init__()
@@ -882,12 +885,10 @@ class GoTUI(
         """The theme's variables plus the ones behind `line_color`: every
         frame and line but the help panel's, and the title bar."""
         variables = super().get_css_variables()
-        frame, focus, text = variables["primary"], variables["border"], "#ffffff"
-        if self.line_color:
-            color = Color.parse(self.line_color)
-            frame = focus = color.hex
-            if color.brightness > 0.6:  # white would be unreadable on it
-                text = "#000000"
+        color = Color.parse(self.line_color or DEFAULT_LINE_COLOR)
+        frame = focus = color.hex
+        # White would be unreadable on a light color.
+        text = "#000000" if color.brightness > 0.6 else "#ffffff"
         variables.update({"frame": frame, "frame-focus": focus, "frame-text": text})
         return variables
 
@@ -4760,7 +4761,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument(
         "--line-color", default=None,
         help="color of the frames, lines and title bar, a name (green) or "
-        "a value (#2e7d32); the help panel stays orange (default: blue)",
+        "a value (#2e7d32); the help panel stays orange (default: light green #c8cea5)",
     )
     p.add_argument(
         "--rules", type=str.lower, choices=["japanese", "chinese"], default=None,

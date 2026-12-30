@@ -194,7 +194,7 @@ Optionen:
 | `--batch-review`    | –            | gespeicherte Partien analysieren, ohne die App zu starten (siehe [Stapelanalyse](#stapelanalyse)) |
 | `--batch-overwrite` | aus          | mit `--batch-review`: die Dateien selbst ändern statt Kopien zu schreiben |
 | `--move-numbers`    | 0 (aus)      | so viele der letzten Züge auf dem Brett nummerieren; nutzt das grafische Brett (zur Laufzeit: `numbers`) |
-| `--line-color`      | blau         | Farbe der Rahmen, Linien und des Titelbalkens, als Name (`green`) oder Wert (`#2e7d32`); die Hilfe bleibt orange. In der Konfigurationsdatei: `line_color` |
+| `--line-color`      | `#c8cea5`    | Farbe der Rahmen, Linien und des Titelbalkens, als Name (`green`) oder Wert (`#2e7d32`); die Hilfe bleibt orange. In der Konfigurationsdatei: `line_color` |
 | `--rules`           | wie die Engine | `japanese` oder `chinese` (KataGo und GNU Go; siehe [Regeln und Spielstärke](#regeln-und-spielstärke)) |
 | `--level`           | volle        | Spielstärke als Rang, `30k` bis `9d` (siehe [Regeln und Spielstärke](#regeln-und-spielstärke)) |
 | `--log-file`        | gotui.log    | Datei, in die eine Klartext-Kopie des kompletten Log-Panels (Eingaben, Meldungen, GTP-Verkehr) angehängt wird (leerer String = deaktiviert) |
@@ -611,7 +611,7 @@ jedem Spieler steht, wer am Zug ist (`to move`) und wer gepasst hat (`passed`);
 nach Spielende, wer gewonnen hat (`WINS`, mit Abstand) und wie der andere
 verloren hat (`resigned`, `lost on time`, `forfeit`), oder `draw`. Eine
 geladene oder nachgespielte Partie zeigt das Ergebnis aus ihrer Datei. In
-einem kleinen Fenster scrollt der Kasten, damit dem Log sein Platz bleibt. Ein blauer Balken darüber zeigt die
+einem kleinen Fenster scrollt der Kasten, damit dem Log sein Platz bleibt. Ein Balken darüber zeigt die
 Version von GoTUI und die Uhrzeit. Die Gefangenen zählt GoTUI selbst und lässt die
 Zeilen der Engine dazu aus dem Brett weg, ebenso die Statuszeilen und
 Zugziffern von KataGo. Der Titel des Terminalfensters (oder Tabs) benennt

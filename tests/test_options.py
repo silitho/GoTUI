@@ -86,6 +86,15 @@ class MoveNumbersTest(AppTestCase):
 
 
 class LineColorTest(AppTestCase):
+    async def test_default_is_light_green(self):
+        gotui = make_app()
+        async with self.run_app(gotui) as pilot:
+            await self.settle(gotui, pilot)
+            green = Color.parse("#c8cea5")
+            self.assertEqual(gotui.query_one("#board").styles.border_top[1], green)
+            self.assertEqual(gotui.query_one("#titlebar").styles.background, green)
+            self.assertEqual(gotui.query_one("#titlebar").styles.color, Color.parse("#000000"))
+
     async def test_frames_and_title_bar(self):
         gotui = make_app(line_color="green")
         async with self.run_app(gotui) as pilot:
@@ -98,6 +107,18 @@ class LineColorTest(AppTestCase):
             self.assertNotEqual(gotui.query_one("#help-panel").styles.border_top[1], green)
             await self.command(gotui, pilot, "saveconfig saved.json")
             self.assertIn('"line_color": "green"', Path("saved.json").read_text())
+
+    async def test_help_panel_stays_orange(self):
+        gotui = make_app()
+        async with self.run_app(gotui) as pilot:
+            await self.command(gotui, pilot, "h")
+            help_panel = gotui.query_one("#help-panel")
+            orange = help_panel.styles.border_top[1]
+            help_panel.focus()
+            await pilot.pause()
+            self.assertEqual(help_panel.styles.border_top[1], orange)
+            self.assertEqual(help_panel.styles.scrollbar_color_hover, orange)
+            self.assertEqual(help_panel.styles.scrollbar_color_active, orange)
 
     def test_bad_color(self):
         with mock.patch("sys.argv", ["app.py", "--line-color", "nope"]):

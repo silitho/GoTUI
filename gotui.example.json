@@ -47,7 +47,7 @@
   "move_numbers": 0,
 
   // Color of the frames, lines and title bar, a name ("green") or a value
-  // ("#2e7d32"); "" = blue. The help panel stays orange.
+  // ("#2e7d32"); "" = light green #c8cea5. The help panel stays orange.
   "line_color": "",
 
   // "japanese" or "chinese" (KataGo and GNU Go); "" = the engine's default.
