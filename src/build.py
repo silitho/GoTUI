@@ -36,12 +36,12 @@ TAGLINE = {"en": "Play Go in your terminal against Pachi, GNU Go, KataGo or any 
 
 
 def switch(de, other):
-    """A drop-down list of the two languages (no script needed)."""
-    here = lambda name: f'<span class="cur" aria-current="true">{name}</span>'
-    link = lambda lang, name: f'<a lang="{lang}" hreflang="{lang}" href="{other}">{name}</a>'
-    pair = link("en", "English") + here("Deutsch") if de else here("English") + link("de", "Deutsch")
+    """EN / DE in a drop-down (no script needed), the current one filled."""
+    here = lambda code: f'<span class="cur" aria-current="true">{code}</span>'
+    link = lambda lang, code, name: f'<a lang="{lang}" hreflang="{lang}" href="{other}" title="{name}">{code}</a>'
+    pair = link("en", "EN", "English") + here("DE") if de else here("EN") + link("de", "DE", "Deutsch")
     label = "Sprache" if de else "Language"
-    return (f'<details id="sw"><summary aria-label="{label}">{"Deutsch" if de else "English"}</summary>'
+    return (f'<details id="sw"><summary aria-label="{label}">{"DE" if de else "EN"}</summary>'
             f'<div>{pair}</div></details>')
 
 
