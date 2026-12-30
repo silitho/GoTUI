@@ -36,7 +36,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements.txt textual-serve  # serve.py is tested too
       - run: python -m unittest discover -s tests -t . -v
         timeout-minutes: 20
 

@@ -6,7 +6,7 @@
 
 ![GoTUI in the terminal: a 13x13 game against GNU Go on the graphic board, with hint and score estimate](./docs/screenshot.png)
 
-**Version 1.57.5** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
+**Version 1.58.0** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
 
 A lightweight terminal UI for playing Go against any engine that speaks the
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/): Pachi,
@@ -25,7 +25,8 @@ respond.
 ## Setup
 
 Without Python: every [release](https://github.com/silitho/GoTUI/releases/latest) has the finished
-program as a single file, `gotui-macos-arm64.tar.gz` (Apple silicon) and `gotui-linux-x86_64.tar.gz`.
+program as a single file, [`gotui-macos-arm64.tar.gz`](https://github.com/silitho/GoTUI/releases/latest/download/gotui-macos-arm64.tar.gz)
+(Apple silicon) and [`gotui-linux-x86_64.tar.gz`](https://github.com/silitho/GoTUI/releases/latest/download/gotui-linux-x86_64.tar.gz).
 Unpack it with `tar -xzf`, on a Mac remove the quarantine flag (`xattr -d com.apple.quarantine
 gotui-macos-arm64`, the program is not signed) and start it. An engine is still needed. The steps
 below are for running from the sources.
