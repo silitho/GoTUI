@@ -4,7 +4,7 @@
 
 **Website:** <https://silitho.github.io/GoTUI/>
 
-![GoTUI in the terminal: a 13x13 game against GNU Go on the graphic board, with hint and score estimate](./docs/screenshot.png)
+![GoTUI in the terminal: a 13x13 game in review on the graphic board, with the game tree and its variations](./docs/screenshot.png)
 
 **Version 1.58.0** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
 
