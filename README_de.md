@@ -4,7 +4,7 @@
 
 **Webseite:** <https://silitho.github.io/GoTUI/de/>
 
-![GoTUI im Terminal: eine 13x13-Partie in der Durchsicht auf dem grafischen Brett, mit Spielbaum und Varianten](./docs/screenshot.png)
+<img src="./docs/screenshot.png" width="600" alt="GoTUI im Terminal: eine 13x13-Partie in der Durchsicht auf dem grafischen Brett, mit Spielbaum und Varianten">
 
 **Version 1.58.0** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
 
