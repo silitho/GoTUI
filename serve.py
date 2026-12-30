@@ -27,27 +27,29 @@ TOUCH_SCRIPT = """
   // The on-screen keyboard is for the input line only. It is rows 3 to 5 from
   // the bottom (footer and a blank row under it). Elsewhere the terminal keeps
   // the focus, for a real keyboard, but asks for none on the screen.
-  function keyboardFor(terminal, point) {
-    const field = terminal.querySelector(".xterm-helper-textarea");
-    const screen = terminal.querySelector(".xterm-screen");
-    if (!field || !screen) return;
+  function parts(terminal) {
+    return [terminal.querySelector(".xterm-helper-textarea"),
+            terminal.querySelector(".xterm-screen")];
+  }
+  function onInputLine(terminal, point) {
+    const [field, screen] = parts(terminal);
+    if (!field || !screen) return false;
     const row = parseFloat(field.style.height) || 21;  // xterm makes it a cell
     const above = screen.getBoundingClientRect().bottom - point.clientY;
-    const wanted = above >= 2 * row && above <= 5 * row ? "text" : "none";
-    // A tap on the input line always focuses anew: the field may have the focus
-    // while the keyboard is closed (hidden by hand), and asks only on focus.
-    if (wanted === "none" && field.inputMode === wanted) return;
-    field.blur();
-    field.inputMode = wanted;
-    field.focus({preventScroll: true});
+    return above >= 2 * row && above <= 5 * row;
   }
-  function mouse(type, point, buttons) {
-    target.dispatchEvent(new MouseEvent(type, {
-      bubbles: true, cancelable: true, view: window, detail: 1,
-      button: 0, buttons: buttons, clientX: point.clientX, clientY: point.clientY,
-    }));
+  function keyboardFor(terminal, point) {
+    const field = parts(terminal)[0];
+    if (!field) return;
+    if (onInputLine(terminal, point)) {
+      field.inputMode = "text";
+      field.focus({preventScroll: true});
+    } else if (field.inputMode !== "none") {
+      field.blur();  // closes the keyboard
+      field.inputMode = "none";
+      field.focus({preventScroll: true});
+    }
   }
-  function stop(event) { event.preventDefault(); event.stopPropagation(); }
   document.addEventListener("touchstart", (event) => {
     const inside = event.target.closest && event.target.closest(".textual-terminal");
     if (!inside || event.touches.length !== 1) { start = null; return; }
@@ -58,6 +60,10 @@ TOUCH_SCRIPT = """
     // before the focus the browser gives on a tap or we cause by a drag
     const field = inside.querySelector(".xterm-helper-textarea");
     if (field && !field.inputMode) field.inputMode = "none";
+    // iOS brings the keyboard only to a field that gets the focus, not to one
+    // that has it (keyboard closed, or focused without one). So take the focus
+    // away when the finger comes down and give it back when it lifts.
+    if (field && onInputLine(inside, touch)) field.blur();
   }, {capture: true, passive: true});
   document.addEventListener("touchmove", (event) => {
     if (!start || event.touches.length !== 1) return;

@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.57.12] - 2026-12-30
+
+### Fixed
+- On an iPad the keyboard now comes up for a tap on the input line that
+  already has the focus.
+
 ## [1.57.11] - 2026-12-30
 
 ### Changed
