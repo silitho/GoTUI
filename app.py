@@ -225,7 +225,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.57.10"
+__version__ = "1.57.11"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -513,7 +513,6 @@ class GoTUI(
         background: $background;
         /* the free column on the right is the scrollbar's, one wide */
         scrollbar-gutter: stable;
-        scrollbar-size-vertical: 1;
     }
     #info {
         height: auto;
@@ -526,7 +525,7 @@ class GoTUI(
         /* the scrollbar never lies over the last column */
         scrollbar-gutter: stable;
         background: $background;
-        padding: 0 1;
+        padding: 0 0 0 1;
     }
     #help-panel {
         /* Takes whatever the board leaves over, see fit_panels(). */
@@ -559,6 +558,7 @@ class GoTUI(
         scrollbar-background-hover: $background;
         scrollbar-background-active: $background;
         scrollbar-corner-color: $background;
+        scrollbar-size-vertical: 1;
     }
     """
 

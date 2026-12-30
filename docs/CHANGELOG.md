@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.57.11] - 2026-12-30
+
+### Changed
+- All scrollbars are one column wide, like the one of the box above the log.
+
 ## [1.57.10] - 2026-12-30
 
 ### Fixed
