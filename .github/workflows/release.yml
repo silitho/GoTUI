@@ -1,12 +1,13 @@
 name: Release
 
-# A tag v* runs the tests and publishes the GitHub release, as in SiCE and BenchLab. The tag must be
+# A tag v* runs the tests, builds the single-file programs (no Python needed to run them) and publishes
+# the GitHub release with them attached, as in SiCE and BenchLab. The tag must be
 # "v" and the newest version in docs/CHANGELOG.md. The text of the release is docs/releases/<tag>.md
 # if that file exists, otherwise the section of the version in the changelog.
 #
 #   git tag -a v1.2.3 -m "GoTUI 1.2.3" origin/main && git push origin v1.2.3
 #
-# A pull request that changes this file runs the tests only.
+# A pull request that changes this file runs the tests and the builds only.
 on:
   push:
     tags: ['v*']
@@ -39,10 +40,50 @@ jobs:
       - run: python -m unittest discover -s tests -t . -v
         timeout-minutes: 20
 
+  build:
+    name: Build (${{ matrix.name }})
+    needs: test
+    strategy:
+      matrix:
+        include:
+          - name: gotui-macos-arm64
+            os: macos-14
+          - name: gotui-linux-x86_64
+            os: ubuntu-22.04
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install -r requirements.txt pyinstaller
+      - name: Build the single file
+        run: |
+          pyinstaller --noconfirm --onefile --name gotui \
+            --add-data "$PWD/help.md:." --collect-submodules textual \
+            --collect-submodules rich --collect-data textual app.py
+      # Outside the checkout, so that it can't pick up the sources.
+      - name: Try it
+        env:
+          NAME: ${{ matrix.name }}
+        run: |
+          mkdir "$RUNNER_TEMP/try"
+          cp dist/gotui "$RUNNER_TEMP/try/$NAME"
+          cd "$RUNNER_TEMP/try"
+          "./$NAME" --version
+          tar -czf "$NAME.tar.gz" "$NAME"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ runner.temp }}/try/${{ matrix.name }}.tar.gz
+          if-no-files-found: error
+
   release:
     name: Release
     if: github.ref_type == 'tag'
-    needs: test
+    needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -54,14 +95,22 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      # A release that is there already (made by hand) is left as it is.
+      - uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/programs
+          merge-multiple: true
+      # A release that is there already (made by hand) keeps its text and gets the programs added.
       - name: Publish
         run: |
-          if gh release view "$TAG" > /dev/null 2>&1; then exit 0; fi
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "$RUNNER_TEMP"/programs/*.tar.gz --clobber
+            exit 0
+          fi
           notes="docs/releases/$TAG.md"
           if [ ! -f "$notes" ]; then
             notes="$RUNNER_TEMP/notes.md"
             awk -v head="## [${TAG#v}]" 'index($0, head) == 1 {on = 1; next} /^## \[/ {on = 0} on' \
               docs/CHANGELOG.md > "$notes"
           fi
-          gh release create "$TAG" --verify-tag --title "GoTUI ${TAG#v}" --notes-file "$notes"
+          gh release create "$TAG" "$RUNNER_TEMP"/programs/*.tar.gz --verify-tag \
+            --title "GoTUI ${TAG#v}" --notes-file "$notes"

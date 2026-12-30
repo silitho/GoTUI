@@ -24,6 +24,12 @@ Engine mal nicht antwortet.
 
 ## Setup
 
+Ohne Python: jedes [Release](https://github.com/silitho/GoTUI/releases/latest) enthält das fertige
+Programm als einzelne Datei, `gotui-macos-arm64.tar.gz` (Apple Silicon) und `gotui-linux-x86_64.tar.gz`.
+Mit `tar -xzf` entpacken, auf dem Mac die Quarantäne entfernen (`xattr -d com.apple.quarantine
+gotui-macos-arm64`, das Programm ist nicht signiert) und starten. Eine Engine braucht es trotzdem.
+Die Schritte unten gelten für den Start aus den Quellen.
+
 ```bash
 # Engine installieren, z.B. Pachi via Homebrew
 brew install pachi

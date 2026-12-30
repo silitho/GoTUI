@@ -24,6 +24,12 @@ respond.
 
 ## Setup
 
+Without Python: every [release](https://github.com/silitho/GoTUI/releases/latest) has the finished
+program as a single file, `gotui-macos-arm64.tar.gz` (Apple silicon) and `gotui-linux-x86_64.tar.gz`.
+Unpack it with `tar -xzf`, on a Mac remove the quarantine flag (`xattr -d com.apple.quarantine
+gotui-macos-arm64`, the program is not signed) and start it. An engine is still needed. The steps
+below are for running from the sources.
+
 ```bash
 # Install an engine, e.g. Pachi via Homebrew
 brew install pachi
