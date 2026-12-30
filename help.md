@@ -67,7 +67,8 @@ color. This help panel stays orange.*
 
 *Tip: PageUp/PageDown scroll the log panel right from this input field
 (clicking the scrollbar itself is unreliable in many terminals). This
-help panel scrolls too, if it doesn't all fit at once. It fills the room the
+help panel scrolls too, if it doesn't all fit at once. In the browser
+(`serve.py`) you can swipe a panel or drag its scrollbar. It fills the room the
 board leaves free, so it is higher on 9x9 than on 19x19. A click on a panel
 leaves the keyboard with the input line.*
 

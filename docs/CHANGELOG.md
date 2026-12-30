@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.57.9] - 2026-12-30
+
+### Added
+- `serve.py` starts GoTUI for the browser (textual-serve). On a tablet a
+  finger swipe scrolls the panel under it and drags a scrollbar; dragging
+  with the mouse does the same there.
+- The tablet's on-screen keyboard only comes up for a tap on the input line.
+
 ## [1.57.8] - 2026-12-29
 
 ### Changed

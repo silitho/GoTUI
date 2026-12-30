@@ -120,6 +120,7 @@ from gtp_engine import EngineError, GTPEngine
 from gtp_engine import API_VERSION as _GTP_ENGINE_API_VERSION
 import batch
 import board_view
+from drag_scroll import DragScroll
 import panels
 import engine_options
 import matches
@@ -224,7 +225,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.57.8"
+__version__ = "1.57.9"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -340,7 +341,7 @@ class CommandInput(Input):
         await super()._on_key(event)
 
 
-class LogPanel(RichLog):
+class LogPanel(DragScroll, RichLog):
     """The log. A click leaves the keyboard with the input line, and a
     change of width wraps everything written so far again."""
 
@@ -388,19 +389,19 @@ class LogPanel(RichLog):
             self.scroll_end(animate=False)
 
 
-class SideScroll(ScrollableContainer):
+class SideScroll(DragScroll, ScrollableContainer):
     """The tree panel: scrolls without taking the keyboard on a click."""
 
     FOCUS_ON_CLICK = False
 
 
-class HelpScroll(VerticalScroll):
+class HelpScroll(DragScroll, VerticalScroll):
     """The help panel and the box above the log, likewise."""
 
     FOCUS_ON_CLICK = False
 
 
-class BoardView(Static):
+class BoardView(DragScroll, Static):
     """The board panel; a click on the graphic board plays there."""
 
     def update(self, content="", *, layout: bool = True) -> None:
@@ -411,7 +412,7 @@ class BoardView(Static):
 
     def on_click(self, event: events.Click) -> None:
         offset = event.get_content_offset(self)
-        if offset is not None:
+        if offset is not None and not self.dragged:
             self.app.click_board(offset.x, offset.y)
 
 
@@ -914,6 +915,8 @@ class GoTUI(
         respond to setup commands, and blocking here would freeze the
         whole UI until it did)."""
         self.query_one("#cmd-input", Input).focus()
+        # In the browser a drag scrolls (serve.py), it must not mark text too.
+        self.ALLOW_SELECT = not self.is_web
         self.query_one("#help-markdown", Markdown).update(self._load_help_markdown())
         # Deferred: the panels have no size before the first layout pass.
         self.call_after_refresh(self._draw_panels)

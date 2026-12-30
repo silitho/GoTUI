@@ -198,6 +198,17 @@ Example for GNU Go instead of Pachi:
 python app.py --engine gnugo --engine-args "--mode gtp" --size 19 --komi 7.5
 ```
 
+## In the browser and on a tablet
+
+    pip install textual-serve
+    python serve.py --host 192.168.0.10 --port 8000 -- --engine katago --board graphic
+
+`--host` is the address of this computer in your network; everything after
+`--` goes to `app.py`. Then open `http://192.168.0.10:8000`. On a tablet, swipe
+a panel to scroll it or drag its scrollbar; a tap is a click. The on-screen keyboard
+comes up when you tap the input line. Anyone who can
+reach that address can play, so keep it to your own network.
+
 ## Usage
 
 - Type a coordinate (e.g. `D4`) → plays your move, the engine replies automatically.
@@ -1096,6 +1107,8 @@ GoTUI/
 ├── stats.py                 game statistics
 ├── scoring.py               counting with dead stones
 ├── panels.py                info box, winrate graph
+├── drag_scroll.py           drag a panel to scroll it (in the browser)
+├── serve.py                 GoTUI in the browser, with touch
 ├── batch.py                 --batch-review
 ├── engine_options.py        --rules / --level per engine
 ├── board_view.py            graphic board view (--board graphic)
