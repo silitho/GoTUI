@@ -559,7 +559,11 @@ Blunder: White's Q4 cost 70.0% winrate.
 The box above the log shows who plays Black and White (engines by the name
 of their program, or `--black-name`/`--white-name`), the stones each side
 has captured, board size, komi, the clocks and the settings (rules, level,
-handicap, auto-analyze, graph, autosave, and notify when it is on). In a small window the box scrolls, so that the
+handicap, auto-analyze, graph, autosave, and notify when it is on). Beside
+each player it says whose turn it is (`to move`) and who has `passed`; when the
+game is over, who `WINS` (with the margin) and how the other side lost
+(`resigned`, `lost on time`, `forfeit`), or `draw`. A loaded or reviewed game
+shows the result stored in its file. In a small window the box scrolls, so that the
 log keeps its room. A blue
 bar on top carries GoTUI's version and the time of day. GoTUI counts the captures itself and leaves the engine's own capture
 lines out of the board, as well as the status lines and move digits KataGo

@@ -62,6 +62,28 @@ def score_text(score: float) -> str:
     return f"{'B' if score >= 0 else 'W'}+{abs(score):.1f}"
 
 
+#: How the loser lost, by what follows "B+" or "W+" in a result.
+_LOSSES = {"R": "resigned", "RESIGN": "resigned", "T": "lost on time", "TIME": "lost on time",
+           "F": "forfeit", "FORFEIT": "forfeit"}
+
+
+def result_tags(result: str) -> dict[str, str]:
+    """What a game's result (the SGF's RE) says about "B" and "W", as markup;
+    nothing about a result it can't read."""
+    result = result.strip().upper()
+    if result in ("0", "DRAW", "JIGO", "VOID"):
+        word = "void" if result == "VOID" else "draw"
+        return dict.fromkeys("BW", f"[#e5a04b]{word}[/]")
+    if not result.startswith(("B+", "W+")):
+        return {}
+    winner, how = result[0], result[2:]
+    margin = f" +{how}" if how.replace(".", "", 1).isdigit() else ""
+    tags = {winner: f"[bold black on #e5c04b] WINS{margin} [/]"}
+    if how in _LOSSES:
+        tags["W" if winner == "B" else "B"] = f"[#e5a04b]{_LOSSES[how]}[/]"
+    return tags
+
+
 def score_limit(scores: list[float]) -> int:
     """The lead at the top and bottom of the score graph."""
     widest = max(abs(score) for score in scores)
@@ -142,6 +164,36 @@ class GamePanels:
             return size, komi, handicap, self._review_moves()[:self.review_ply]
         return self.board_size, self.komi, self.handicap_stones, list(self.move_history)
 
+    def _shown_result(self, moves: list[tuple[str, str]]) -> str:
+        """The result of the game shown on the board, "" while it has none."""
+        if self.review_mode:
+            if moves != self._review_moves():  # not at the end yet
+                return ""
+            if self.guess is not None or moves != self.move_history:
+                return self.review_path[0].props.get("RE", [""])[0]
+        if self.game_over and self.game_result:
+            return self.game_result
+        if self.loaded_result and self.loaded_result[0] == self.move_history:
+            return self.loaded_result[1]
+        return ""
+
+    def _player_tags(self, handicap: int, moves: list[tuple[str, str]]) -> dict[str, str]:
+        """What stands beside each player: how the game ended for them, or
+        whose turn it is and who has passed."""
+        tags = result_tags(self._shown_result(moves))
+        if tags:
+            return tags
+        last = dict(moves)  # each color's latest move
+        tags = {color: "[#e5a04b]passed[/]" for color, move in last.items() if move == "pass"}
+        if self.review_mode:
+            first = "W" if handicap else "B"
+            turn = ("W" if moves[-1][0] == "B" else "B") if moves else first
+        else:
+            turn = None if self.game_over else self.side_to_move
+        if turn:
+            tags[turn] = "[bold #7fd37f]◀ to move[/]"
+        return tags
+
     def _info_text(self, graph_in_box: bool) -> str:
         width = self.query_one("#info", Static).content_region.width or 30
         size, komi, handicap, moves = self._shown_game()
@@ -153,6 +205,7 @@ class GamePanels:
         widest = max(len(name) for name in names.values())
         #: the capture counts beside the names, or each on a line of its own
         beside = 9 + widest + 2 + len("captured 000") <= width
+        tags = self._player_tags(len(handicap), moves)
         lines = []
         for color, stone in (("B", "●"), ("W", "○")):
             line = f"{stone} {self._color_name(color)}  [bold]{escape(names[color])}[/bold]"
@@ -161,6 +214,12 @@ class GamePanels:
                 lines.append(f"{line}{' ' * (widest - len(names[color]))}  {taken}")
             else:
                 lines += [line, f"  {taken}"]
+            if color in tags:  # behind the captures, or below where too narrow
+                tag = Text.from_markup(tags[color])
+                if Text.from_markup(lines[-1]).cell_len + 2 + tag.cell_len <= width:
+                    lines[-1] += f"  {tags[color]}"
+                else:
+                    lines.append(f"  {tags[color]}")
         lines += ["", f"{size}×{size} · komi {komi}", self._clock_text()]
         lines += [""] + self._settings_lines(len(handicap))
         more: list[str] = []

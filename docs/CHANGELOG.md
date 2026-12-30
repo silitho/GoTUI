@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.58.0] - 2026-12-30
+
+### Added
+- The box above the log says beside each player whose turn it is, who has
+  passed and how the game ended: winner and margin, resigned, lost on time,
+  forfeit or draw. The result of a loaded or reviewed game is shown too.
+
 ## [1.57.14] - 2026-12-30
 
 ### Fixed

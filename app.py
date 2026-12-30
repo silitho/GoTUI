@@ -225,7 +225,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.57.14"
+__version__ = "1.58.0"
 
 # app.py's calls into GTPEngine (e.g. stream_analyze's on_info parameter)
 # assume this exact interface version. If gtp_engine.py wasn't updated
@@ -3337,6 +3337,7 @@ class GoTUI(
         if self.game_over:
             self._record_result()
         self._update_territory()
+        self._ui(self._draw_panels)  # whose turn it is, or who has won
         if self.compare_auto and self.engine2 is not None and not self.game_over:
             self.run_compare(self.auto_analyze_duration)
         if self.autosave:

@@ -27,6 +27,52 @@ class HelpersTest(unittest.TestCase):
             self.assertLessEqual(max(map(len, chart)), 40)
 
 
+class ResultTest(AppTestCase):
+    def test_result_tags(self):
+        for result, winner, loser in (
+            ("B+3.5", "WINS +3.5", None), ("W+Resign", "WINS", "resigned"), ("W+R", "WINS", "resigned"),
+            ("B+T", "WINS", "lost on time"), ("W+F", "WINS", "forfeit"),
+        ):
+            with self.subTest(result=result):
+                tags = panels.result_tags(result)
+                self.assertIn(winner, tags[result[0]])
+                other = tags.get("W" if result[0] == "B" else "B")
+                self.assertEqual(other is None, loser is None)
+                if loser:
+                    self.assertIn(loser, other)
+        self.assertIn("draw", panels.result_tags("0")["W"])
+        self.assertIn("void", panels.result_tags("Void")["B"])
+        self.assertEqual(panels.result_tags("?"), {})
+
+    async def test_turn_pass_and_resignation_beside_the_players(self):
+        gotui = make_app()
+        async with self.run_app(gotui) as pilot:
+            await self.settle(gotui, pilot)
+            box = lambda: str(gotui.query_one("#info").render())
+            self.assertRegex(box(), r"Black[^○]*to move")
+            gotui.move_history = [("B", "A2"), ("W", "pass")]
+            gotui._draw_panels()
+            self.assertRegex(box(), r"White[^●]*passed")
+            await self.command(gotui, pilot, "resign")
+            self.assertRegex(box(), r"Black[^○]*resigned")
+            self.assertRegex(box(), r"White[^●]*WINS")
+            self.assertNotIn("to move", box())
+
+    async def test_loaded_game_shows_its_result(self):
+        with open("won.sgf", "w") as file:
+            file.write("(;GM[1]SZ[9]KM[6.5]RE[W+3.5];B[cc];W[gg])")
+        gotui = make_app()
+        async with self.run_app(gotui) as pilot:
+            await self.settle(gotui, pilot)
+            await self.command(gotui, pilot, "loadsgf won.sgf")
+            box = lambda: str(gotui.query_one("#info").render())
+            self.assertRegex(box(), r"White[^●]*WINS \+3\.5")
+            await self.command(gotui, pilot, "review 1")
+            self.assertNotIn("WINS", box())
+            await self.command(gotui, pilot, "forward")
+            self.assertIn("WINS +3.5", box())
+
+
 class PanelsTest(AppTestCase):
     async def test_box_shows_players_and_captures(self):
         gotui = make_app()
