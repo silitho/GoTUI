@@ -4,7 +4,7 @@
 
 **Website:** <https://silitho.github.io/GoTUI/>
 
-<img src="./docs/screenshot.png" width="600" alt="GoTUI in the terminal: a 13x13 game in review on the graphic board, with the game tree and its variations">
+<p align="center"><img src="./docs/screenshot.png" width="600" alt="GoTUI in the terminal: a 13x13 game in review on the graphic board, with the game tree and its variations"></p>
 
 **Version 1.58.0** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
 
