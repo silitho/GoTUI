@@ -231,8 +231,8 @@ T = {
                ("Understand", "Analysis, hints, territory estimate and a note when a move cost you a lot.", "features.html", "Analysis and learning"),
                ("Look back", "Save games as SGF, step through them and guess the moves.", "docs.html#sgf-export", "SGF and review")],
         term_h="The engine knows the rules", term_p="GoTUI starts the engine as a program of its own and talks to it in the Go Text Protocol. Captures, ko and scoring come from the engine.",
-        term_link="Supported engines", gal="The board", gal_p="A wooden board you can click, with the game tree beside it when you want it.",
-        cap1="Graphic board, with a score estimate", cap2="Review with the game tree and its variations",
+        term_link="Supported engines", gal="Two boards", gal_p="The engine’s text board, or a wooden board you can click.",
+        cap1="Classic board, with a score estimate", cap2="Graphic board in review, with the game tree",
         why="Why GoTUI?",
         why_items=[("Any GTP engine", "Tested with Pachi, GNU Go, KataGo and Leela Zero."),
                    ("Just a terminal", "One file to download, or Python and one package, Textual."),
@@ -250,8 +250,8 @@ T = {
                ("Verstehen", "Analyse, Zugvorschlag, Gebietsschätzung und ein Hinweis, wenn ein Zug viel gekostet hat.", "features.html", "Analyse und Lernen"),
                ("Zurückblicken", "Partien als SGF speichern, durchsehen und die Züge erraten.", "docs.html#sgf-export", "SGF und Durchsicht")],
         term_h="Die Regeln kennt die Engine", term_p="GoTUI startet die Engine als eigenes Programm und spricht mit ihr im Go Text Protocol. Schlagen, Ko und Zählen kommen von der Engine.",
-        term_link="Unterstützte Engines", gal="Das Brett", gal_p="Ein Holzbrett zum Anklicken, auf Wunsch mit dem Spielbaum daneben.",
-        cap1="Grafisches Brett, mit Punktschätzung", cap2="Durchsicht mit Spielbaum und Varianten",
+        term_link="Unterstützte Engines", gal="Zwei Bretter", gal_p="Das Textbrett der Engine oder ein Holzbrett zum Anklicken.",
+        cap1="Klassisches Brett, mit Punktschätzung", cap2="Grafisches Brett in der Durchsicht, mit Spielbaum",
         why="Warum GoTUI?",
         why_items=[("Jede GTP-Engine", "Getestet mit Pachi, GNU Go, KataGo und Leela Zero."),
                    ("Nur ein Terminal", "Eine Datei zum Herunterladen, oder Python und ein Paket, Textual."),
@@ -342,7 +342,7 @@ gotui --engine gnugo \\
 gotui --engine katago \\
     --engine-args "gtp -model MODEL.bin.gz -config gtp.cfg"</pre></div></section>
 <section class="band"><h2>{t["gal"]}</h2><p class="lead">{t["gal_p"]}</p><div class="pics">
-<figure><img src="{img}graphic.png" width="2282" height="1529" alt="{t["cap1"]}" loading="lazy"><figcaption>{t["cap1"]}</figcaption></figure>
+<figure><img src="{img}classic.png" width="2282" height="1529" alt="{t["cap1"]}" loading="lazy"><figcaption>{t["cap1"]}</figcaption></figure>
 <figure><img src="{img}tree.png" width="2330" height="1562" alt="{t["cap2"]}" loading="lazy"><figcaption>{t["cap2"]}</figcaption></figure></div></section>
 <section class="band dark"><h2>{t["why"]}</h2><div class="cards">{marked(t["why_items"])}</div><p style="margin-top:36px"><a href="features.html">{t["all"]}</a></p></section>
 <section class="band"><h2>{t["news"]}</h2><ul class="news">{news_items(lang)}</ul></section>
@@ -412,7 +412,7 @@ out.mkdir(parents=True, exist_ok=True)
 for lang in ("en", "de"):
     pages(lang)
 (out / "img").mkdir(exist_ok=True)
-for name in ("graphic.png", "tree.png", "brett.png", "tatami.jpg", "wood.jpg"):
+for name in ("graphic.png", "classic.png", "tree.png", "brett.png", "tatami.jpg", "wood.jpg"):
     shutil.copyfile(assets / name, out / "img" / name)
 shutil.copyfile(Path(__file__).with_name("style.css"), out / "style.css")
 (out / "favicon.svg").write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">{LOGO}</svg>\n')
