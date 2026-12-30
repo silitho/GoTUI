@@ -548,6 +548,14 @@ class GoTUI(
         padding: 0 1;
         background: $background;
     }
+    /* Headings, bullets and rule of the help in the line color, not blue. */
+    #help-markdown MarkdownH1, #help-markdown MarkdownH2,
+    #help-markdown MarkdownH3, #help-markdown MarkdownBullet {
+        color: $frame;
+    }
+    #help-markdown MarkdownHorizontalRule {
+        border-bottom: solid $frame 50%;
+    }
     /* Scrollbars in the color of the frame around them, faded; full while
        the mouse is on them. */
     #board, #tree, #tree-inline, #log, #info-box {

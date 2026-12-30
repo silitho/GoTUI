@@ -8,6 +8,7 @@ All notable changes to this project are documented here. Versioning follows
 ### Changed
 - Frames, lines and title bar are light green (`#c8cea5`) instead of blue.
   `--line-color` / `"line_color"` still picks another color.
+- Headings, bullets and rule in the help panel have this color too.
 
 ### Fixed
 - The help panel's frame and scrollbar stay orange when clicked or under the

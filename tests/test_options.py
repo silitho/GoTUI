@@ -117,6 +117,11 @@ class LineColorTest(AppTestCase):
             help_panel.focus()
             await pilot.pause()
             self.assertEqual(help_panel.styles.border_top[1], orange)
+            for name in ("MarkdownH2", "MarkdownBullet"):
+                self.assertEqual(
+                    gotui.query(f"#help-markdown {name}").first().styles.color,
+                    Color.parse("#c8cea5"),
+                )
             self.assertEqual(help_panel.styles.scrollbar_color_hover, orange)
             self.assertEqual(help_panel.styles.scrollbar_color_active, orange)
 
