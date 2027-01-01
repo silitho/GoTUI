@@ -251,6 +251,7 @@ reach that address can play, so keep it to your own network.
 - `playfrom` → in [review mode](#review-mode): drop the moves after the one shown and play on from there; the whole old game is first saved to `game_<time>_playfrom.sgf`
 - `numbers` [n|off] → number the last n moves on the board (default 5; `--move-numbers`); uses the graphic board
 - `comment` [text|-] → show, write or delete the comment of the last move, or of the move shown in review
+- `info` [field text|-] → show the game's info or change one field (`black`, `blackrank`, `white`, `whiterank`, `event`, `date`, `name`, `result`), e.g. `info event "Club night"`; `-` clears it. Ranks, name, event and date appear in the box above the log and are saved to SGF
 - `setup` b|w|- <points> → set up stones before the first move (see [Setting up a position](#setting-up-a-position))
 - a coordinate or `pass` in review mode → try that move as a new variation
 - `promote` / `delete` → in review mode: make the shown line the game / delete the shown move

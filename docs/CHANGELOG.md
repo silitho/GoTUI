@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.62.0] - 2027-01-01
+
+### Added
+- `info` lists the game's info (players, ranks, event, date, name, result),
+  `info <field> <text|->` changes or clears it; it is saved to SGF.
+- Ranks beside the players and the game's name, event and date in the box
+  above the log.
+
 ## [1.61.0] - 2027-01-01
 
 ### Added

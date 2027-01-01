@@ -25,6 +25,7 @@ its own (see the README for why).
 - **score** (so) - estimated score right now (GNU Go, KataGo)
 - **playfrom** (pf) - in review mode: drop the later moves and play on from there (the old game is saved first)
 - **comment** (cm) *[text|-]* - show, write or delete the comment of the last move (or the one shown in review)
+- **info** *[field text|-]* - show the game's info or change it, e.g. `info event "Club night"`; fields: black, blackrank, white, whiterank, event, date, name, result
 - **setup** (su) *b|w|- <points>* - set up black or white stones, or remove them, before the first move; **setup to** *b|w* says who starts, **setup clear** empties the board
 - a **coordinate** or **pass** in review mode adds that move as a new variation
 - **promote** (pr) - in review: make the shown line the game; the old one stays as a variation

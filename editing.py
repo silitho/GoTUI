@@ -1,10 +1,19 @@
-"""Finding things in a reviewed game and setting up positions; part of the
-app class."""
+"""Finding things in a reviewed game, setting up positions and the game's
+info; part of the app class."""
 from __future__ import annotations
 
 from rich.markup import escape
 
+import sgf_tree
 from scoring import name, point, region, replay
+
+#: What 'info' shows and changes, and the SGF property behind each field.
+INFO_FIELDS = {
+    "black": "PB", "blackrank": "BR", "white": "PW", "whiterank": "WR",
+    "event": "EV", "date": "DT", "name": "GN", "result": "RE",
+}
+#: The fields under which the SGF property names work too.
+_INFO_ALIASES = {prop.lower(): field for field, prop in INFO_FIELDS.items()}
 
 
 class SgfCommands:
@@ -68,6 +77,72 @@ class SgfCommands:
                 return
         name = "branch" if what == "fork" else "comment"
         self.log_line(f"[yellow]No later {name} on this line.[/yellow]")
+
+    # -- game info ------------------------------------------------------------
+
+    def info_value(self, prop: str) -> str:
+        """The game's value of an SGF property, "" if it has none."""
+        if prop in self.game_players:
+            return self.game_players[prop]
+        if prop == "RE":
+            if self.game_result:
+                return self.game_result
+            if self.loaded_result and self.loaded_result[0] == self.move_history:
+                return self.loaded_result[1]
+            return ""
+        root = self.sgf_root.props if self.sgf_root is not None else {}
+        return root.get(prop, [""])[0].strip()
+
+    def info_command(self, words: list[str]) -> None:
+        """'info': list the game's info; 'info <field> <text|->' changes one."""
+        if self.guess is not None:
+            self.log_line("[yellow]Not while guessing - 'exitreview' first.[/yellow]")
+            return
+        if not words:
+            self.log_line(f"[bold {self.line_hex}]Game info[/]")
+            for field, prop in INFO_FIELDS.items():
+                self.log_line(f"  [dim]{field:<11}[/dim]{escape(self.info_value(prop)) or '[dim]-[/dim]'}")
+            self.log_line('Change with [bold]info <field> "..."[/bold]')
+            return
+        field = words[0].lower()
+        field = _INFO_ALIASES.get(field, field)
+        if field not in INFO_FIELDS:
+            self.log_line(f"[yellow]Usage: info <field> <text|->, fields: {', '.join(INFO_FIELDS)}.[/yellow]")
+            return
+        prop = INFO_FIELDS[field]
+        if len(words) == 1:
+            self.log_line(f"{field}: {escape(self.info_value(prop)) or '-'}")
+            return
+        value = words[1].strip()
+        if len(value) > 1 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1].strip()
+        if value == "-":
+            value = ""
+        self._set_info(prop, value)
+        what = f"{field} set to [bold]{escape(value)}[/bold]" if value else f"{field} cleared"
+        self.log_line(f"[green]{what[0].upper()}{what[1:]}.[/green]")
+
+    def _set_info(self, prop: str, value: str) -> None:
+        if prop in self.game_players:
+            self.game_players[prop] = value
+        elif prop == "RE":
+            if self.game_result:
+                self.game_result = value or None
+            self.loaded_result = (list(self.move_history), value) if value else None
+        if self.sgf_root is None:
+            self.sgf_root = sgf_tree.Node()
+        # Into what the game keeps, and into the reviewed copy of it, which
+        # replaces that on the next edit of a variation. An old value from a
+        # loaded file must not come back either.
+        roots = [self.sgf_root] + ([self.review_path[0]] if self.review_mode else [])
+        for root in roots:
+            if value:
+                root.props[prop] = [value]
+            else:
+                root.props.pop(prop, None)
+        self._ui(self._draw_panels)
+        if self.autosave:
+            self._autosave_game()
 
     # -- variations -----------------------------------------------------------
 

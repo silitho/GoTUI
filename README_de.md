@@ -255,6 +255,7 @@ Klick. Die Bildschirmtastatur kommt, wenn du die Eingabezeile antippst. Wer die 
 - `comment` [Text|-] → Kommentar des letzten Zugs (oder des in der Durchsicht gezeigten) anzeigen, schreiben oder löschen
 - `setup` b|w|- <Punkte> → Steine vor dem ersten Zug aufbauen (siehe [Stellung aufbauen](#stellung-aufbauen))
 - eine Koordinate oder `pass` im Durchsicht-Modus → den Zug als neue Variante probieren
+- `info` [Feld Text|-] → zeigt die Partie-Infos oder ändert ein Feld (`black`, `blackrank`, `white`, `whiterank`, `event`, `date`, `name`, `result`), z. B. `info event "Vereinsabend"`; `-` löscht es. Ränge, Name, Ereignis und Datum stehen im Kasten über dem Log und werden im SGF gespeichert
 - `promote` / `delete` → im Durchsicht-Modus: gezeigte Zugfolge zur Partie machen / gezeigten Zug löschen
 - `var` / `v` <n> → im Durchsicht-Modus: Variante n folgen (siehe [SGF-Varianten, Kommentare und Raten](#sgf-varianten-kommentare-und-raten))
 - `tree` → den Spielbaum links vom Verlauf öffnen oder schließen (siehe [Spielbaum](#spielbaum))

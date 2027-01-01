@@ -232,7 +232,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.61.0"
+__version__ = "1.62.0"
 
 #: Frames, lines and title bar, unless `line_color` names another color.
 DEFAULT_LINE_COLOR = "#c8cea5"
@@ -902,11 +902,16 @@ class GoTUI(
 
     # -- layout -------------------------------------------------------
 
+    @property
+    def line_hex(self) -> str:
+        """`line_color` as markup takes it."""
+        return Color.parse(self.line_color or DEFAULT_LINE_COLOR).hex
+
     def get_css_variables(self) -> dict[str, str]:
         """The theme's variables plus the ones behind `line_color`: every
         frame and line but the help panel's, and the title bar."""
         variables = super().get_css_variables()
-        color = Color.parse(self.line_color or DEFAULT_LINE_COLOR)
+        color = Color.parse(self.line_hex)
         frame = focus = color.hex
         # White would be unreadable on a light color.
         text = "#000000" if color.brightness > 0.6 else "#ffffff"
@@ -4174,8 +4179,8 @@ class GoTUI(
         if self.review_mode and low not in (
             "back", "b", "forward", "f", "bb", "ff", "first", "last", "find", "fd", "nextfork", "nf", "nextcomment", "nc", "promote", "pr", "delete", "del", "exitreview", "er", "endreview", "review",
             "rv", "help", "h", "clear", "cls", "c", "graph", "gr", *self.GRAPH_COMMANDS, *self.LIVE_COMMANDS, "heat", "tree", "tr", "playfrom", "pf", "numbers", "mn", "comment", "cm",
-            "nextmistake", "nm", "prevmistake", "pm", "stats", "st",
-        ) and not (self.guess is None and (low in ("p", "pass") or COORD_RE.match(text))) and not low.startswith(("back ", "b ", "forward ", "f ", "review ", "rv ", "numbers ", "mn ", "comment ", "cm ", "var ", "v ", "find ", "fd ", "set ", "stats ", "st ")):
+            "nextmistake", "nm", "prevmistake", "pm", "stats", "st", "info",
+        ) and not (self.guess is None and (low in ("p", "pass") or COORD_RE.match(text))) and not low.startswith(("back ", "b ", "forward ", "f ", "review ", "rv ", "numbers ", "mn ", "comment ", "cm ", "var ", "v ", "find ", "fd ", "set ", "stats ", "st ", "info ")):
             self.log_line(
                 "[yellow]You're in review mode - use 'exitreview' first to "
                 "play, pass, or otherwise touch the live game.[/yellow]"
@@ -4239,6 +4244,9 @@ class GoTUI(
             return
         if low in ("su", "setup") or low.startswith(("su ", "setup ")):
             self.setup_command(low.split()[1:])
+            return
+        if low == "info" or low.startswith("info "):
+            self.info_command(text.split(maxsplit=2)[1:])
             return
         if low.startswith(("v ", "var ")):
             self.choose_variation(text.split(maxsplit=1)[1].strip())

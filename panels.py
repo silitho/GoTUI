@@ -200,19 +200,29 @@ class GamePanels:
         setup = self.review_setup[3] if self.review_mode else self.setup_stones
         _, prisoners = replay(size, handicap, setup + moves)
         names = {color: self._player_name(color) for color in ("B", "W")}
+        ranks = {color: self.game_players.get(color + "R", "")[:8] for color in ("B", "W")}
+        rank_room = max(len(rank) for rank in ranks.values())
+        rank_room += 1 if rank_room else 0
+        room = width - 9 - rank_room  # "● Black  " is nine columns
         for color, name in names.items():
-            if len(name) > width - 9:  # "● Black  " is nine columns
-                names[color] = name[:max(1, width - 10)] + "…"
+            if len(name) > room:
+                names[color] = name[:max(1, room - 1)] + "…"
         widest = max(len(name) for name in names.values())
         #: the capture counts beside the names, or each on a line of its own
-        beside = 9 + widest + 2 + len("captured 000") <= width
+        beside = 9 + widest + rank_room + 2 + len("captured 000") <= width
         tags = self._player_tags(len(handicap), moves)
         lines = []
         for color, stone in (("B", "●"), ("W", "○")):
             line = f"{stone} {self._color_name(color)}  [bold]{escape(names[color])}[/bold]"
             taken = f"[dim]captured {prisoners[color]}[/dim]"
+            pad = " " * (widest - len(names[color]))
+            if ranks[color]:
+                line += f"{pad} [{self.line_hex}]{escape(ranks[color])}[/]"
+                pad = " " * (rank_room - 1 - len(ranks[color]))
+            elif rank_room:
+                pad += " " * rank_room
             if beside:
-                lines.append(f"{line}{' ' * (widest - len(names[color]))}  {taken}")
+                lines.append(f"{line}{pad}  {taken}")
             else:
                 lines += [line, f"  {taken}"]
             if color in tags:  # behind the captures, or below where too narrow
@@ -221,7 +231,13 @@ class GamePanels:
                     lines[-1] += f"  {tags[color]}"
                 else:
                     lines.append(f"  {tags[color]}")
-        lines += ["", f"{size}×{size} · komi {komi}", self._clock_text()]
+        # Name, event and date of the game, if it has them; not while
+        # guessing, which shows another game than they belong to.
+        about = [] if self.guess is not None else [
+            escape(" ".join(value.split()))
+            for value in map(self.info_value, ("GN", "EV", "DT")) if value
+        ]
+        lines += ["", *about, f"{size}×{size} · komi {komi}", self._clock_text()]
         lines += [""] + self._settings_lines(len(handicap))
         more: list[str] = []
         if self._analysis_left_text and graph_in_box:
