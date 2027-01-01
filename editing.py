@@ -5,6 +5,7 @@ from __future__ import annotations
 from rich.markup import escape
 
 import sgf_tree
+import tree_view
 from scoring import name, point, region, replay
 
 #: What 'info' shows and changes, and the SGF property behind each field.
@@ -77,6 +78,72 @@ class SgfCommands:
                 return
         name = "branch" if what == "fork" else "comment"
         self.log_line(f"[yellow]No later {name} on this line.[/yellow]")
+
+    # -- marks ----------------------------------------------------------------
+
+    MARK_USAGE = "Usage: mark good|bad|hotspot, 'mark -' removes the marks."
+    _MARK_PROPS = {"good": "TE", "bad": "BM", "hotspot": "HO"}
+
+    def mark_command(self, word: str | None) -> None:
+        """'mark': show, set or ('-') remove the marks of the last move, or
+        of the move shown in review mode."""
+        if word is not None and word != "-" and word not in self._MARK_PROPS:
+            self.log_line(f"[yellow]{self.MARK_USAGE}[/yellow]")
+            return
+        if self.review_mode:
+            moves = self._review_moves()[: self.review_ply]
+            node = self.review_path[self.review_ply]
+            size = self.review_setup[0]
+        else:
+            moves = list(self.move_history)
+            node = self._game_tree()[1][-1]
+            size = self.board_size
+        if not moves:
+            self.log_line("[yellow]There is no move to mark here.[/yellow]")
+            return
+        color, coord = moves[-1]
+        move = f"Move {len(moves)}: {self._color_name(color)} {coord}"
+        if word is None:
+            found = self._mark_text(node)
+            self.log_line(f"{move} - {found}" if found else f"[dim]No mark here. {self.MARK_USAGE}[/dim]")
+            return
+        kept = self._kept_node(moves, size)
+        for each in (node, kept):
+            # A good move can't be a bad one too; a hotspot goes with either.
+            gone = sgf_tree.JUDGEMENTS if word in ("good", "bad", "-") else ()
+            for prop in gone + (("HO",) if word == "-" else ()):
+                each.props.pop(prop, None)
+            if word != "-":
+                each.props[self._MARK_PROPS[word]] = ["1"]
+        if word != "hotspot":
+            self._judged.add(tuple(moves))  # the analysis leaves it alone now
+        self._ui(self._draw_panels)
+        if word == "-":
+            self.log_line(f"[dim]{move}: marks removed.[/dim]")
+        else:
+            prop = self._MARK_PROPS[word]
+            sign, what, style = next(m[1:] for m in tree_view.MARKS if m[0] == prop)
+            self.log_line(f"{move} marked [{style}]{sign} {what}[/].")
+        if self.autosave and not self.review_mode:
+            self._autosave_game()
+
+    @staticmethod
+    def _mark_text(node: "sgf_tree.Node") -> str:
+        return ", ".join(f"[{style}]{sign} {what}[/]" for sign, what, style in tree_view.marks(node))
+
+    def jump_to_mark(self, step: int) -> None:
+        """'nextmark'/'prevmark': the next (step 1) or previous (-1) marked
+        move of the shown line."""
+        if not self._in_review():
+            return
+        ply = self.review_ply + step
+        while 0 < ply < len(self.review_path):
+            if tree_view.marks(self.review_path[ply]):
+                self._review_goto(ply)
+                return
+            ply += step
+        where = "later" if step > 0 else "earlier"
+        self.log_line(f"[yellow]No {where} marked move on this line.[/yellow]")
 
     # -- game info ------------------------------------------------------------
 

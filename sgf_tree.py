@@ -13,6 +13,10 @@ _TOKEN_RE = re.compile(r"\s*(?:([();])|([A-Za-z]+)((?:\s*\[(?:\\.|[^\]\\])*\])+)
 _VALUE_RE = re.compile(r"\[((?:\\.|[^\]\\])*)\]", re.DOTALL)
 
 
+#: SGF's judgements of a move (good, bad, doubtful, interesting): one at most.
+JUDGEMENTS = ("TE", "BM", "DO", "IT")
+
+
 class Node:
     def __init__(self, props: dict[str, list[str]] | None = None):
         self.props: dict[str, list[str]] = props if props is not None else {}

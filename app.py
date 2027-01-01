@@ -27,7 +27,9 @@ Controls:
     "tournament" <n> - games between the two engines (spectator mode)
     "stats" [apply] - results against the engine and a suggestion for the next game
     "dead" [points|none|off] - count with the dead stones you mark
-    "nextmistake" / "prevmistake" - in review: jump between marked moves
+    "nextmistake" / "prevmistake" - in review: jump between the analysis' findings
+    "mark" good|bad|hotspot|- - judge the last (or reviewed) move
+    "nextmark" / "prevmark" - in review: jump between marked moves
     "numbers" [n|off] - number the last n moves on the board
     "hint" - name a good move without playing it
     "score" - estimated score right now (GNU Go, KataGo)
@@ -64,7 +66,7 @@ Controls:
     "quit" / "q" / Ctrl+C - exit
 
 Shorthands (type + Enter, same as the full word): g p u a n c q h b f, and
-ap br aa gr lg te ht so pf mn cm v bb ff fd nf nc su pr del gu cp to dd nm pm st ex im as rv er sc.
+ap br aa gr lg te ht so pf mn cm v bb ff fd nf nc su pr del gu cp to dd nm pm mk nk pk st ex im as rv er sc.
 See the in-app help panel ('h') for the full reference.
 
 After every human move the engine is automatically asked for its reply
@@ -232,7 +234,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.62.0"
+__version__ = "1.63.0"
 
 #: Frames, lines and title bar, unless `line_color` names another color.
 DEFAULT_LINE_COLOR = "#c8cea5"
@@ -840,6 +842,9 @@ class GoTUI(
         #: _run_auto_analysis() when auto_analyze is on. Used as SGF C[]
         #: comments on export.
         self.move_analysis: list[str | None] = []
+        #: Moves (as a tuple up to and including it) the person marked or
+        #: unmarked: the analysis doesn't put its "?" on those again.
+        self._judged: set[tuple] = set()
         #: Parallel to move_history/move_analysis - move_winrates[i] is
         #: either None or (color, winrate_pct, score_lead), where `color` is whichever
         #: side the winrate was computed FOR (self.side_to_move at the
@@ -1515,6 +1520,7 @@ class GoTUI(
         self.move_history = []
         self.move_analysis = []
         self.move_winrates = []
+        self._judged = set()
         self.game_result = None
         self.loaded_result = None
         self.scoring = None
@@ -1761,6 +1767,7 @@ class GoTUI(
         saved_history = list(self.move_history) if preserve_game else []
         saved_analysis = list(self.move_analysis) if preserve_game else []
         saved_winrates = list(self.move_winrates) if preserve_game else []
+        saved_judged = set(self._judged) if preserve_game else set()
         saved_handicap = list(self.handicap_stones)
         saved_setup = (list(self.setup_stones), self.first_to_move) if preserve_game else ([], "")
         keep = bool(saved_history or saved_setup[0])
@@ -1829,6 +1836,7 @@ class GoTUI(
                 self.move_history = saved_history
                 self.move_analysis = saved_analysis
                 self.move_winrates = saved_winrates
+                self._judged = saved_judged
                 self.side_to_move = "W" if saved_history[-1][0] == "B" else "B"
                 self.pass_streak = saved_passes
                 self.game_id, self._engine_played_for_human = saved_id, saved_engine_played
@@ -2603,6 +2611,8 @@ class GoTUI(
             analysis = self.move_analysis[i] if i < len(self.move_analysis) else None
             if analysis and analysis not in node.comment:
                 node.comment = "\n".join(filter(None, [node.comment, analysis]))
+            if self._found_bad(i, node, analysis):
+                node.props["BM"] = ["1"]
             path.append(node)
         return root, path
 
@@ -2617,13 +2627,37 @@ class GoTUI(
             point = self._coord_to_sgf(coord)
             children = node.children if node is not None else []
             node = next((child for child in children if child.move == (color, point)), None)
-            choices = [node or sgf_tree.Node({color: [point]})]
-            choices += [child for child in children if child is not node]
+            shown = node or sgf_tree.Node({color: [point]})
             analysis = self.move_analysis[i] if i < len(self.move_analysis) else None
+            if self._found_bad(i, shown, analysis):
+                shown = sgf_tree.Node({**shown.props, "BM": ["1"]})
+            choices = [shown]
+            choices += [child for child in children if child is not node]
             steps.append((choices, 0, bool(analysis)))
         if node is not None:
             steps += tree_view.steps_along(node.main_line())
         return steps, len(self.move_history)
+
+    def _found_bad(self, index: int, node: "sgf_tree.Node", analysis: str | None) -> bool:
+        """Whether the analysis makes move `index` of the game a "?": a
+        mistake or blunder that nobody has judged otherwise."""
+        found = _MARKED_RE.search(analysis or "")
+        return (
+            bool(found) and found.group(1) != "Inaccuracy"
+            and not any(prop in node.props for prop in sgf_tree.JUDGEMENTS)
+            and tuple(self.move_history[: index + 1]) not in self._judged
+        )
+
+    def _kept_node(self, moves: list[tuple[str, str]], size: int) -> "sgf_tree.Node":
+        """The node of the tree the game keeps that `moves` lead to, added
+        if it isn't there yet."""
+        if self.sgf_root is None:
+            self.sgf_root = sgf_tree.Node()
+        node = self.sgf_root
+        for color, coord in moves:
+            point = "" if coord == "pass" else self._coord_to_sgf(coord, size)
+            node = node.child(color, point)
+        return node
 
     def _generate_sgf(self) -> str:
         """The SGF text of the game played so far, variations included."""
@@ -2800,6 +2834,8 @@ class GoTUI(
             self.log_line(f"[dim]Last move: {self._color_name(last_color)} {last_coord}[/dim]")
         node = self.review_path[ply]
         self._log_comment(node)
+        if tree_view.marks(node):
+            self.log_line(f"Mark: {self._mark_text(node)}")
         if len(node.children) > 1:
             following = self.review_path[ply + 1] if ply < total else None
             names = []
@@ -2860,14 +2896,8 @@ class GoTUI(
         node.comment = "" if text == "-" else text
         self._ui(self._draw_panels)
         # Write it into what the game keeps, too.
-        if self.sgf_root is None:
-            self.sgf_root = sgf_tree.Node()
-        kept = self.sgf_root
         size = self.review_setup[0] if self.review_mode else self.board_size
-        for color, coord in moves:
-            point = "" if coord == "pass" else self._coord_to_sgf(coord, size)
-            kept = kept.child(color, point)
-        kept.comment = node.comment
+        self._kept_node(moves, size).comment = node.comment
         self.log_line("[dim]Comment deleted.[/dim]" if text == "-" else "[dim]Comment saved with this move.[/dim]")
         if self.autosave and not self.review_mode:
             self._autosave_game()
@@ -4180,7 +4210,8 @@ class GoTUI(
             "back", "b", "forward", "f", "bb", "ff", "first", "last", "find", "fd", "nextfork", "nf", "nextcomment", "nc", "promote", "pr", "delete", "del", "exitreview", "er", "endreview", "review",
             "rv", "help", "h", "clear", "cls", "c", "graph", "gr", *self.GRAPH_COMMANDS, *self.LIVE_COMMANDS, "heat", "tree", "tr", "playfrom", "pf", "numbers", "mn", "comment", "cm",
             "nextmistake", "nm", "prevmistake", "pm", "stats", "st", "info",
-        ) and not (self.guess is None and (low in ("p", "pass") or COORD_RE.match(text))) and not low.startswith(("back ", "b ", "forward ", "f ", "review ", "rv ", "numbers ", "mn ", "comment ", "cm ", "var ", "v ", "find ", "fd ", "set ", "stats ", "st ", "info ")):
+            "mark", "mk", "nextmark", "nk", "prevmark", "pk",
+        ) and not (self.guess is None and (low in ("p", "pass") or COORD_RE.match(text))) and not low.startswith(("back ", "b ", "forward ", "f ", "review ", "rv ", "numbers ", "mn ", "comment ", "cm ", "var ", "v ", "find ", "fd ", "set ", "stats ", "st ", "info ", "mark ", "mk ")):
             self.log_line(
                 "[yellow]You're in review mode - use 'exitreview' first to "
                 "play, pass, or otherwise touch the live game.[/yellow]"
@@ -4230,6 +4261,13 @@ class GoTUI(
             return
         if low in ("nm", "nextmistake", "pm", "prevmistake"):
             self.jump_to_mistake(1 if low in ("nm", "nextmistake") else -1)
+            return
+        if low in ("nk", "nextmark", "pk", "prevmark"):
+            self.jump_to_mark(1 if low in ("nk", "nextmark") else -1)
+            return
+        if low in ("mk", "mark") or low.startswith(("mk ", "mark ")):
+            parts = low.split(maxsplit=1)
+            self.mark_command(parts[1].strip() if len(parts) > 1 else None)
             return
         if low in ("cm", "comment") or low.startswith(("cm ", "comment ")):
             parts = text.split(maxsplit=1)
@@ -4574,7 +4612,9 @@ In-app commands (type into the input field + Enter):
   tournament <n> (to)  n games between the two engines, colors alternating; 'break' stops
   stats [apply] (st)  results against the engine, suggested handicap and komi
   dead [points|none|off] (dd)  count with the dead stones you mark (groups toggle)
-  nextmistake (nm), prevmistake (pm)  in review: jump to the next/previous marked move
+  nextmistake (nm), prevmistake (pm)  in review: jump to the next/previous move the analysis faulted
+  mark good|bad|hotspot|- (mk)  mark the last (or reviewed) move: ! ? ★ in the tree
+  nextmark (nk), prevmark (pk)  in review: jump to the next/previous marked move
   numbers [n|off] (mn)  number the last n moves on the board (default 5)
   territory (te)    toggle the estimated territory on the board (KataGo)
   autoanalyze (aa)  toggle silent analysis after every move, saved as SGF comments; flags costly moves (Blunder/Mistake/Inaccuracy); needs KataGo or Leela Zero
@@ -4602,7 +4642,7 @@ In-app commands (type into the input field + Enter):
   help  (h)         toggle the help panel
   quit  (q)         exit (Ctrl+C always works too, even if the engine hangs)
 
-Shorthands (g p u a n c q h b f, ap br aa gr lg te ht so pf mn cm v bb ff fd nf nc su pr del gu cp to dd nm pm st ex im as rv er sc) type
+Shorthands (g p u a n c q h b f, ap br aa gr lg te ht so pf mn cm v bb ff fd nf nc su pr del gu cp to dd nm pm mk nk pk st ex im as rv er sc) type
 visibly like any other text; whether it counts as a shorthand or as the start
 of a coordinate/word is decided once you press Enter and the app can see the
 whole input - see the in-app help panel ('h') for more detail.

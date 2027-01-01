@@ -88,6 +88,9 @@ class Reviewer:
                 line = f"{self.commands[0]}: {move} winrate {winrate:.1f}% visits {visits}{extra}{note}"
                 kept = _OLD_LINE_RE.sub("", node.comment).strip()
                 node.comment = "\n".join(filter(None, [kept, line]))
+                judged = any(prop in node.props for prop in sgf_tree.JUDGEMENTS)
+                if note.startswith((" [Mistake", " [Blunder")) and not judged:
+                    node.props["BM"] = ["1"]
             before = found[2] if found else None
             progress(number, len(nodes))
         return len(nodes)

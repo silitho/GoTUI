@@ -14,6 +14,18 @@ import sgf_tree
 #: Behind a move that has a comment.
 COMMENT = "✎"
 
+#: The marks of a move: SGF property, sign, what it says, style.
+MARKS = (
+    ("TE", "!", "good move", "bold green"),
+    ("BM", "?", "bad move", "bold red"),
+    ("HO", "★", "hotspot", "bold yellow"),
+)
+
+
+def marks(node: "sgf_tree.Node") -> list[tuple[str, str, str]]:
+    """The marks of a move as (sign, meaning, style)."""
+    return [(sign, what, style) for prop, sign, what, style in MARKS if prop in node.props]
+
 
 #: One move of the line shown: the moves that could be played there, which of
 #: them the line follows, and whether there is a note on it from elsewhere.
@@ -52,6 +64,11 @@ def render(steps: Sequence[Step], ply: int, coord: Callable[[str], str]) -> tupl
             line.append(f"{number:>{pad}} {'●' if color == 'B' else '○'} {coord(point)}")
             if node.comment or (noted and i == chosen):
                 line.append(f" {COMMENT}")
+            found_marks = marks(node)
+            if found_marks:
+                line.append(" ")
+                for sign, _, style in found_marks:
+                    line.append(sign, style)
             if number == ply and i == chosen:
                 found = len(lines)
                 line.stylize("reverse")

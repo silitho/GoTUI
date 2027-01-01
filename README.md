@@ -261,7 +261,9 @@ reach that address can play, so keep it to your own network.
 - `compare` [auto] → both engines analyze the same position (see [Comparing two engines and tournaments](#comparing-two-engines-and-tournaments))
 - `tournament` <n> → n games between the two engines
 - `dead` [points|none|off] → count with the dead stones you mark (see [Counting with dead stones](#counting-with-dead-stones))
-- `nextmistake` / `prevmistake` → in review mode, jump to the next or previous move marked as inaccuracy, mistake or blunder
+- `nextmistake` / `prevmistake` → in review mode, jump to the next or previous move the analysis found to be an inaccuracy, mistake or blunder
+- `mark` good|bad|hotspot|- → mark the last (or reviewed) move (see [Marking moves](#marking-moves))
+- `nextmark` / `prevmark` → in review mode, jump to the next or previous marked move
 - `stats` [apply] → results against the engine and suggested handicap and komi (see [Statistics](#statistics))
 - `territory` → toggle the estimated territory on the board (KataGo; see [Territory estimate](#territory-estimate))
 - `autoanalyze` → toggle silent per-move analysis saved as SGF comments (see [Automatic per-move analysis](#automatic-per-move-analysis))
@@ -314,6 +316,7 @@ Shorthands, each followed by `Enter`, exactly like the full word:
 | `nm` | `nextmistake` | `pm` | `prevmistake` |
 | `st` | `stats` | `tr` | `tree` |
 | `fd` | `find` | `nf` / `nc` | `nextfork` / `nextcomment` |
+| `mk` | `mark` | `nk` / `pk` | `nextmark` / `prevmark` |
 | `su` | `setup` | `pr` / `del` | `promote` / `delete` |
 | `v` | `var` | `bb` / `ff` | start / end in review |
 
@@ -1152,6 +1155,16 @@ letters A to E, matching the list in the log; they disappear with the next move.
 With `autoanalyze` on, if your move is a blunder GoTUI offers, after the
 engine's reply, to take it back with `undo`. In review mode `nextmistake` (`nm`)
 and `prevmistake` (`pm`) jump between the marked moves.
+
+## Marking moves
+
+`mark good`, `mark bad` and `mark hotspot` judge the last move, or the one
+shown in review. The game tree shows `!`, `?` or `★` behind it, and the SGF
+file keeps them as `TE`, `BM` and `HO`, which other editors read too. A move
+is good or bad, and can be a hotspot as well; `mark -` removes the marks,
+`mark` alone shows them. In review mode `nextmark` (`nk`) and `prevmark`
+(`pk`) jump between marked moves. With `autoanalyze` on (and in
+`--batch-review`) mistakes and blunders get the `?` by themselves.
 
 ## Statistics
 

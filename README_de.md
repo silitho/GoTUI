@@ -263,7 +263,9 @@ Klick. Die Bildschirmtastatur kommt, wenn du die Eingabezeile antippst. Wer die 
 - `compare` [auto] → beide Engines analysieren dieselbe Stellung (siehe [Engines vergleichen und Turniere](#engines-vergleichen-und-turniere))
 - `tournament` <n> → n Partien zwischen den beiden Engines
 - `dead` [Punkte|none|off] → mit selbst markierten toten Steinen zählen (siehe [Zählen mit toten Steinen](#zählen-mit-toten-steinen))
-- `nextmistake` / `prevmistake` → im Review zum nächsten oder vorigen Zug springen, der als Inaccuracy, Mistake oder Blunder markiert ist
+- `nextmistake` / `prevmistake` → im Review zum nächsten oder vorigen Zug springen, den die Analyse als Inaccuracy, Mistake oder Blunder bewertet hat
+- `mark` good|bad|hotspot|- → den letzten (oder gezeigten) Zug als gut `!`, schlecht `?` oder Schlüsselstelle `★` markieren (SGF `TE`, `BM`, `HO`), `-` entfernt; bei `autoanalyze` und `--batch-review` bekommen Fehler und Patzer das `?` von selbst
+- `nextmark` / `prevmark` → im Review zum nächsten oder vorigen markierten Zug springen
 - `stats` [apply] → Ergebnisse gegen die Engine und Vorschlag für Vorgabe und Komi (siehe [Partiestatistik](#partiestatistik))
 - `territory` → geschätztes Gebiet auf dem Brett ein-/ausschalten (KataGo; siehe [Gebietsanzeige](#gebietsanzeige))
 - `autoanalyze` → stille Zuganalyse als SGF-Kommentare ein-/ausschalten (siehe [Automatische Zuganalyse](#automatische-zuganalyse))
@@ -317,6 +319,7 @@ Kommando:
 | `nm` | `nextmistake` | `pm` | `prevmistake` |
 | `st` | `stats` | `tr` | `tree` |
 | `fd` | `find` | `nf` / `nc` | `nextfork` / `nextcomment` |
+| `mk` | `mark` | `nk` / `pk` | `nextmark` / `prevmark` |
 | `su` | `setup` | `pr` / `del` | `promote` / `delete` |
 | `v` | `var` | `bb` / `ff` | Anfang / Ende in der Durchsicht |
 
