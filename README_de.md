@@ -254,6 +254,8 @@ Klick. Die Bildschirmtastatur kommt, wenn du die Eingabezeile antippst. Wer die 
 - `numbers` [n|off] → die letzten n Züge auf dem Brett nummerieren (Standard 5; `--move-numbers`); nutzt das grafische Brett
 - `comment` [Text|-] → Kommentar des letzten Zugs (oder des in der Durchsicht gezeigten) anzeigen, schreiben oder löschen
 - `setup` b|w|- <Punkte> → Steine vor dem ersten Zug aufbauen (siehe [Stellung aufbauen](#stellung-aufbauen))
+- eine Koordinate oder `pass` im Durchsicht-Modus → den Zug als neue Variante probieren
+- `promote` / `delete` → im Durchsicht-Modus: gezeigte Zugfolge zur Partie machen / gezeigten Zug löschen
 - `var` / `v` <n> → im Durchsicht-Modus: Variante n folgen (siehe [SGF-Varianten, Kommentare und Raten](#sgf-varianten-kommentare-und-raten))
 - `tree` → den Spielbaum links vom Verlauf öffnen oder schließen (siehe [Spielbaum](#spielbaum))
 - `guess` <Datei> [b|w] → eine Partie nachspielen und jeden nächsten Zug raten
@@ -314,7 +316,7 @@ Kommando:
 | `nm` | `nextmistake` | `pm` | `prevmistake` |
 | `st` | `stats` | `tr` | `tree` |
 | `fd` | `find` | `nf` / `nc` | `nextfork` / `nextcomment` |
-| `su` | `setup` | | |
+| `su` | `setup` | `pr` / `del` | `promote` / `delete` |
 | `v` | `var` | `bb` / `ff` | Anfang / Ende in der Durchsicht |
 
 `resign` und `restart` haben absichtlich keines.
@@ -1146,6 +1148,21 @@ Verlauf und steht darunter, bis du ihn schließt. Beim Raten bleibt er verdeckt.
 Im Durchsicht-Modus zeigt das grafische Brett diese Nummern auch auf den
 Punkten, an denen die Fortsetzungen gespielt werden.
 
+### Varianten bearbeiten
+
+Im Durchsicht-Modus spielst du mit einer Koordinate (oder `pass`) von der
+gezeigten Stellung aus weiter. Ein neuer Zug wird zur Variante; einem schon
+vorhandenen wird einfach gefolgt. Die Farbe wechselt sich ab; besetzte Punkte
+und von der Engine abgelehnte Züge werden zurückgewiesen. `savesgf` speichert
+alle Varianten. Achtung: `b3` ist ein Zug, `b 3` blättert zurück.
+
+- `promote` (`pr`) macht die gezeigte Zugfolge zur Partie und zur Hauptlinie
+  der Datei. Die alte Partie bleibt als Variante erhalten. Wie bei `playfrom`
+  geht es nach `exitreview` am Ende dieser Zugfolge weiter.
+- `delete` (`del`) löscht den gezeigten Zug und alles danach. Züge der
+  laufenden Partie lassen sich nicht löschen; mach eine andere Zugfolge zur
+  Partie oder nimm `playfrom`.
+
 ## Engines vergleichen und Turniere
 
 Beides braucht den Zuschauermodus (`--engine2`).
@@ -1234,7 +1251,7 @@ GoTUI/
 ├── matches.py               compare und tournament
 ├── stats.py                 Partiestatistik
 ├── scoring.py               Zählen mit toten Steinen
-├── editing.py               Suchen und Springen in der Durchsicht
+├── editing.py               Suchen, Stellung aufbauen, Varianten
 ├── panels.py                Infokasten, Winrate-Graph
 ├── drag_scroll.py           Bereiche durch Ziehen scrollen (im Browser)
 ├── serve.py                 GoTUI im Browser, mit Fingerbedienung

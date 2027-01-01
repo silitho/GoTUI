@@ -53,6 +53,8 @@ Controls:
     "find" <point|text> - in review: next move on that point or comment with that text
     "nextfork" / "nextcomment" - in review: jump to the next branch or comment
     "setup" b|w|- <points> - set up stones before the first move
+    a coordinate or "pass" in review - try a move as a new variation
+    "promote" / "delete" - in review: make the shown line the game / delete the shown move
     "exitreview" - leave review mode, back to live play
     "clear" / "cls" - clear the log panel
     "set" <key> <value> - change a setting for the next game (e.g. "set size 19")
@@ -62,7 +64,7 @@ Controls:
     "quit" / "q" / Ctrl+C - exit
 
 Shorthands (type + Enter, same as the full word): g p u a n c q h b f, and
-ap br aa gr lg te ht so pf mn cm v bb ff fd nf nc su gu cp to dd nm pm st ex im as rv er sc.
+ap br aa gr lg te ht so pf mn cm v bb ff fd nf nc su pr del gu cp to dd nm pm st ex im as rv er sc.
 See the in-app help panel ('h') for the full reference.
 
 After every human move the engine is automatically asked for its reply
@@ -230,7 +232,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.60.0"
+__version__ = "1.61.0"
 
 #: Frames, lines and title bar, unless `line_color` names another color.
 DEFAULT_LINE_COLOR = "#c8cea5"
@@ -2729,7 +2731,7 @@ class GoTUI(
             self._review_goto(len(self.review_path) - 1 if ply is None else ply)
             return
         root, path = self._game_tree()
-        if len(path) == 1 and not root.children:
+        if len(path) == 1 and not root.children and not self.setup_stones:
             self.log_line("[yellow]No moves played yet - nothing to review.[/yellow]")
             return
         if not self._start_review_engine():
@@ -3624,12 +3626,6 @@ class GoTUI(
         except Exception as exc:
             self.log_line(f"[bold red]Could not save the old game, nothing changed:[/bold red] {escape(str(exc))}")
             return
-        self._stop_clock_and_deduct()
-        #: moves the old and the new game share
-        common = 0
-        while common < min(ply, len(self.move_history)) and kept[common] == self.move_history[common]:
-            common += 1
-        dropped = len(self.move_history) - common
         # The reviewed tree holds the old game too: nothing gets lost.
         self.sgf_root = self.review_path[0]
         self.review_mode = False
@@ -3638,29 +3634,9 @@ class GoTUI(
         if self.review_engine is not None:
             self.review_engine.kill()
             self.review_engine = None
-
-        self._gtp_mirrored("clear_board")
-        for color, coord in self._initial_stones() + kept:
-            if self._gtp_mirrored(f"play {color} {coord}") is None:
-                self.game_over = True
-                self.log_line(
-                    "[bold red]The engine rejected the replay - use 'restart', or "
-                    f"'loadsgf {escape(str(backup))}' to get the old game back.[/bold red]"
-                )
-                return
-        self.move_history[:] = kept
-        del self.move_analysis[common:]
-        del self.move_winrates[common:]
-        self.game_over = False
-        self.game_result = None
-        self.pass_streak = 1 if kept and kept[-1][1] == "pass" else 0
-        if kept:
-            self.side_to_move = "W" if kept[-1][0] == "B" else "B"
-        else:
-            self.side_to_move = self._first_color()
-        self.loaded_result = None
-        self._forget_result()
-        self._revive_clocks()
+        dropped = self._take_over(kept, backup)
+        if dropped is None:
+            return
         if self.graph_enabled:
             self._refresh_analysis_bar()
         if self.autosave:
@@ -3674,6 +3650,38 @@ class GoTUI(
         self._start_clock(self.side_to_move)
         if not self.spectator_mode and self.side_to_move != self.human_color:
             self._genmove_for(self.side_to_move)
+
+    def _take_over(self, kept: list[tuple[str, str]], backup: str = "") -> int | None:
+        """Make `kept` the moves of the running game ('playfrom', 'promote').
+        The number of moves of the old game that are no longer part of it, or
+        None if the engine rejected one."""
+        self._stop_clock_and_deduct()
+        #: moves the old and the new game share
+        common = 0
+        while common < min(len(kept), len(self.move_history)) and kept[common] == self.move_history[common]:
+            common += 1
+        dropped = len(self.move_history) - common
+        self._gtp_mirrored("clear_board")
+        for color, coord in self._initial_stones() + kept:
+            if self._gtp_mirrored(f"play {color} {coord}") is None:
+                self.game_over = True
+                way_back = f", or 'loadsgf {escape(str(backup))}' to get the old game back" if backup else ""
+                self.log_line(f"[bold red]The engine rejected the replay - use 'restart'{way_back}.[/bold red]")
+                return None
+        self.move_history[:] = kept
+        del self.move_analysis[common:]
+        del self.move_winrates[common:]
+        self.game_over = False
+        self.game_result = None
+        self.pass_streak = 1 if kept and kept[-1][1] == "pass" else 0
+        if kept:
+            self.side_to_move = "W" if kept[-1][0] == "B" else "B"
+        else:
+            self.side_to_move = self._first_color()
+        self.loaded_result = None
+        self._forget_result()
+        self._revive_clocks()
+        return dropped
 
     def run_analysis(self, restriction: tuple[str, list[str]] | None = None) -> None:
         """The 'analyze' command: run a streaming kata-analyze/lz-analyze
@@ -4164,14 +4172,23 @@ class GoTUI(
                 self.log_line("[yellow]You're guessing - type a move, or 'exitreview' to stop.[/yellow]")
                 return
         if self.review_mode and low not in (
-            "back", "b", "forward", "f", "bb", "ff", "first", "last", "find", "fd", "nextfork", "nf", "nextcomment", "nc", "exitreview", "er", "endreview", "review",
+            "back", "b", "forward", "f", "bb", "ff", "first", "last", "find", "fd", "nextfork", "nf", "nextcomment", "nc", "promote", "pr", "delete", "del", "exitreview", "er", "endreview", "review",
             "rv", "help", "h", "clear", "cls", "c", "graph", "gr", *self.GRAPH_COMMANDS, *self.LIVE_COMMANDS, "heat", "tree", "tr", "playfrom", "pf", "numbers", "mn", "comment", "cm",
             "nextmistake", "nm", "prevmistake", "pm", "stats", "st",
-        ) and not low.startswith(("back ", "b ", "forward ", "f ", "review ", "rv ", "numbers ", "mn ", "comment ", "cm ", "var ", "v ", "find ", "fd ", "set ", "stats ", "st ")):
+        ) and not (self.guess is None and (low in ("p", "pass") or COORD_RE.match(text))) and not low.startswith(("back ", "b ", "forward ", "f ", "review ", "rv ", "numbers ", "mn ", "comment ", "cm ", "var ", "v ", "find ", "fd ", "set ", "stats ", "st ")):
             self.log_line(
                 "[yellow]You're in review mode - use 'exitreview' first to "
                 "play, pass, or otherwise touch the live game.[/yellow]"
             )
+            return
+        if self.review_mode and (low in ("p", "pass") or COORD_RE.match(text)):
+            self.play_variation("pass" if low in ("p", "pass") else text)
+            return
+        if low in ("pr", "promote"):
+            self.promote_variation()
+            return
+        if low in ("del", "delete"):
+            self.delete_variation()
             return
         if low in ("p", "pass"):
             self.human_pass()
@@ -4539,6 +4556,9 @@ In-app commands (type into the input field + Enter):
   score     (so)    estimated score right now (GNU Go, KataGo)
   playfrom  (pf)    in review mode: drop the later moves and play on from here
   comment [text|-] (cm)  show, write or delete the comment of the last (or reviewed) move
+  D4, pass          in review mode: add that move as a variation
+  promote (pr)      in review mode: make the shown line the game, the old one stays as variation
+  delete (del)      in review mode: delete the shown move and all that follows it
   var <n>  (v)      in review mode: follow another variation of the SGF
   tree, tr          open or close the game tree (narrow window: below the log)
   guess <file> [b|w] (gu)  replay a game and guess each next move
@@ -4574,7 +4594,7 @@ In-app commands (type into the input field + Enter):
   help  (h)         toggle the help panel
   quit  (q)         exit (Ctrl+C always works too, even if the engine hangs)
 
-Shorthands (g p u a n c q h b f, ap br aa gr lg te ht so pf mn cm v bb ff fd nf nc su gu cp to dd nm pm st ex im as rv er sc) type
+Shorthands (g p u a n c q h b f, ap br aa gr lg te ht so pf mn cm v bb ff fd nf nc su pr del gu cp to dd nm pm st ex im as rv er sc) type
 visibly like any other text; whether it counts as a shorthand or as the start
 of a coordinate/word is decided once you press Enter and the app can see the
 whole input - see the in-app help panel ('h') for more detail.

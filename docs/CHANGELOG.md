@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.61.0] - 2027-01-01
+
+### Added
+- In review mode a coordinate or `pass` adds that move as a new variation.
+- `promote` (`pr`) makes the shown line the game, the old one stays as a
+  variation; `delete` (`del`) removes the shown move and what follows it.
+
 ## [1.60.0] - 2027-01-01
 
 ### Added

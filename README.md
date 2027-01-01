@@ -252,6 +252,8 @@ reach that address can play, so keep it to your own network.
 - `numbers` [n|off] → number the last n moves on the board (default 5; `--move-numbers`); uses the graphic board
 - `comment` [text|-] → show, write or delete the comment of the last move, or of the move shown in review
 - `setup` b|w|- <points> → set up stones before the first move (see [Setting up a position](#setting-up-a-position))
+- a coordinate or `pass` in review mode → try that move as a new variation
+- `promote` / `delete` → in review mode: make the shown line the game / delete the shown move
 - `var` / `v` <n> → in review mode: follow variation n (see [SGF variations, comments and guessing](#sgf-variations-comments-and-guessing))
 - `tree` → open or close the game tree left of the log (see [Game tree](#game-tree))
 - `guess` <file> [b|w] → replay a game and guess each next move
@@ -311,7 +313,7 @@ Shorthands, each followed by `Enter`, exactly like the full word:
 | `nm` | `nextmistake` | `pm` | `prevmistake` |
 | `st` | `stats` | `tr` | `tree` |
 | `fd` | `find` | `nf` / `nc` | `nextfork` / `nextcomment` |
-| `su` | `setup` | | |
+| `su` | `setup` | `pr` / `del` | `promote` / `delete` |
 | `v` | `var` | `bb` / `ff` | start / end in review |
 
 `resign` and `restart` deliberately have none.
@@ -1116,7 +1118,20 @@ GoTUI counts itself here, by `--rules` or else by what the engine uses (GNU Go:
 territory plus prisoners; most others: area). With `--rules chinese` White gets a point per handicap
 stone. Seki is not recognized: eyes in a seki are counted as territory.
 
-## Batch review
+### Editing variations
+
+In review mode, type a coordinate (or `pass`) to play from the shown position.
+A new move becomes a variation; a move that is already there is simply followed.
+The color alternates, and occupied points and moves the engine rejects are
+refused. `savesgf` writes all variations. Note that `b3` is a move, while `b 3`
+steps back.
+
+- `promote` (`pr`) makes the shown line the game and the main line of the file.
+  The old game stays as a variation. As with `playfrom`, you go on from the end
+  of this line after `exitreview`.
+- `delete` (`del`) removes the shown move and everything after it. Moves of the
+  running game can't be deleted; promote another line or use `playfrom`.
+
 
 ```bash
 gotui --engine katago --engine-args "gtp -model MODEL.bin.gz -config CONFIG.cfg" \
@@ -1171,7 +1186,7 @@ GoTUI/
 ├── matches.py               compare and tournament
 ├── stats.py                 game statistics
 ├── scoring.py               counting with dead stones
-├── editing.py               find and jump in review
+├── editing.py               find, set up positions, edit variations
 ├── panels.py                info box, winrate graph
 ├── drag_scroll.py           drag a panel to scroll it (in the browser)
 ├── serve.py                 GoTUI in the browser, with touch

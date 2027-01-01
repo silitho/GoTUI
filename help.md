@@ -26,6 +26,9 @@ its own (see the README for why).
 - **playfrom** (pf) - in review mode: drop the later moves and play on from there (the old game is saved first)
 - **comment** (cm) *[text|-]* - show, write or delete the comment of the last move (or the one shown in review)
 - **setup** (su) *b|w|- <points>* - set up black or white stones, or remove them, before the first move; **setup to** *b|w* says who starts, **setup clear** empties the board
+- a **coordinate** or **pass** in review mode adds that move as a new variation
+- **promote** (pr) - in review: make the shown line the game; the old one stays as a variation
+- **delete** (del) - in review: delete the shown move and all that follows it
 - **var** (v) *<n>* - in review mode: follow variation n of a loaded SGF
 - **tree** (tr) - open or close the game tree left of the log (below it in a narrow window); it shows the line you are looking at, where it branches all continuations are numbered as `var` knows them (open ▾, closed ▸), and in review mode the graphic board shows the numbers too
 - **guess** (gu) *<file> [b|w]* - replay a game and guess each next move; `exitreview` stops

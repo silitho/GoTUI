@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from rich.markup import escape
 
-from scoring import name, point, region
+from scoring import name, point, region, replay
 
 
 class SgfCommands:
-    """'find', 'nextfork', 'nextcomment' and 'setup'."""
+    """'find', 'nextfork', 'nextcomment', 'setup' and editing variations."""
 
     def find_command(self, query: str | None) -> None:
         """'find <point|text>': the next move on that point, or the next
@@ -68,6 +68,100 @@ class SgfCommands:
                 return
         name = "branch" if what == "fork" else "comment"
         self.log_line(f"[yellow]No later {name} on this line.[/yellow]")
+
+    # -- variations -----------------------------------------------------------
+
+    def play_variation(self, coord: str) -> None:
+        """A coordinate or 'pass' typed in review mode: follow that move,
+        adding it to the tree if it is new."""
+        size, _, handicap, setup, first = self.review_setup
+        ply = self.review_ply
+        node = self.review_path[ply]
+        color = ("W" if node.move[0] == "B" else "B") if ply else first
+        coord = coord.upper()
+        if coord == "PASS":
+            coord, sgf_point = "pass", ""
+        else:
+            p = point(coord, size)
+            if p is None:
+                self.log_line(f"[yellow]'{escape(str(coord))}' is not a point on this board.[/yellow]")
+                return
+            coord = name(p, size)
+            board, _ = replay(size, handicap, setup + self._review_moves()[:ply])
+            if p in board:
+                self.log_line(f"[yellow]There is a stone on {coord} already.[/yellow]")
+                return
+            sgf_point = self._coord_to_sgf(coord, size)
+        new = not any(child.move == (color, sgf_point) for child in node.children)
+        if new:
+            # The review engine stands at this position: let it judge the move.
+            answer = self.review_engine.send(f"play {color} {coord}")
+            if not answer.ok:
+                self.log_line(f"[yellow]Illegal move {coord}: {escape(answer.text)}[/yellow]")
+                return
+        child = node.child(color, sgf_point)
+        self.review_path = self.review_path[: ply + 1] + child.main_line()
+        if new:
+            self._keep_review_tree()
+        self._review_goto(ply + 1)
+
+    def delete_variation(self) -> None:
+        """'delete': remove the shown move and everything after it."""
+        if not self._may_edit():
+            return
+        ply = self.review_ply
+        if not ply:
+            self.log_line("[yellow]Step to the move you want to delete.[/yellow]")
+            return
+        if self._review_moves()[:ply] == self.move_history[:ply]:
+            self.log_line(
+                "[yellow]That move is part of the game. 'promote' another line first, "
+                "or use 'playfrom' to drop the later moves.[/yellow]"
+            )
+            return
+        coord = self._review_moves()[ply - 1][1]
+        parent = self.review_path[ply - 1]
+        parent.children.remove(self.review_path[ply])
+        self.review_path = self.review_path[: ply - 1] + parent.main_line()
+        self._keep_review_tree()
+        self.log_line(f"[green]Deleted {coord} and what followed it.[/green]")
+        self._review_goto(ply - 1)
+
+    def promote_variation(self) -> None:
+        """'promote': the shown line becomes the game and the main line."""
+        if not self._may_edit():
+            return
+        moves = self._review_moves()
+        for parent, node in zip(self.review_path, self.review_path[1:]):
+            parent.children.remove(node)
+            parent.children.insert(0, node)
+        self._keep_review_tree()
+        if moves == self.move_history:
+            self.log_line("[dim]This line is the game already.[/dim]")
+            return
+        if self._take_over(moves) is None:
+            return
+        self._keep_review_tree()
+        self._start_clock(self.side_to_move)
+        self._ui(self._draw_panels)
+        self.log_line(
+            f"[green]The shown line is the game now ({len(moves)} moves); the old one is a "
+            f"variation. {self._color_name(self.side_to_move)} to move after 'exitreview'.[/green]"
+        )
+
+    def _may_edit(self) -> bool:
+        if self.guess is not None:
+            self.log_line("[yellow]Not while guessing - 'exitreview' first.[/yellow]")
+            return False
+        return self._in_review()
+
+    def _keep_review_tree(self) -> None:
+        """The reviewed tree, a copy of the game's, becomes what the game
+        keeps and saves."""
+        self.sgf_root = self.review_path[0]
+        self._ui(self._draw_panels)
+        if self.autosave:
+            self._autosave_game(even_if_empty=True)
 
     # -- set-up positions -----------------------------------------------------
 
