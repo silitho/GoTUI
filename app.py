@@ -234,7 +234,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.64.1"
+__version__ = "1.64.2"
 
 #: Frames, lines and title bar, unless `line_color` names another color.
 DEFAULT_LINE_COLOR = "#c8cea5"

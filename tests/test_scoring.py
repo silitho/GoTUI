@@ -101,6 +101,20 @@ class ResultTest(AppTestCase):
             await self.command(gotui, pilot, "dead E5")
             self.assertEqual(str(gotui.query_one("#board").render()).count("✕"), 1)
 
+    async def test_marking_first_starts_from_the_engines_dead_stones(self):
+        gotui = make_app()
+        async with self.run_app(gotui) as pilot:
+            await self.settle(gotui, pilot)
+            await self.load(gotui, pilot, "(;SZ[9]KM[6.5];B[cg];W[gc];W[ee])")
+            real = gotui.gtp
+            gotui.gtp = lambda command, *a, **k: (
+                "G7" if command == "final_status_list dead" else real(command, *a, **k)
+            )
+            self.assertIn("Dead stones: E5 G7", await self.command(gotui, pilot, "dead E5"))
+            await self.command(gotui, pilot, "dead off")
+            self.assertIn("Dead stones: none", await self.command(gotui, pilot, "dead G7"))
+            self.assertIn("Dead stones: none", await self.command(gotui, pilot, "dead none"))
+
     async def test_superscript_digit_is_no_coordinate(self):
         gotui = make_app()
         async with self.run_app(gotui) as pilot:

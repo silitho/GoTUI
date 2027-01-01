@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.64.2] - 2027-01-01
+
+### Fixed
+- `dead <point>` as the first command starts from the stones the engine
+  considers dead, like a bare `dead` does.
+
 ## [1.64.1] - 2027-01-01
 
 ### Fixed

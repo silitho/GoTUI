@@ -154,7 +154,11 @@ class ScoringCommands:
         dead: set[Point] = set(self.scoring[1]) if marked else set()
         if argument == "none":
             dead = set()
-        elif argument:
+        elif not marked:
+            # Start from what the engine thinks, where it can say.
+            answer = self.gtp("final_status_list dead", quiet=True) or ""
+            dead = {p for p in (point(w, size) for w in answer.split()) if p in board}
+        if argument and argument != "none":
             for word in argument.replace(",", " ").split():
                 p = point(word, size)
                 if p is None or p not in board:
@@ -162,10 +166,6 @@ class ScoringCommands:
                     return
                 chain, _ = region(board, size, p)
                 dead = dead - chain if p in dead else dead | chain
-        elif not marked:
-            # Start from what the engine thinks, where it can say.
-            answer = self.gtp("final_status_list dead", quiet=True) or ""
-            dead = {p for p in (point(w, size) for w in answer.split()) if p in board}
 
         rules, bonus = self._counting_rules()
         lead, values = count(board, size, dead, prisoners, self.komi, bonus, rules)
