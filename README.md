@@ -251,6 +251,7 @@ reach that address can play, so keep it to your own network.
 - `playfrom` → in [review mode](#review-mode): drop the moves after the one shown and play on from there; the whole old game is first saved to `game_<time>_playfrom.sgf`
 - `numbers` [n|off] → number the last n moves on the board (default 5; `--move-numbers`); uses the graphic board
 - `comment` [text|-] → show, write or delete the comment of the last move, or of the move shown in review
+- `setup` b|w|- <points> → set up stones before the first move (see [Setting up a position](#setting-up-a-position))
 - `var` / `v` <n> → in review mode: follow variation n (see [SGF variations, comments and guessing](#sgf-variations-comments-and-guessing))
 - `tree` → open or close the game tree left of the log (see [Game tree](#game-tree))
 - `guess` <file> [b|w] → replay a game and guess each next move
@@ -310,6 +311,7 @@ Shorthands, each followed by `Enter`, exactly like the full word:
 | `nm` | `nextmistake` | `pm` | `prevmistake` |
 | `st` | `stats` | `tr` | `tree` |
 | `fd` | `find` | `nf` / `nc` | `nextfork` / `nextcomment` |
+| `su` | `setup` | | |
 | `v` | `var` | `bb` / `ff` | start / end in review |
 
 `resign` and `restart` deliberately have none.
@@ -699,6 +701,29 @@ switches size to match. The main line is replayed; variations and comments are k
 Setup stones other than the handicap (`AW`, later `AB`) are not supported.
 After loading, it's whoever's turn it naturally is - press `g` to let the
 engine continue, or type your own move.
+
+## Setting up a position
+
+`loadsgf` loads files with set-up stones (`AB`, `AW`, `PL`), such as Go problems
+(tsumego); after that `rv 0` shows the start position. Stones set up in the
+middle of a game are not supported, and GoTUI says so when it loads such a file.
+
+Before the first move you can build a position yourself:
+
+```
+setup b C3 D3 E3      black stones (commas work too)
+setup w C2 D2         white stones
+setup - E3            remove stones
+setup to w            White moves first
+setup                 show the stones
+setup clear           empty board
+savesgf problem.sgf   save the position, with or without moves
+```
+
+A stone or group without a liberty is refused. Handicap stones become ordinary
+set-up stones once you edit them. The engine does not move by itself after
+`setup`; type `genmove` (`g`) if it is its turn. Games from set-up positions
+don't count in `stats`.
 
 ## Review mode
 

@@ -160,7 +160,7 @@ class GamePanels:
     def _shown_game(self) -> tuple[int, float, list[str], list[tuple[str, str]]]:
         """(size, komi, handicap stones, moves) of the position on the board."""
         if self.review_mode:
-            size, komi, handicap = self.review_setup
+            size, komi, handicap = self.review_setup[:3]
             return size, komi, handicap, self._review_moves()[:self.review_ply]
         return self.board_size, self.komi, self.handicap_stones, list(self.move_history)
 
@@ -186,7 +186,7 @@ class GamePanels:
         last = dict(moves)  # each color's latest move
         tags = {color: "[#e5a04b]passed[/]" for color, move in last.items() if move == "pass"}
         if self.review_mode:
-            first = "W" if handicap else "B"
+            first = self.review_setup[4]
             turn = ("W" if moves[-1][0] == "B" else "B") if moves else first
         else:
             turn = None if self.game_over else self.side_to_move
@@ -197,7 +197,8 @@ class GamePanels:
     def _info_text(self, graph_in_box: bool) -> str:
         width = self.query_one("#info", Static).content_region.width or 30
         size, komi, handicap, moves = self._shown_game()
-        _, prisoners = replay(size, handicap, moves)
+        setup = self.review_setup[3] if self.review_mode else self.setup_stones
+        _, prisoners = replay(size, handicap, setup + moves)
         names = {color: self._player_name(color) for color in ("B", "W")}
         for color, name in names.items():
             if len(name) > width - 9:  # "● Black  " is nine columns

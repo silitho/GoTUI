@@ -3,6 +3,19 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.60.0] - 2027-01-01
+
+### Added
+- `loadsgf` loads set-up positions (`AB`, `AW`, `PL`), such as Go problems;
+  review, guess, saving and `--batch-review` keep them.
+- `setup b|w|- <points>` (`su`) sets up stones before the first move,
+  `setup to b|w` says who starts, `setup clear` empties the board. `savesgf`
+  writes the position, with or without moves.
+
+### Changed
+- Black stones in a file without `HA` count as a set-up position, not as
+  handicap. Games from set-up positions don't count in `stats`.
+
 ## [1.59.0] - 2027-01-01
 
 ### Added

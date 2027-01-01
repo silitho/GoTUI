@@ -138,7 +138,7 @@ class ScoringCommands:
             self.scoring = None
             self.refresh_board()
             return
-        board, prisoners = replay(size, self.handicap_stones, self.move_history)
+        board, prisoners = replay(size, self.handicap_stones, self.setup_stones + self.move_history)
         marked = self.scoring is not None and self.scoring[0] == tuple(self.move_history)
         dead: set[Point] = set(self.scoring[1]) if marked else set()
         if argument == "none":

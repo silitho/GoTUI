@@ -52,6 +52,7 @@ Controls:
     "bb" / "ff" (first / last) - in review mode: jump to the start / end of the shown line
     "find" <point|text> - in review: next move on that point or comment with that text
     "nextfork" / "nextcomment" - in review: jump to the next branch or comment
+    "setup" b|w|- <points> - set up stones before the first move
     "exitreview" - leave review mode, back to live play
     "clear" / "cls" - clear the log panel
     "set" <key> <value> - change a setting for the next game (e.g. "set size 19")
@@ -61,7 +62,7 @@ Controls:
     "quit" / "q" / Ctrl+C - exit
 
 Shorthands (type + Enter, same as the full word): g p u a n c q h b f, and
-ap br aa gr lg te ht so pf mn cm v bb ff fd nf nc gu cp to dd nm pm st ex im as rv er sc.
+ap br aa gr lg te ht so pf mn cm v bb ff fd nf nc su gu cp to dd nm pm st ex im as rv er sc.
 See the in-app help panel ('h') for the full reference.
 
 After every human move the engine is automatically asked for its reply
@@ -229,7 +230,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.59.0"
+__version__ = "1.60.0"
 
 #: Frames, lines and title bar, unless `line_color` names another color.
 DEFAULT_LINE_COLOR = "#c8cea5"
@@ -726,6 +727,10 @@ class GoTUI(
         self.handicap = handicap
         self.genmove_timeout = genmove_timeout
         self.handicap_stones: list[str] = []
+        #: other stones on the board before the first move, as (color, point),
+        #: and who starts ("" = White after handicap stones, else Black)
+        self.setup_stones: list[tuple[str, str]] = []
+        self.first_to_move = ""
         self.human_color = human_color.upper()
         self.engine_color = "W" if self.human_color == "B" else "B"
         self.pass_streak = 0
@@ -852,7 +857,7 @@ class GoTUI(
         #: the root, path[n] the node of move n. `review_setup` is
         #: (board size, komi, handicap stones) of that game.
         self.review_path: list[sgf_tree.Node] = []
-        self.review_setup: tuple[int, float, list[str]] = (size, komi, [])
+        self.review_setup: tuple = (size, komi, [], [], "B")  # ..., handicap, setup, first
         #: 'guess': the color guessed ("" = both) and the score, else None.
         self.guess: dict | None = None
         #: What the running game keeps beyond move_history: variations,
@@ -1463,6 +1468,7 @@ class GoTUI(
         and set whose turn it is afterward - White moves first in a
         handicap game, since Black already got the compensation stones."""
         self.handicap_stones = []
+        self.setup_stones, self.first_to_move = [], ""
         if self.handicap and self.handicap > 0:
             resp = self.gtp(f"fixed_handicap {self.handicap}")
             if resp:
@@ -1672,7 +1678,7 @@ class GoTUI(
         else:
             return True
         # An engine that did accept has an empty board now: put the game back.
-        stones = [("B", stone) for stone in self.handicap_stones] + self.move_history
+        stones = self._initial_stones() + self.move_history
         for engine in accepted:
             for command in [f"boardsize {self.board_size}", "clear_board"] + [
                 f"play {color} {coord}" for color, coord in stones
@@ -1749,11 +1755,13 @@ class GoTUI(
         saved_analysis = list(self.move_analysis) if preserve_game else []
         saved_winrates = list(self.move_winrates) if preserve_game else []
         saved_handicap = list(self.handicap_stones)
+        saved_setup = (list(self.setup_stones), self.first_to_move) if preserve_game else ([], "")
+        keep = bool(saved_history or saved_setup[0])
         saved_result, saved_loaded = self.game_result, self.loaded_result
         saved_passes = self.pass_streak
         saved_time_up = [c for c in ("B", "W") if self.clocks[c]["time_up"]]
         saved_id, saved_engine_played = self.game_id, self._engine_played_for_human
-        if not saved_history:
+        if not keep:
             self._apply_next_settings()
         self.clear_log()
         self.log_line("[yellow]Restarting engine(s)...[/yellow]")
@@ -1786,21 +1794,26 @@ class GoTUI(
         self._gtp_mirrored("clear_board")
         self._apply_engine_options()
         self._reset_game_state()
-        if saved_history:
+        if keep:
             # The running game keeps its own handicap stones, whatever
             # 'set handicap' says about the next one.
             self.handicap_stones = saved_handicap
+            self.setup_stones, self.first_to_move = saved_setup
+            self.side_to_move = self._first_color()
         else:
             self.sgf_root = None
             self._place_handicap_and_set_first_mover()
         replayed = False
+        if keep and not saved_history:
+            for color, coord in self._initial_stones():
+                self._gtp_mirrored(f"play {color} {coord}")
         if saved_history:
             self.log_line(
                 f"[dim]Replaying {len(saved_history)} move(s) into the fresh "
                 f"engine(s)...[/dim]"
             )
             replay_ok = True
-            stones = [("B", stone) for stone in saved_handicap]
+            stones = self._initial_stones()
             for color, coord in stones + saved_history:
                 if self._gtp_mirrored(f"play {color} {coord}") is None:
                     replay_ok = False
@@ -2558,6 +2571,10 @@ class GoTUI(
         if self.handicap_stones:
             props["HA"] = [str(len(self.handicap_stones))]
             props["AB"] = [self._coord_to_sgf(c) for c in self.handicap_stones]
+        if self.setup_stones:
+            for color, coord in self.setup_stones:
+                props.setdefault("A" + color, []).append(self._coord_to_sgf(coord))
+            props["PL"] = [self.move_history[0][0] if self.move_history else self._first_color()]
         return props
 
     def _game_tree(self) -> tuple["sgf_tree.Node", list["sgf_tree.Node"]]:
@@ -2567,7 +2584,7 @@ class GoTUI(
         root = self.sgf_root.copy() if self.sgf_root is not None else sgf_tree.Node()
         header = self._header_props()
         for key, values in root.props.items():
-            if key not in ("RE", "HA", "AB"):
+            if key not in ("RE", "HA", "AB", "AW", "AE", "PL"):
                 header.setdefault(key, values)
         root.props = header
         path = [root]
@@ -2608,7 +2625,7 @@ class GoTUI(
     def export_sgf(self, filename: str | None = None) -> None:
         """Write the game so far to an SGF file - auto-timestamped if no
         filename is given. Bound to the `ex`/`export`/`savesgf` commands."""
-        if not self.move_history:
+        if not self.move_history and not self.setup_stones:
             self.log_line("[yellow]No moves played yet - nothing to export.[/yellow]")
             return
         if not filename:
@@ -2668,7 +2685,14 @@ class GoTUI(
             "size": number("SZ", int, self.board_size),
             "komi": number("KM", float, self.komi),
             "handicap": number("HA", int, 0),
-            "handicap_stones": list(root.props.get("AB", [])),
+            # Without HA, "AB" is a position set up, like "AW".
+            "handicap_stones": list(root.props.get("AB", [])) if number("HA", int, 0) > 0 else [],
+            "setup": [
+                (color, point)
+                for color in (("W",) if number("HA", int, 0) > 0 else ("B", "W"))
+                for point in root.props.get("A" + color, [])
+            ],
+            "first": value("PL").upper()[:1] if value("PL").upper()[:1] in ("B", "W") else "",
             "moves": [node.move for node in root.main_line()[1:]],
         }
 
@@ -2713,20 +2737,22 @@ class GoTUI(
         self.review_mode = True
         # Moves of a loaded file that lie ahead are there to look at too.
         self.review_path = path + path[-1].main_line()[1:]
-        self.review_setup = (self.board_size, self.komi, list(self.handicap_stones))
+        self.review_setup = (
+            self.board_size, self.komi, list(self.handicap_stones), list(self.setup_stones), self._first_color()
+        )
         self._review_goto(len(path) - 1 if ply is None else ply, announce=True)
 
     def _review_show(self, ply: int) -> bool:
         """Set up the review engine's position after `ply` moves and show
         it - rebuilt from scratch each time, which keeps it correct however
         far and in whatever direction one jumps."""
-        size, komi, handicap = self.review_setup
+        size, komi, handicap, setup, _ = self.review_setup
         moves = self._review_moves()
         try:
             self.review_engine.send(f"boardsize {size}")
             self.review_engine.send(f"komi {komi}")
             self.review_engine.send("clear_board")
-            for color, coord in [("B", stone) for stone in handicap] + moves[:ply]:
+            for color, coord in [("B", stone) for stone in handicap] + setup + moves[:ply]:
                 self.review_engine.send(f"play {color} {coord}")
             self.review_ply = ply
             board_text = self.review_engine.send("showboard").text
@@ -2860,9 +2886,10 @@ class GoTUI(
             return
         size = parsed["size"]
         handicap = [self._sgf_to_coord(c, size).upper() for c in parsed["handicap_stones"]]
+        setup = [(color, self._sgf_to_coord(c, size).upper()) for color, c in parsed["setup"]]
         self.review_mode = True
         self.review_path = parsed["root"].main_line()
-        self.review_setup = (size, parsed["komi"], handicap)
+        self.review_setup = (size, parsed["komi"], handicap, setup, self._start_color(parsed, handicap))
         self.guess = {"color": color, "hits": 0, "tries": 0}
         players = parsed["players"]
         self.log_line(
@@ -2969,6 +2996,7 @@ class GoTUI(
         self._gtp_mirrored("clear_board")
         self._reset_game_state()
         self.handicap_stones = []
+        self.setup_stones, self.first_to_move = [], ""
         self.game_players = parsed["players"]
         self.sgf_root = parsed["root"]
 
@@ -2977,11 +3005,30 @@ class GoTUI(
             for coord in coords:
                 self._gtp_mirrored(f"play B {coord}")
             self.handicap_stones = [c.upper() for c in coords]
-            self.side_to_move = "W"
-        elif parsed["handicap"] > 0:
+        elif parsed["handicap"] > 0 and not parsed["setup"]:
             self._place_handicap_and_set_first_mover()
-        else:
-            self.side_to_move = "B"
+        rejected = []
+        for color, sgf_coord in parsed["setup"]:
+            coord = self._sgf_to_coord(sgf_coord, self.board_size)
+            if coord == "pass":
+                continue
+            if self._gtp_mirrored(f"play {color} {coord}") is None:
+                rejected.append(coord.upper())
+            else:
+                self.setup_stones.append((color, coord.upper()))
+        if rejected:
+            self.log_line(f"[yellow]The engine rejected these setup stones: {', '.join(rejected)}.[/yellow]")
+            self.game_over = False
+        if self.setup_stones:
+            black = sum(color == "B" for color, _ in self.setup_stones)
+            self.log_line(f"[dim]Set up {black} black and {len(self.setup_stones) - black} white stone(s).[/dim]")
+        if parsed["root"].lost_setup:
+            self.log_line(
+                "[yellow]This file sets stones in the middle of the game; those are not loaded "
+                "and would be missing if you save it.[/yellow]"
+            )
+        self.first_to_move = self._start_color(parsed, self.handicap_stones)
+        self.side_to_move = self._first_color()
 
         replayed = 0
         for color, sgf_coord in parsed["moves"]:
@@ -3593,7 +3640,7 @@ class GoTUI(
             self.review_engine = None
 
         self._gtp_mirrored("clear_board")
-        for color, coord in [("B", stone) for stone in self.handicap_stones] + kept:
+        for color, coord in self._initial_stones() + kept:
             if self._gtp_mirrored(f"play {color} {coord}") is None:
                 self.game_over = True
                 self.log_line(
@@ -3610,7 +3657,7 @@ class GoTUI(
         if kept:
             self.side_to_move = "W" if kept[-1][0] == "B" else "B"
         else:
-            self.side_to_move = "W" if self.handicap_stones else "B"
+            self.side_to_move = self._first_color()
         self.loaded_result = None
         self._forget_result()
         self._revive_clocks()
@@ -4173,6 +4220,9 @@ class GoTUI(
         if low in ("nf", "nextfork", "nc", "nextcomment"):
             self.jump_ahead("fork" if low in ("nf", "nextfork") else "comment")
             return
+        if low in ("su", "setup") or low.startswith(("su ", "setup ")):
+            self.setup_command(low.split()[1:])
+            return
         if low.startswith(("v ", "var ")):
             self.choose_variation(text.split(maxsplit=1)[1].strip())
             return
@@ -4512,6 +4562,7 @@ In-app commands (type into the input field + Enter):
   bb / ff (first / last)  in review mode: jump to the start / end of the shown line
   find <point|text> (fd)  in review: next move on that point or comment with the text
   nextfork (nf), nextcomment (nc)  in review: jump to the next branch / comment
+  setup b|w|- <points> (su)  set up stones before the first move; 'setup to b|w', 'setup clear'
   exitreview (er)   leave review mode, back to live play
   /<gtp-command>    send a raw GTP command, e.g. /showboard, /final_score
 
@@ -4523,7 +4574,7 @@ In-app commands (type into the input field + Enter):
   help  (h)         toggle the help panel
   quit  (q)         exit (Ctrl+C always works too, even if the engine hangs)
 
-Shorthands (g p u a n c q h b f, ap br aa gr lg te ht so pf mn cm v bb ff fd nf nc gu cp to dd nm pm st ex im as rv er sc) type
+Shorthands (g p u a n c q h b f, ap br aa gr lg te ht so pf mn cm v bb ff fd nf nc su gu cp to dd nm pm st ex im as rv er sc) type
 visibly like any other text; whether it counts as a shorthand or as the start
 of a coordinate/word is decided once you press Enter and the app can see the
 whole input - see the in-app help panel ('h') for more detail.

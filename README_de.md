@@ -253,6 +253,7 @@ Klick. Die Bildschirmtastatur kommt, wenn du die Eingabezeile antippst. Wer die 
 - `playfrom` → im [Durchsicht-Modus](#zug-für-zug-durchsicht): die Züge nach dem gezeigten verwerfen und von dort weiterspielen; die ganze alte Partie wird vorher in `game_<Zeit>_playfrom.sgf` gesichert
 - `numbers` [n|off] → die letzten n Züge auf dem Brett nummerieren (Standard 5; `--move-numbers`); nutzt das grafische Brett
 - `comment` [Text|-] → Kommentar des letzten Zugs (oder des in der Durchsicht gezeigten) anzeigen, schreiben oder löschen
+- `setup` b|w|- <Punkte> → Steine vor dem ersten Zug aufbauen (siehe [Stellung aufbauen](#stellung-aufbauen))
 - `var` / `v` <n> → im Durchsicht-Modus: Variante n folgen (siehe [SGF-Varianten, Kommentare und Raten](#sgf-varianten-kommentare-und-raten))
 - `tree` → den Spielbaum links vom Verlauf öffnen oder schließen (siehe [Spielbaum](#spielbaum))
 - `guess` <Datei> [b|w] → eine Partie nachspielen und jeden nächsten Zug raten
@@ -313,6 +314,7 @@ Kommando:
 | `nm` | `nextmistake` | `pm` | `prevmistake` |
 | `st` | `stats` | `tr` | `tree` |
 | `fd` | `find` | `nf` / `nc` | `nextfork` / `nextcomment` |
+| `su` | `setup` | | |
 | `v` | `var` | `bb` / `ff` | Anfang / Ende in der Durchsicht |
 
 `resign` und `restart` haben absichtlich keines.
@@ -731,6 +733,30 @@ Hauptlinie; Varianten und Kommentare bleiben erhalten (siehe
 Aufstellsteine außer der Vorgabe (`AW`, spätere `AB`) werden nicht unterstützt.
 Nach dem Laden ist die Seite am Zug, die es auch tatsächlich ist — `g` drücken,
 damit die Engine weiterspielt, oder selbst einen Zug eingeben.
+
+## Stellung aufbauen
+
+`loadsgf` lädt Dateien mit Aufbausteinen (`AB`, `AW`, `PL`), zum Beispiel
+Go-Probleme (Tsumego); danach zeigt `rv 0` die Ausgangsstellung. Steine, die
+mitten in der Partie gesetzt werden, werden nicht unterstützt; GoTUI sagt das
+beim Laden.
+
+Vor dem ersten Zug kannst du selbst eine Stellung aufbauen:
+
+```
+setup b C3 D3 E3      schwarze Steine (Kommas gehen auch)
+setup w C2 D2         weiße Steine
+setup - E3            Steine entfernen
+setup to w            Weiß beginnt
+setup                 die Steine anzeigen
+setup clear           leeres Brett
+savesgf problem.sgf   die Stellung speichern, mit oder ohne Züge
+```
+
+Ein Stein oder eine Gruppe ohne Freiheit wird abgelehnt. Vorgabesteine werden
+zu normalen Aufbausteinen, sobald du sie änderst. Die Engine zieht nach `setup`
+nicht von selbst; ist sie am Zug, tippe `genmove` (`g`). Partien aus
+aufgebauten Stellungen zählen nicht in `stats`.
 
 ## Zug-für-Zug-Durchsicht
 

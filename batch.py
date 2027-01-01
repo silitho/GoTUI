@@ -64,8 +64,9 @@ class Reviewer:
         self._send("clear_board")
         if self.rules:
             self.engine.send(f"kata-set-rules {self.rules}")
-        for point in root.props.get("AB", []):
-            self._send(f"play B {_coord(point, size)}")
+        for color in ("B", "W"):
+            for point in root.props.get("A" + color, []):
+                self._send(f"play {color} {_coord(point, size)}")
         nodes = root.main_line()[1:]
         before = None  # winrate of the side about to move
         if nodes:

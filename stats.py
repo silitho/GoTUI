@@ -106,7 +106,7 @@ class StatsCommands:
     def _record_result(self) -> None:
         """Write the finished game to the statistics, replacing what was
         written for it before. Only games the player played to the end."""
-        if not self.stats_file or self.spectator_mode or self._engine_played_for_human:
+        if not self.stats_file or self.spectator_mode or self._engine_played_for_human or self.setup_stones:
             return
         result = outcome(self.game_result, self.human_color)
         if result is None or not self.game_over:

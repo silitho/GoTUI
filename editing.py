@@ -1,11 +1,14 @@
-"""Finding things in a reviewed game; part of the app class."""
+"""Finding things in a reviewed game and setting up positions; part of the
+app class."""
 from __future__ import annotations
 
 from rich.markup import escape
 
+from scoring import name, point, region
+
 
 class SgfCommands:
-    """'find', 'nextfork' and 'nextcomment'."""
+    """'find', 'nextfork', 'nextcomment' and 'setup'."""
 
     def find_command(self, query: str | None) -> None:
         """'find <point|text>': the next move on that point, or the next
@@ -65,6 +68,96 @@ class SgfCommands:
                 return
         name = "branch" if what == "fork" else "comment"
         self.log_line(f"[yellow]No later {name} on this line.[/yellow]")
+
+    # -- set-up positions -----------------------------------------------------
+
+    SETUP_USAGE = (
+        "Usage: setup b|w|- <points> (e.g. 'setup b D4 E5'), 'setup to b|w', 'setup clear'."
+    )
+
+    def _initial_stones(self) -> list[tuple[str, str]]:
+        """What is on the board before the first move, as (color, point)."""
+        return [("B", stone) for stone in self.handicap_stones] + self.setup_stones
+
+    def _first_color(self) -> str:
+        return self.first_to_move or ("W" if self.handicap_stones else "B")
+
+    def _start_color(self, parsed: dict, handicap: list[str]) -> str:
+        """Who moves first in a loaded file: "PL", else its first move. Black
+        stones alone look like handicap stones, so White starts then."""
+        if parsed["first"]:
+            return parsed["first"]
+        if parsed["moves"]:
+            return parsed["moves"][0][0]
+        only_black = parsed["setup"] and all(color == "B" for color, _ in parsed["setup"])
+        return "W" if handicap or only_black else "B"
+
+    def setup_command(self, words: list[str]) -> None:
+        """'setup': add ('b', 'w') or remove ('-') stones, or say who starts."""
+        size = self.board_size
+        if not words:
+            for color, label in (("B", "Black"), ("W", "White")):
+                points = [coord for owner, coord in self._initial_stones() if owner == color]
+                self.log_line(f"{label}: {' '.join(points) or '-'}")
+            self.log_line(f"{self._color_name(self._first_color())} starts. {self.SETUP_USAGE}")
+            return
+        if self.move_history or self.game_over:
+            self.log_line("[yellow]Stones can only be set up before the first move - 'new' starts over.[/yellow]")
+            return
+        stones = {coord: color for color, coord in self._initial_stones()}
+        # Handicap stones turn into set-up stones; White keeps the first move.
+        first = self._first_color() if self.handicap_stones else self.first_to_move
+        what, rest = words[0], [word for arg in words[1:] for word in arg.split(",") if word]
+        if what == "clear" and not rest:
+            stones, first = {}, ""
+        elif what == "to" and rest in (["b"], ["w"]):
+            first = rest[0].upper()
+        elif what in ("b", "w", "-") and rest:
+            for word in rest:
+                p = point(word, size)
+                if p is None:
+                    self.log_line(f"[yellow]'{escape(str(word))}' is not a point on this board.[/yellow]")
+                    return
+                if what == "-":
+                    stones.pop(name(p, size), None)
+                else:
+                    stones[name(p, size)] = what.upper()
+        else:
+            self.log_line(f"[yellow]{self.SETUP_USAGE}[/yellow]")
+            return
+        board = {point(coord, size): color for coord, color in stones.items()}
+        dead = [coord for coord in stones if "" not in region(board, size, point(coord, size))[1]]
+        if dead:
+            self.log_line(
+                f"[yellow]Nothing changed: {' '.join(dead)} would have no liberty left.[/yellow]"
+            )
+            return
+        self._stop_clock_and_deduct()
+        previous = self._initial_stones()
+        placed = [(color, coord) for coord, color in stones.items()]
+        self._gtp_mirrored("clear_board")
+        if not all(self._gtp_mirrored(f"play {color} {coord}") is not None for color, coord in placed):
+            self._gtp_mirrored("clear_board")
+            for color, coord in previous:
+                self._gtp_mirrored(f"play {color} {coord}")
+            self.log_line("[yellow]The engine rejected a stone - nothing changed.[/yellow]")
+            self.game_over = False
+        else:
+            self.handicap_stones, self.setup_stones, self.first_to_move = [], placed, first
+            self.loaded_result, self.scoring = None, None
+        self.side_to_move = self._first_color()
+        self.refresh_board()
+        self._update_territory()
+        self._start_clock(self.side_to_move)
+        black = sum(color == "B" for color, _ in self._initial_stones())
+        self.log_line(
+            f"[dim]Setup: {black} black, {len(self._initial_stones()) - black} white. "
+            f"{self._color_name(self.side_to_move)} to move.[/dim]"
+        )
+        if not self.spectator_mode and self.side_to_move != self.human_color:
+            self.log_line("[dim]'genmove' (g) lets the engine start.[/dim]")
+        if self.autosave:
+            self._autosave_game(even_if_empty=True)
 
     def _in_review(self) -> bool:
         if not self.review_mode:

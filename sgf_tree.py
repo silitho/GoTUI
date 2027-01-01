@@ -17,6 +17,8 @@ class Node:
     def __init__(self, props: dict[str, list[str]] | None = None):
         self.props: dict[str, list[str]] = props if props is not None else {}
         self.children: list[Node] = []
+        #: setup nodes of the file after its first move, which are left out
+        self.lost_setup = 0
 
     @property
     def move(self) -> tuple[str, str] | None:
@@ -92,6 +94,14 @@ def parse(text: str) -> Node:
                 current = pending
             else:
                 root = current = pending
+            _add_setup(root, dict(root.props))
+        elif not pending.move and {"AB", "AW", "AE"} & pending.props.keys():
+            if current is root and not root.children:
+                _add_setup(root, pending.props)
+                if pending.comment:
+                    root.comment = "\n".join(filter(None, [root.comment, pending.comment]))
+            else:  # stones set in the middle of a game: not supported
+                root.lost_setup += 1
         elif pending.move:
             current.children.append(pending)
             current = pending
@@ -126,6 +136,38 @@ def parse(text: str) -> Node:
     if root is None:
         raise ValueError("not an SGF file")
     return root
+
+
+def _points(values: list[str]) -> list[str]:
+    """Point values with the compressed rectangles ("aa:cc") written out."""
+    points = []
+    for value in values:
+        first, _, last = value.partition(":")
+        if len(first) != 2 or len(last) != 2:
+            points.append(value)
+            continue
+        points += [
+            chr(x) + chr(y)
+            for y in range(ord(first[1]), ord(last[1]) + 1)
+            for x in range(ord(first[0]), ord(last[0]) + 1)
+        ]
+    return points
+
+
+def _add_setup(root: Node, props: dict[str, list[str]]) -> None:
+    """Apply the setup stones of a node to those of the root: AB and AW add
+    or recolor stones, AE removes them."""
+    stones = {point: color for color in ("AB", "AW") for point in _points(root.props.pop(color, []))}
+    for point in _points(props.get("AE", [])):
+        stones.pop(point, None)
+    for color in ("AB", "AW"):
+        stones.update({point: color for point in _points(props.get(color, []))})
+    for color in ("AB", "AW"):
+        points = [point for point, owner in stones.items() if owner == color]
+        if points:
+            root.props[color] = points
+    if "PL" in props:
+        root.props["PL"] = props["PL"]
 
 
 def _escape(text: str) -> str:
