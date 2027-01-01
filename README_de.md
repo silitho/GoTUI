@@ -274,6 +274,7 @@ Klick. Die Bildschirmtastatur kommt, wenn du die Eingabezeile antippst. Wer die 
 - `autosave` → Speichern der Partie nach jedem Zug in eine feste Datei ein-/ausschalten (siehe [Autosave](#autosave))
 - `review` [n] → nicht-destruktiv Durchsicht-Modus bei Zug n betreten (Standard: zuletzt gespielt) — siehe [Zug-für-Zug-Durchsicht](#zug-für-zug-durchsicht)
 - `back` / `forward` [n] → n Halbzüge zurück-/vorblättern im Durchsicht-Modus (Standard: 1)
+- `bb` / `ff` → im Durchsicht-Modus: an den Anfang / ans Ende der gezeigten Zugfolge springen
 - `exitreview` → Durchsicht verlassen, zurück zum Live-Spiel
 - `/<gtp-kommando>` → rohes GTP-Kommando direkt an die Engine schicken, z.B.
   `/showboard`, `/final_score`, `/komi 7.5`, `/list_commands`
@@ -309,7 +310,7 @@ Kommando:
 | `to` | `tournament` | `dd` | `dead` |
 | `nm` | `nextmistake` | `pm` | `prevmistake` |
 | `st` | `stats` | `tr` | `tree` |
-| `v` | `var` | | |
+| `v` | `var` | `bb` / `ff` | Anfang / Ende in der Durchsicht |
 
 `resign` und `restart` haben absichtlich keines.
 
@@ -745,6 +746,7 @@ exitreview
   zuletzt gespielte Zug).
 - `back [n]` / `forward [n]` — `n` Halbzüge zurück-/vorblättern
   (Standard: 1).
+- `bb` / `ff` — an den Anfang / ans Ende der gezeigten Zugfolge springen (eine mit `var` gewählte Variante bleibt erhalten).
 - `exitreview` — Durchsicht verlassen, zurück zum Live-Spiel, genau dort
   wo man es verlassen hat.
 

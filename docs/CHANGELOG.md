@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.58.4] - 2027-01-01
+
+### Added
+- In review mode `bb` jumps to the start and `ff` to the end of the shown line.
+
 ## [1.58.3] - 2027-01-01
 
 ### Added

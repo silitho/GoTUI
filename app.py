@@ -49,6 +49,7 @@ Controls:
     "autosave" - toggle saving the game to a fixed file after every move
     "review" [n] - non-destructively enter review mode at move n (default: latest)
     "back" / "forward" [n] - step n plies back/forward in review mode (default: 1)
+    "bb" / "ff" - in review mode: jump to the start / end of the shown line
     "exitreview" - leave review mode, back to live play
     "clear" / "cls" - clear the log panel
     "set" <key> <value> - change a setting for the next game (e.g. "set size 19")
@@ -58,7 +59,7 @@ Controls:
     "quit" / "q" / Ctrl+C - exit
 
 Shorthands (type + Enter, same as the full word): g p u a n c q h b f, and
-ap br aa gr lg te ht so pf mn cm v gu cp to dd nm pm st ex im as rv er sc.
+ap br aa gr lg te ht so pf mn cm v bb ff gu cp to dd nm pm st ex im as rv er sc.
 See the in-app help panel ('h') for the full reference.
 
 After every human move the engine is automatically asked for its reply
@@ -225,7 +226,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.58.3"
+__version__ = "1.58.4"
 
 #: Frames, lines and title bar, unless `line_color` names another color.
 DEFAULT_LINE_COLOR = "#c8cea5"
@@ -4111,7 +4112,7 @@ class GoTUI(
                 self.log_line("[yellow]You're guessing - type a move, or 'exitreview' to stop.[/yellow]")
                 return
         if self.review_mode and low not in (
-            "back", "b", "forward", "f", "exitreview", "er", "endreview", "review",
+            "back", "b", "forward", "f", "bb", "ff", "exitreview", "er", "endreview", "review",
             "rv", "help", "h", "clear", "cls", "c", "graph", "gr", *self.GRAPH_COMMANDS, *self.LIVE_COMMANDS, "heat", "tree", "tr", "playfrom", "pf", "numbers", "mn", "comment", "cm",
             "nextmistake", "nm", "prevmistake", "pm", "stats", "st",
         ) and not low.startswith(("back ", "b ", "forward ", "f ", "review ", "rv ", "numbers ", "mn ", "comment ", "cm ", "var ", "v ", "set ", "stats ", "st ")):
@@ -4249,6 +4250,12 @@ class GoTUI(
                     self.log_line(f"[red]Invalid step count: '{escape(str(parts[1].strip()))}'[/red]")
                     return
             self._review_goto(self.review_ply + step)
+            return
+        if low in ("bb", "ff"):
+            if not self.review_mode:
+                self.log_line("[yellow]Not in review mode - use 'review' first.[/yellow]")
+                return
+            self._review_goto(0 if low == "bb" else len(self.review_path) - 1)
             return
         if low in ("er", "exitreview", "endreview"):
             self._exit_review()
@@ -4490,6 +4497,7 @@ In-app commands (type into the input field + Enter):
   autosave (as)     toggle saving the game to a fixed file after every move
   review [n] (rv)   enter review mode at move n (default: latest), non-destructively
   back/forward [n] (b/f)  step n plies back/forward in review mode (default: 1)
+  bb / ff           in review mode: jump to the start / end of the shown line
   exitreview (er)   leave review mode, back to live play
   /<gtp-command>    send a raw GTP command, e.g. /showboard, /final_score
 
@@ -4501,7 +4509,7 @@ In-app commands (type into the input field + Enter):
   help  (h)         toggle the help panel
   quit  (q)         exit (Ctrl+C always works too, even if the engine hangs)
 
-Shorthands (g p u a n c q h b f, ap br aa gr lg te ht so pf mn cm v gu cp to dd nm pm st ex im as rv er sc) type
+Shorthands (g p u a n c q h b f, ap br aa gr lg te ht so pf mn cm v bb ff gu cp to dd nm pm st ex im as rv er sc) type
 visibly like any other text; whether it counts as a shorthand or as the start
 of a coordinate/word is decided once you press Enter and the app can see the
 whole input - see the in-app help panel ('h') for more detail.
