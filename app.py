@@ -21,7 +21,7 @@ Controls:
     "analyze" on|off - keep analyzing until switched off
     "pv" [a-e] - show the expected sequence after that candidate; "pv" removes it
     "comment" [text|-] - comment of the last (or reviewed) move
-    "var" <n> - in review mode: follow another variation
+    "var" <n> (v) - in review mode: follow another variation
     "guess" <file> [b|w] - replay a game, guessing each move
     "compare" [auto] - both engines analyze the position (spectator mode)
     "tournament" <n> - games between the two engines (spectator mode)
@@ -58,7 +58,7 @@ Controls:
     "quit" / "q" / Ctrl+C - exit
 
 Shorthands (type + Enter, same as the full word): g p u a n c q h b f, and
-ap br aa gr lg te ht so pf mn cm gu cp to dd nm pm st ex im as rv er sc.
+ap br aa gr lg te ht so pf mn cm v gu cp to dd nm pm st ex im as rv er sc.
 See the in-app help panel ('h') for the full reference.
 
 After every human move the engine is automatically asked for its reply
@@ -225,7 +225,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.58.2"
+__version__ = "1.58.3"
 
 #: Frames, lines and title bar, unless `line_color` names another color.
 DEFAULT_LINE_COLOR = "#c8cea5"
@@ -4114,7 +4114,7 @@ class GoTUI(
             "back", "b", "forward", "f", "exitreview", "er", "endreview", "review",
             "rv", "help", "h", "clear", "cls", "c", "graph", "gr", *self.GRAPH_COMMANDS, *self.LIVE_COMMANDS, "heat", "tree", "tr", "playfrom", "pf", "numbers", "mn", "comment", "cm",
             "nextmistake", "nm", "prevmistake", "pm", "stats", "st",
-        ) and not low.startswith(("back ", "b ", "forward ", "f ", "review ", "rv ", "numbers ", "mn ", "comment ", "cm ", "var ", "set ", "stats ", "st ")):
+        ) and not low.startswith(("back ", "b ", "forward ", "f ", "review ", "rv ", "numbers ", "mn ", "comment ", "cm ", "var ", "v ", "set ", "stats ", "st ")):
             self.log_line(
                 "[yellow]You're in review mode - use 'exitreview' first to "
                 "play, pass, or otherwise touch the live game.[/yellow]"
@@ -4160,7 +4160,7 @@ class GoTUI(
             parts = text.split(maxsplit=1)
             self.comment_command(parts[1].strip() if len(parts) > 1 else None)
             return
-        if low.startswith("var "):
+        if low.startswith(("v ", "var ")):
             self.choose_variation(text.split(maxsplit=1)[1].strip())
             return
         if low.startswith(("gu ", "guess ")):
@@ -4470,7 +4470,7 @@ In-app commands (type into the input field + Enter):
   score     (so)    estimated score right now (GNU Go, KataGo)
   playfrom  (pf)    in review mode: drop the later moves and play on from here
   comment [text|-] (cm)  show, write or delete the comment of the last (or reviewed) move
-  var <n>           in review mode: follow another variation of the SGF
+  var <n>  (v)      in review mode: follow another variation of the SGF
   tree, tr          open or close the game tree (narrow window: below the log)
   guess <file> [b|w] (gu)  replay a game and guess each next move
   compare [auto] (cp)  both engines analyze the position (spectator mode)
@@ -4501,7 +4501,7 @@ In-app commands (type into the input field + Enter):
   help  (h)         toggle the help panel
   quit  (q)         exit (Ctrl+C always works too, even if the engine hangs)
 
-Shorthands (g p u a n c q h b f, ap br aa gr lg te ht so pf mn cm gu cp to dd nm pm st ex im as rv er sc) type
+Shorthands (g p u a n c q h b f, ap br aa gr lg te ht so pf mn cm v gu cp to dd nm pm st ex im as rv er sc) type
 visibly like any other text; whether it counts as a shorthand or as the start
 of a coordinate/word is decided once you press Enter and the app can see the
 whole input - see the in-app help panel ('h') for more detail.

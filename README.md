@@ -251,7 +251,7 @@ reach that address can play, so keep it to your own network.
 - `playfrom` → in [review mode](#review-mode): drop the moves after the one shown and play on from there; the whole old game is first saved to `game_<time>_playfrom.sgf`
 - `numbers` [n|off] → number the last n moves on the board (default 5; `--move-numbers`); uses the graphic board
 - `comment` [text|-] → show, write or delete the comment of the last move, or of the move shown in review
-- `var` <n> → in review mode: follow variation n (see [SGF variations, comments and guessing](#sgf-variations-comments-and-guessing))
+- `var` / `v` <n> → in review mode: follow variation n (see [SGF variations, comments and guessing](#sgf-variations-comments-and-guessing))
 - `tree` → open or close the game tree left of the log (see [Game tree](#game-tree))
 - `guess` <file> [b|w] → replay a game and guess each next move
 - `compare` [auto] → both engines analyze the same position (see [Comparing two engines and tournaments](#comparing-two-engines-and-tournaments))
@@ -306,6 +306,7 @@ Shorthands, each followed by `Enter`, exactly like the full word:
 | `to` | `tournament` | `dd` | `dead` |
 | `nm` | `nextmistake` | `pm` | `prevmistake` |
 | `st` | `stats` | `tr` | `tree` |
+| `v` | `var` | | |
 
 `resign` and `restart` deliberately have none.
 

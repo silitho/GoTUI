@@ -253,7 +253,7 @@ Klick. Die Bildschirmtastatur kommt, wenn du die Eingabezeile antippst. Wer die 
 - `playfrom` → im [Durchsicht-Modus](#zug-für-zug-durchsicht): die Züge nach dem gezeigten verwerfen und von dort weiterspielen; die ganze alte Partie wird vorher in `game_<Zeit>_playfrom.sgf` gesichert
 - `numbers` [n|off] → die letzten n Züge auf dem Brett nummerieren (Standard 5; `--move-numbers`); nutzt das grafische Brett
 - `comment` [Text|-] → Kommentar des letzten Zugs (oder des in der Durchsicht gezeigten) anzeigen, schreiben oder löschen
-- `var` <n> → im Durchsicht-Modus: Variante n folgen (siehe [SGF-Varianten, Kommentare und Raten](#sgf-varianten-kommentare-und-raten))
+- `var` / `v` <n> → im Durchsicht-Modus: Variante n folgen (siehe [SGF-Varianten, Kommentare und Raten](#sgf-varianten-kommentare-und-raten))
 - `tree` → den Spielbaum links vom Verlauf öffnen oder schließen (siehe [Spielbaum](#spielbaum))
 - `guess` <Datei> [b|w] → eine Partie nachspielen und jeden nächsten Zug raten
 - `compare` [auto] → beide Engines analysieren dieselbe Stellung (siehe [Engines vergleichen und Turniere](#engines-vergleichen-und-turniere))
@@ -309,6 +309,7 @@ Kommando:
 | `to` | `tournament` | `dd` | `dead` |
 | `nm` | `nextmistake` | `pm` | `prevmistake` |
 | `st` | `stats` | `tr` | `tree` |
+| `v` | `var` | | |
 
 `resign` und `restart` haben absichtlich keines.
 

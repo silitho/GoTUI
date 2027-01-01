@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.58.3] - 2027-01-01
+
+### Added
+- `v <n>` is the shorthand for `var <n>`: `v 2` follows the second variation.
+
 ## [1.58.2] - 2027-01-01
 
 ### Changed
