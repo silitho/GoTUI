@@ -1099,8 +1099,11 @@ ihr zurück.
 ### Spielbaum
 
 `tree` (`tr`) öffnet den Spielbaum in einem eigenen Kasten links vom Verlauf und
-schließt ihn wieder. Jede Zeile ist ein Zug; wo sich die Partie verzweigt, sind
-die Fortsetzungen eingerückt und so nummeriert, wie `var <n>` sie kennt. Die
+schließt ihn wieder. Jede Zeile ist ein Zug der Folge, die du gerade ansiehst. Wo
+sich die Partie verzweigt, stehen alle Fortsetzungen untereinander, so nummeriert,
+wie `var <n>` sie kennt; die verfolgte ist aufgeklappt (`▾`), die anderen sind
+zugeklappt (`▸`) und lassen sich im Durchsicht-Modus mit `var <n>` öffnen. So
+bleiben auch große Dateien wie ein Joseki-Lexikon kurz und schnell. Die
 Stellung auf dem Brett ist hervorgehoben und läuft beim Blättern mit, `✎` zeigt
 einen Kommentar, und der Kasten lässt sich mit dem Mausrad scrollen. Ist das
 Fenster für einen dritten Kasten zu schmal, teilt er sich die Seitenspalte mit dem

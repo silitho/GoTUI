@@ -1043,8 +1043,11 @@ beyond what the engine shows on the board.
 ### Game tree
 
 `tree` (`tr`) opens the game tree in a box left of the log, and closes it
-again. It has one move per line; where the game branches, the continuations are
-indented and numbered as `var <n>` knows them. The position on the board is
+again. It has one move per line along the line you are looking at. Where the game
+branches, all continuations are listed and numbered as `var <n>` knows them; the
+one the line follows is open (`▾`), the others are closed (`▸`) and open with
+`var <n>` in review mode. This keeps large files such as a joseki dictionary
+short and fast. The position on the board is
 highlighted and followed while you step through, `✎` marks a comment, and the
 box scrolls with the mouse wheel. If the window is too narrow for a third box,
 the tree shares the side column and sits below the log until you close it. While guessing it stays

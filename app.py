@@ -225,7 +225,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.58.1"
+__version__ = "1.58.2"
 
 #: Frames, lines and title bar, unless `line_color` names another color.
 DEFAULT_LINE_COLOR = "#c8cea5"
@@ -1430,13 +1430,12 @@ class GoTUI(
             if self.review_mode:
                 if not self.review_path:
                     return
-                root, current = self.review_path[0], self.review_path[self.review_ply]
+                steps, ply = tree_view.steps_along(self.review_path), self.review_ply
             else:
-                root, path = self._game_tree()
-                current = path[-1]
+                steps, ply = self._game_steps()
             size = self._shown_game()[0]
             text, line = tree_view.render(
-                root, current,
+                steps, ply,
                 lambda point: self._sgf_to_coord(point, size).upper() if point else "pass",
             )
         shown = (panel.id, text.plain, line)
@@ -2576,6 +2575,25 @@ class GoTUI(
                 node.comment = "\n".join(filter(None, [node.comment, analysis]))
             path.append(node)
         return root, path
+
+    def _game_steps(self) -> tuple[list["tree_view.Step"], int]:
+        """The running game as the tree panel shows it, followed by the moves
+        of a loaded file that lie ahead, and the number of moves played. The
+        order is that of _game_tree, but nothing is copied: the panel is
+        redrawn often and a file can hold a very large tree."""
+        node = self.sgf_root
+        steps: list[tree_view.Step] = []
+        for i, (color, coord) in enumerate(self.move_history):
+            point = self._coord_to_sgf(coord)
+            children = node.children if node is not None else []
+            node = next((child for child in children if child.move == (color, point)), None)
+            choices = [node or sgf_tree.Node({color: [point]})]
+            choices += [child for child in children if child is not node]
+            analysis = self.move_analysis[i] if i < len(self.move_analysis) else None
+            steps.append((choices, 0, bool(analysis)))
+        if node is not None:
+            steps += tree_view.steps_along(node.main_line())
+        return steps, len(self.move_history)
 
     def _generate_sgf(self) -> str:
         """The SGF text of the game played so far, variations included."""

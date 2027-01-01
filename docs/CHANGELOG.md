@@ -3,6 +3,17 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.58.2] - 2027-01-01
+
+### Changed
+- The game tree shows the line you are looking at instead of every line of the
+  file. Where it branches, all continuations are listed; only the followed one
+  is open (`▾`), `var <n>` opens another (`▸`). Nothing is indented any more.
+
+### Fixed
+- With a very large file (a joseki dictionary) the open tree made GoTUI hardly
+  usable: every redraw took seconds, and live analysis blocked it.
+
 ## [1.58.1] - 2026-12-30
 
 ### Changed
