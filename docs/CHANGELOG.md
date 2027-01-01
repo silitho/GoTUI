@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.59.0] - 2027-01-01
+
+### Added
+- In review mode `find <point|text>` (`fd`) jumps to the next move on a point or
+  the next comment with a text, in all variations.
+- `nextfork` (`nf`) and `nextcomment` (`nc`) jump to the next branch or comment,
+  `first` / `last` are the long names of `bb` / `ff`.
+
 ## [1.58.4] - 2027-01-01
 
 ### Added

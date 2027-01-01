@@ -274,7 +274,9 @@ Klick. Die Bildschirmtastatur kommt, wenn du die Eingabezeile antippst. Wer die 
 - `autosave` → Speichern der Partie nach jedem Zug in eine feste Datei ein-/ausschalten (siehe [Autosave](#autosave))
 - `review` [n] → nicht-destruktiv Durchsicht-Modus bei Zug n betreten (Standard: zuletzt gespielt) — siehe [Zug-für-Zug-Durchsicht](#zug-für-zug-durchsicht)
 - `back` / `forward` [n] → n Halbzüge zurück-/vorblättern im Durchsicht-Modus (Standard: 1)
-- `bb` / `ff` → im Durchsicht-Modus: an den Anfang / ans Ende der gezeigten Zugfolge springen
+- `bb` / `ff` (`first` / `last`) → im Durchsicht-Modus: an den Anfang / ans Ende der gezeigten Zugfolge springen
+- `find` <Punkt|Text> → im Durchsicht-Modus: nächster Zug auf diesem Punkt oder nächster Kommentar mit diesem Text
+- `nextfork` / `nextcomment` → im Durchsicht-Modus: zur nächsten Verzweigung bzw. zum nächsten Kommentar
 - `exitreview` → Durchsicht verlassen, zurück zum Live-Spiel
 - `/<gtp-kommando>` → rohes GTP-Kommando direkt an die Engine schicken, z.B.
   `/showboard`, `/final_score`, `/komi 7.5`, `/list_commands`
@@ -310,6 +312,7 @@ Kommando:
 | `to` | `tournament` | `dd` | `dead` |
 | `nm` | `nextmistake` | `pm` | `prevmistake` |
 | `st` | `stats` | `tr` | `tree` |
+| `fd` | `find` | `nf` / `nc` | `nextfork` / `nextcomment` |
 | `v` | `var` | `bb` / `ff` | Anfang / Ende in der Durchsicht |
 
 `resign` und `restart` haben absichtlich keines.
@@ -746,7 +749,9 @@ exitreview
   zuletzt gespielte Zug).
 - `back [n]` / `forward [n]` — `n` Halbzüge zurück-/vorblättern
   (Standard: 1).
-- `bb` / `ff` — an den Anfang / ans Ende der gezeigten Zugfolge springen (eine mit `var` gewählte Variante bleibt erhalten).
+- `bb` / `ff` — an den Anfang / ans Ende der gezeigten Zugfolge springen (eine mit `var` gewählte Variante bleibt erhalten). `first` / `last` tun dasselbe.
+- `find <Punkt>` / `find <Text>` — zum nächsten Zug auf diesem Punkt oder zum nächsten Kommentar mit diesem Text springen (Groß-/Kleinschreibung egal). Durchsucht alle Varianten und beginnt am Ende wieder vorn; `find` allein sucht weiter.
+- `nextfork` / `nextcomment` — vorwärts zum nächsten Zug mit mehreren Fortsetzungen bzw. mit Kommentar springen.
 - `exitreview` — Durchsicht verlassen, zurück zum Live-Spiel, genau dort
   wo man es verlassen hat.
 
@@ -1203,6 +1208,7 @@ GoTUI/
 ├── matches.py               compare und tournament
 ├── stats.py                 Partiestatistik
 ├── scoring.py               Zählen mit toten Steinen
+├── editing.py               Suchen und Springen in der Durchsicht
 ├── panels.py                Infokasten, Winrate-Graph
 ├── drag_scroll.py           Bereiche durch Ziehen scrollen (im Browser)
 ├── serve.py                 GoTUI im Browser, mit Fingerbedienung

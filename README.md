@@ -272,7 +272,9 @@ reach that address can play, so keep it to your own network.
 - `autosave` → toggle saving the game to a fixed file after every move (see [Autosave](#autosave))
 - `review` [n] → non-destructively enter review mode at move n (default: latest) - see [Review mode](#review-mode)
 - `back` / `forward` [n] → step n plies back/forward while in review mode (default: 1)
-- `bb` / `ff` → in review mode: jump to the start / end of the shown line
+- `bb` / `ff` (`first` / `last`) → in review mode: jump to the start / end of the shown line
+- `find` <point|text> → in review mode: the next move on that point, or the next comment with that text
+- `nextfork` / `nextcomment` → in review mode: jump to the next branch or comment
 - `exitreview` → leave review mode, back to live play
 - `/<gtp-command>` → send a raw GTP command straight to the engine, e.g.
   `/showboard`, `/final_score`, `/komi 7.5`, `/list_commands`
@@ -307,6 +309,7 @@ Shorthands, each followed by `Enter`, exactly like the full word:
 | `to` | `tournament` | `dd` | `dead` |
 | `nm` | `nextmistake` | `pm` | `prevmistake` |
 | `st` | `stats` | `tr` | `tree` |
+| `fd` | `find` | `nf` / `nc` | `nextfork` / `nextcomment` |
 | `v` | `var` | `bb` / `ff` | start / end in review |
 
 `resign` and `restart` deliberately have none.
@@ -713,7 +716,9 @@ exitreview
 - `review [n]` - enter review mode at move `n` (default: the latest
   move played so far).
 - `back [n]` / `forward [n]` - step `n` plies back/forward (default: 1).
-- `bb` / `ff` - jump to the start / end of the shown line (a variation picked with `var` stays selected).
+- `bb` / `ff` - jump to the start / end of the shown line (a variation picked with `var` stays selected). `first` / `last` do the same.
+- `find <point>` / `find <text>` - jump to the next move on that point, or the next comment containing the text (case does not matter). All variations are searched and the search wraps around; `find` alone repeats it.
+- `nextfork` / `nextcomment` - jump forward to the next move with several continuations, or with a comment.
 - `exitreview` - leave review mode, back to live play exactly where you
   left it.
 
@@ -1141,6 +1146,7 @@ GoTUI/
 ├── matches.py               compare and tournament
 ├── stats.py                 game statistics
 ├── scoring.py               counting with dead stones
+├── editing.py               find and jump in review
 ├── panels.py                info box, winrate graph
 ├── drag_scroll.py           drag a panel to scroll it (in the browser)
 ├── serve.py                 GoTUI in the browser, with touch

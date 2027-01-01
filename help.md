@@ -47,7 +47,9 @@ its own (see the README for why).
 - **autosave** (as) - toggle saving the game to a fixed file after every move
 - **review** (rv) *[n]* - enter review mode at move n (default: the latest), non-destructively
 - **back / forward** (b / f) *[n]* - step n plies back/forward while in review mode (default: 1)
-- **bb / ff** - jump to the start / end of the shown line while in review mode
+- **bb / ff** (first / last) - jump to the start / end of the shown line while in review mode
+- **find** (fd) *<point|text>* - in review: next move on that point, or next comment with that text, in all variations; **find** alone goes on
+- **nextfork** (nf) / **nextcomment** (nc) - in review: jump to the next branch or comment
 - **exitreview** (er) - leave review mode, back to live play
 - **/&lt;gtp-command&gt;** - send a raw GTP command, e.g. `/showboard`, `/final_score`
 
