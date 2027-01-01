@@ -94,6 +94,8 @@ class GTPEngine:
         self._lines: "queue.Queue[str]" = queue.Queue()
         self._reader_thread: threading.Thread | None = None
         self._eof = threading.Event()
+        #: set after a timeout: the late answer would be taken for the next one
+        self._timed_out = False
         #: The engine's latest stderr lines, for diagnostics.
         self._stderr: "collections.deque[str]" = collections.deque(maxlen=STDERR_LINES)
         self._stderr_thread: threading.Thread | None = None
@@ -118,6 +120,8 @@ class GTPEngine:
             raise EngineError(
                 f"Engine binary '{self.path}' not found. Is it installed and on PATH?"
             ) from exc
+        except OSError as exc:  # not executable, a directory, the wrong format
+            raise EngineError(f"Cannot start engine '{self.path}': {exc.strerror or exc}") from exc
         self._reader_thread = threading.Thread(target=self._reader_loop, daemon=True)
         self._reader_thread.start()
         self._stderr_thread = threading.Thread(target=self._stderr_loop, daemon=True)
@@ -284,6 +288,8 @@ class GTPEngine:
         have the abandoned response arrive later and confuse the NEXT
         read - treat the engine as compromised after a timeout and use
         restart_engine() rather than continuing to use it directly."""
+        if self._timed_out:
+            raise EngineError("the engine timed out earlier - use 'restart' to get a fresh one")
         if not self.is_alive():
             raise EngineError("engine is not running")
         if not command.strip():
@@ -292,7 +298,12 @@ class GTPEngine:
             # forever. Refuse before that happens.
             raise EngineError("refusing to send an empty GTP command")
         self._write(command)
-        return self._read_response(timeout=timeout)
+        try:
+            return self._read_response(timeout=timeout)
+        except EngineError:
+            if timeout is not None and not self._eof.is_set():
+                self._timed_out = True
+            raise
 
     def _timeout_or_crash_error(self, context: str) -> EngineError:
         """Build the right error for a '' read result: if the engine's
@@ -358,6 +369,8 @@ class GTPEngine:
         between two lines). Only the latest line is kept then, since such a
         stream may run for a long time.
         """
+        if self._timed_out:
+            raise EngineError("the engine timed out earlier - use 'restart' to get a fresh one")
         if not self.is_alive():
             raise EngineError("engine is not running")
         if not command.strip():

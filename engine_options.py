@@ -84,6 +84,14 @@ def apply(engine: GTPEngine, rules: str, level: str) -> list[str]:
         elif _is(engine.path, "gnugo") and knows("level"):
             engine.send(f"level {_gnugo_level(rank)}")
             messages.append(f"[dim]Strength: GNU Go level {_gnugo_level(rank)} (roughly {level}).[/dim]")
+        elif _is(engine.path, "pachi") and (
+            "-t" in getattr(engine, "args", [])
+            and engine.args[:len(_pachi_strength(rank))] != _pachi_strength(rank)
+        ):
+            messages.append(
+                "[yellow]--level has no effect: the engine arguments set the strength "
+                "themselves ('-t').[/yellow]"
+            )
         elif _is(engine.path, "pachi"):
             messages.append(f"[dim]Strength: fewer or more playouts (roughly {level}).[/dim]")
         else:

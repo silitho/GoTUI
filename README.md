@@ -6,7 +6,7 @@
 
 <p align="center"><img src="./docs/screenshot.png" width="600" alt="GoTUI in the terminal: a 13x13 game in review on the graphic board, with the game tree and its variations"></p>
 
-**Version 1.58.0** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
+**Version 1.64.3** — see [CHANGELOG.md](./docs/CHANGELOG.md) for changes.
 
 A lightweight terminal UI for playing Go against any engine that speaks the
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/): Pachi,
@@ -15,8 +15,9 @@ GNU Go, KataGo, Leela Zero, ...
 Similar in spirit to a UCI TUI for chess, except GTP is even simpler: a
 plain line-based text protocol with no handshake. The app starts the engine
 as a subprocess, plays out commands over stdin/stdout, and lets the engine
-draw the board itself (`showboard`) — so the app never has to implement its
-own Go rules (captures, ko, scoring).
+draw the board itself (`showboard`) — so captures and ko are left to the
+engine. Only set-up positions, variations and counting with dead stones are
+worked out by GoTUI itself.
 
 All engine communication runs on a background thread; the UI (including
 Ctrl+C to quit) always stays responsive, even if the engine doesn't
@@ -705,7 +706,6 @@ import my_game.sgf
 If the file's board size differs from the current session, the board
 switches size to match. The main line is replayed; variations and comments are kept (see
 [SGF variations, comments and guessing](#sgf-variations-comments-and-guessing)).
-Setup stones other than the handicap (`AW`, later `AB`) are not supported.
 After loading, it's whoever's turn it naturally is - press `g` to let the
 engine continue, or type your own move.
 
@@ -713,7 +713,9 @@ engine continue, or type your own move.
 
 `loadsgf` loads files with set-up stones (`AB`, `AW`, `PL`), such as Go problems
 (tsumego); after that `rv 0` shows the start position. Stones set up in the
-middle of a game are not supported, and GoTUI says so when it loads such a file.
+middle of a game are not shown on the board, and GoTUI says so when it loads
+such a file; `savesgf` keeps them. A damaged file is loaded up to the damage,
+with a warning.
 
 Before the first move you can build a position yourself:
 
@@ -785,8 +787,9 @@ the board when you land on it.
 
 While reviewing, normal gameplay commands (playing a move, `pass`,
 `undo`, `genmove`, `analyze`, ...) are blocked with a reminder to
-`exitreview` first - review is meant for looking, not for branching off
-into a different line. Settings, `help`, and `clear` still work normally.
+`exitreview` first. To try another line, type coordinates (see
+[Editing variations](#editing-variations)). Settings, `help`, and `clear` still
+work normally. The clock stands still until you leave review mode.
 
 ## Handicap
 
@@ -894,7 +897,9 @@ Two in-app commands manage this without hand-editing JSON:
 
 `--engine2`/`--engine2-args` (spectator mode) are deliberately **not**
 saved this way, so a one-off spectator session never silently becomes
-your default the next time you just want to play yourself.
+your default the next time you just want to play yourself. If you write
+`engine2` and `engine2_args` into the file by hand, they are used and kept.
+GoTUI warns about settings it doesn't know.
 
 ## Profiles
 
@@ -951,8 +956,8 @@ gotui --engine pachi --main-time 600 --byoyomi-time 30 --byoyomi-periods 3 \
 - Japanese: fires once down to your last remaining byoyomi period.
 - Canadian: fires once down to `--low-time-stones` (default 3) stones
   left in the current period.
-- Fischer: fires once main time drops to `--low-time-seconds` (default
-  30).
+- Fischer, and any time control without byoyomi (main time only): fires once
+  main time drops to `--low-time-seconds` (default 30).
 
 Fires once per low episode - if the clock leaves the low state again
 (e.g. a Canadian period just reset with a fresh stone count), a later
@@ -1158,7 +1163,8 @@ steps back.
 - `promote` (`pr`) makes the shown line the game and the main line of the file.
   The old game stays as a variation. As with `playfrom`, you go on from the end
   of this line after `exitreview`.
-- `delete` (`del`) removes the shown move and everything after it. Moves of the
+- `delete` (`del`) removes the shown move and everything after it; where that
+  is more than one move, type it a second time. Moves of the
   running game can't be deleted; promote another line or use `playfrom`.
 
 
@@ -1197,7 +1203,7 @@ Every game against the engine that is played to its end (resignation, two
 passes or time) is recorded in `~/.gotui/stats.json`. `stats` shows the tally,
 the last five games and a suggestion for the next one; `stats apply` takes it
 over. Spectator games and games in which the engine moved for you (`genmove`,
-`autoplay`) don't count. If you take moves back after the end with `undo` or
+`autoplay`) don't count, nor do loaded games of other players. If you take moves back after the end with `undo` or
 `playfrom`, the result is removed again.
 
 The suggestion is for the same engine, level and board size: after three wins or

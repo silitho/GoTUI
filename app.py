@@ -186,22 +186,20 @@ _CONFIGURABLE_DEFAULTS = {
     "auto_analyze_duration": 0.3,
     "autosave": False,
     "autosave_file": "autosave.sgf",
+    "engine2": None,
+    "engine2_args": "",
 }
 
 
-_JSONC_COMMENT_RE = re.compile(r'(?<!:)//.*$', re.MULTILINE)
+#: A string (kept) or a // comment (dropped).
+_JSONC_COMMENT_RE = re.compile(r'("(?:\\.|[^"\\\n])*")|//.*$', re.MULTILINE)
 
 
 def _strip_jsonc_comments(text: str) -> str:
     """Strip // line comments so the config file can be JSONC (JSON with
     comments) rather than plain JSON, which has no comment syntax at all.
-    Deliberately simple (regex-based, not a full tokenizer): only strips a
-    `//` that isn't immediately preceded by `:` (a plain colon), which
-    avoids mistaking a URL-like value (e.g. "http://example.com") for the
-    start of a comment in the overwhelmingly common case, without needing
-    full string-literal-aware parsing for a config file that's just
-    simple key/value settings."""
-    return _JSONC_COMMENT_RE.sub("", text)
+    A `//` inside a string (a URL, a path) stays."""
+    return _JSONC_COMMENT_RE.sub(lambda m: m.group(1) or "", text)
 
 
 def _profile_path(name: str) -> str | None:
@@ -217,7 +215,7 @@ def _profile_names() -> list[str]:
     return sorted(p.stem for p in Path(PROFILE_DIR).glob("*.json"))
 
 
-def _load_config_file(path: str) -> dict:
+def _load_config_file(path: str, warnings: list[str] | None = None) -> dict:
     """Load and JSONC-decomment the config file, if it exists. Returns an
     empty dict (not an error) for a missing file or any parse failure -
     printing a warning for the latter case, but never raising, since a
@@ -230,11 +228,14 @@ def _load_config_file(path: str) -> dict:
             raw = f.read()
         data = json.loads(_strip_jsonc_comments(raw))
     except Exception as exc:
-        print(f"warning: could not read config file '{path}': {exc}", file=sys.stderr)
+        message = f"could not read config file '{path}': {exc}"
+        print(f"warning: {message}", file=sys.stderr)
+        if warnings is not None:
+            warnings.append(message)
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.64.2"
+__version__ = "1.64.3"
 
 #: Frames, lines and title bar, unless `line_color` names another color.
 DEFAULT_LINE_COLOR = "#c8cea5"
@@ -648,6 +649,7 @@ class GoTUI(
         level: str = "",
         stats_file: str = "",
         line_color: str = "",
+        config_warnings: list[str] | None = None,
     ):
         """All parameters mirror the CLI flags of the same name (see the
         module docstring / `parse_args()`) - this is what `main()` builds
@@ -664,6 +666,9 @@ class GoTUI(
         #: Set before super().__init__(), which already asks for the CSS.
         self.line_color = line_color
         super().__init__()
+        self._config_warnings = list(config_warnings or [])
+        #: the variation 'delete' has asked about
+        self._delete_asked: "sgf_tree.Node | None" = None
         self.config_path = config_path
         #: "classic" (the engine's showboard text) or "graphic" (board_view).
         self.board_style = board_style
@@ -800,7 +805,9 @@ class GoTUI(
             color so Black and White each get their own independent dict
             (not a shared reference)."""
             return {
-                "main": float(main_time),
+                "main": float(
+                    fischer_increment if time_system == "fischer" and main_time <= 0 else main_time
+                ),
                 "byo_time": float(byoyomi_time),
                 "byo_periods": int(byoyomi_periods),
                 "byo_stones_left": int(byoyomi_stones),
@@ -811,6 +818,10 @@ class GoTUI(
         self.clocks = {"B": _fresh_clock(), "W": _fresh_clock()}
         self.turn_color: str | None = None
         self.turn_started_at: float | None = None
+        #: (colour, seconds of the move used) while a review has stopped it
+        self._paused_clock: tuple[str, float] | None = None
+        #: a loaded game of others: it doesn't count in the statistics
+        self._foreign_game = False
 
         # -- analysis mode --------------------------------------------------
         self.analyze_cmd = analyze_cmd
@@ -961,6 +972,8 @@ class GoTUI(
         self.call_after_refresh(self._draw_panels)
         self.set_interval(1.0, self._tick_clock_display)
         self._open_log_file()
+        for warning in self._config_warnings:
+            self.log_line(f"[yellow]Warning: {escape(warning)}[/yellow]")
         self.run_worker(
             lambda: self._run_engine_op(self.start_game), thread=True, exclusive=True, group="engine"
         )
@@ -1222,11 +1235,19 @@ class GoTUI(
         response; a problem mirroring to the second engine is logged but
         doesn't block on the primary's already-successful result."""
         primary_result = self.gtp(command, quiet=quiet)
-        if self.engine2 is not None:
-            try:
-                self.engine2.send(command)
-            except EngineError as exc:
-                self.log_line(f"[bold red][engine 2] error:[/bold red] {escape(str(exc))}")
+        if self.engine2 is None or primary_result is None:
+            return primary_result  # rejected: the second engine doesn't get it
+        try:
+            answer = self.engine2.send(command)
+        except EngineError as exc:
+            self.log_line(f"[bold red][engine 2] error:[/bold red] {escape(str(exc))}")
+            return primary_result
+        word = command.split()[0]
+        if not answer.ok and word in ("boardsize", "komi", "clear_board", "play", "undo"):
+            self.log_line(f"[red][engine 2] rejected '{escape(command)}': {escape(answer.text)}[/red]")
+            if word == "play":  # keep the two boards the same
+                self.gtp("undo", quiet=True)
+                return None
         return primary_result
 
     def refresh_board(self) -> None:
@@ -1485,14 +1506,15 @@ class GoTUI(
         if line >= 0:
             self.call_after_refresh(show_current)
 
-    def _place_handicap_and_set_first_mover(self) -> None:
+    def _place_handicap_and_set_first_mover(self, count: int | None = None) -> None:
         """Place fixed handicap stones for Black via GTP (if configured)
         and set whose turn it is afterward - White moves first in a
         handicap game, since Black already got the compensation stones."""
         self.handicap_stones = []
         self.setup_stones, self.first_to_move = [], ""
-        if self.handicap and self.handicap > 0:
-            resp = self.gtp(f"fixed_handicap {self.handicap}")
+        count = self.handicap if count is None else count
+        if count and count > 0:
+            resp = self.gtp(f"fixed_handicap {count}")
             if resp:
                 self.handicap_stones = [c.strip().upper() for c in resp.split() if c.strip()]
                 self.log_line(
@@ -1511,9 +1533,8 @@ class GoTUI(
                     "('fixed_handicap' not supported?) - continuing without "
                     "handicap.[/yellow]"
                 )
-            self.side_to_move = "W"
-        else:
-            self.side_to_move = "B"
+        # Without its stones Black hasn't been given anything: Black starts.
+        self.side_to_move = "W" if self.handicap_stones else "B"
 
     def _reset_game_state(self) -> None:
         """Reset in-memory game state back to a fresh start (move
@@ -1527,6 +1548,8 @@ class GoTUI(
         self.side_to_move = "B"
         self.turn_color = None
         self.turn_started_at = None
+        self._paused_clock = None
+        self._foreign_game = False
         self.move_history = []
         self.move_analysis = []
         self.move_winrates = []
@@ -1539,7 +1562,7 @@ class GoTUI(
         self._engine_played_for_human = False
         for color in ("B", "W"):
             c = self.clocks[color]
-            c["main"] = self._initial_main_time
+            c["main"] = self._start_main_time()
             c["byo_time"] = self._initial_byo_time
             c["byo_periods"] = self._initial_byo_periods
             c["byo_stones_left"] = self.byoyomi_stones
@@ -1599,7 +1622,13 @@ class GoTUI(
             self.game_over = True
             return
 
-        self._gtp_mirrored(f"boardsize {self.board_size}")
+        if self._gtp_mirrored(f"boardsize {self.board_size}") is None:
+            self.log_line(
+                f"[bold red]The engine rejects board size {self.board_size}.[/bold red] "
+                "Type 'new 9' (or 13, 19) for another one."
+            )
+            self.game_over = True
+            return
         self._gtp_mirrored(f"komi {self.komi}")
         if self.time_control_enabled:
             byo_stones = self._time_settings_byo_stones()
@@ -1656,7 +1685,7 @@ class GoTUI(
         if self.time_control_enabled:
             byo_stones = self._time_settings_byo_stones()
             self._gtp_mirrored(
-                f"time_settings {int(self._initial_main_time)} "
+                f"time_settings {int(self._start_main_time())} "
                 f"{int(self._initial_byo_time)} {byo_stones}"
             )
         self._gtp_mirrored("clear_board")
@@ -1785,6 +1814,8 @@ class GoTUI(
         saved_passes = self.pass_streak
         saved_time_up = [c for c in ("B", "W") if self.clocks[c]["time_up"]]
         saved_id, saved_engine_played = self.game_id, self._engine_played_for_human
+        saved_foreign = self._foreign_game
+        saved_sgf = self._generate_sgf() if keep else ""  # should replaying fail
         if not keep:
             self._apply_next_settings()
         self.clear_log()
@@ -1812,7 +1843,7 @@ class GoTUI(
         if self.time_control_enabled:
             byo_stones = self._time_settings_byo_stones()
             self._gtp_mirrored(
-                f"time_settings {int(self._initial_main_time)} "
+                f"time_settings {int(self._start_main_time())} "
                 f"{int(self._initial_byo_time)} {byo_stones}"
             )
         self._gtp_mirrored("clear_board")
@@ -1850,6 +1881,7 @@ class GoTUI(
                 self.side_to_move = "W" if saved_history[-1][0] == "B" else "B"
                 self.pass_streak = saved_passes
                 self.game_id, self._engine_played_for_human = saved_id, saved_engine_played
+                self._foreign_game = saved_foreign
                 self.loaded_result = saved_loaded
                 if saved_result or saved_passes >= 2:
                     self.game_result = saved_result
@@ -1863,7 +1895,7 @@ class GoTUI(
                     "- continuing with a brand new game instead.[/bold red]"
                 )
                 if self.engine.is_alive():
-                    self.game_over = False  # the failed replay call set this
+                    self._abandon_game(saved_sgf)
                 else:
                     self.log_line(
                         "[bold red]The engine also failed during replay - "
@@ -1889,7 +1921,30 @@ class GoTUI(
         if not self.spectator_mode and self.side_to_move != self.human_color:
             self._genmove_for(self.side_to_move)
 
+    def _abandon_game(self, sgf: str) -> None:
+        """Start over after a failed replay: empty boards, and the game that
+        couldn't be replayed saved to a file."""
+        backup = f"game_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}_restart.sgf"
+        try:
+            with open(backup, "w", encoding="utf-8") as f:
+                f.write(sgf)
+            self.log_line(f"[dim]The game until now is in '{escape(backup)}'.[/dim]")
+        except OSError as exc:
+            self.log_line(f"[bold red]Could not save the old game:[/bold red] {escape(str(exc))}")
+        self.game_over = False  # the failed replay call may have set this
+        self._gtp_mirrored("clear_board")
+        self.sgf_root = None
+        self._reset_game_state()
+        self._place_handicap_and_set_first_mover()
+
     # -- time control -----------------------------------------------------
+
+    def _start_main_time(self) -> float:
+        """The main time a side starts with. Fischer without any would be
+        lost at once: the increment counts for the first move."""
+        if self.time_system == "fischer" and self._initial_main_time <= 0:
+            return self.fischer_increment
+        return self._initial_main_time
 
     @staticmethod
     def _fmt_time(seconds: float) -> str:
@@ -1951,9 +2006,9 @@ class GoTUI(
                 out_of_time = True
         elif self.time_system == "canadian":
             if c["main"] > 0:
-                # Still in main time - only fatal here if no Canadian
-                # byoyomi cushion was configured at all (pure sudden death).
-                if self._initial_byo_time <= 0 and elapsed > c["main"]:
+                # Still in main time: fatal once this move has also used up
+                # the whole period behind it (none: sudden death).
+                if elapsed > c["main"] + max(0.0, c["byo_time"]):
                     out_of_time = True
             else:
                 # In the Canadian period already: fatal once this single
@@ -1969,7 +2024,7 @@ class GoTUI(
                 out_of_time = c["byo_periods"] <= 0 or self._periods_used_up(c, over) >= c["byo_periods"]
             elif c["main"] <= 0 and c["byo_periods"] <= 0:
                 out_of_time = True
-        self._check_low_time(self.turn_color)
+        self._check_low_time(self.turn_color, elapsed)
         if out_of_time:
             self._lose_on_time(self.turn_color)
 
@@ -1985,7 +2040,7 @@ class GoTUI(
         if self.notify in ("os", "both"):
             self._os_notify("Your turn", "GoTUI: it's your move.")
 
-    def _check_low_time(self, color: str) -> None:
+    def _check_low_time(self, color: str, elapsed: float = 0.0) -> None:
         """Fire the same `self.notify` alert (bell/os/both), but for a
         different trigger: a shrinking time budget, not a turn change -
         the last byoyomi period (japanese), a low stone count in the
@@ -2000,12 +2055,20 @@ class GoTUI(
         if self.notify == "off" or self.spectator_mode or color != self.human_color:
             return
         c = self.clocks[color]
+        main = c["main"] - elapsed  # what the move being thought about leaves
         if self.time_system == "fischer":
-            is_low = c["main"] <= self.low_time_seconds
+            is_low = main <= self.low_time_seconds
         elif self.time_system == "canadian":
-            is_low = c["main"] <= 0 and c["byo_stones_left"] <= self.low_time_stones
+            if self._initial_byo_time <= 0:  # main time only
+                is_low = main <= self.low_time_seconds
+            else:
+                is_low = main <= 0 and c["byo_stones_left"] <= self.low_time_stones
         else:  # japanese
-            is_low = c["main"] <= 0 and c["byo_periods"] <= 1
+            if self._initial_byo_periods <= 0:  # main time only
+                is_low = main <= self.low_time_seconds
+            else:
+                used = self._periods_used_up(c, -main) if elapsed and main < 0 else 0
+                is_low = main <= 0 and c["byo_periods"] - used <= 1
         if not is_low:
             c["low_time_warned"] = False
             return
@@ -2080,8 +2143,27 @@ class GoTUI(
         time control isn't enabled at all."""
         if not self.time_control_enabled:
             return
+        if self.review_mode:  # starts when the review ends
+            self._paused_clock = (color, 0.0)
+            return
         self.turn_color = color
         self.turn_started_at = time.monotonic()
+
+    def _pause_clock(self) -> None:
+        """Stop the running clock without charging anything yet."""
+        if self.turn_color is None or self.turn_started_at is None:
+            return
+        self._paused_clock = (self.turn_color, time.monotonic() - self.turn_started_at)
+        self.turn_color = None
+        self.turn_started_at = None
+
+    def _resume_clock(self) -> None:
+        if self._paused_clock is None:
+            return
+        color, used = self._paused_clock
+        self._paused_clock = None
+        self.turn_color = color
+        self.turn_started_at = time.monotonic() - used
 
     def _stop_clock_and_deduct(self) -> float:
         """Stop whichever clock is running and deduct elapsed time from
@@ -2203,7 +2285,7 @@ class GoTUI(
         for clock in self.clocks.values():
             if clock["time_up"]:
                 clock.update(
-                    main=self._initial_main_time, byo_time=self._initial_byo_time,
+                    main=self._start_main_time(), byo_time=self._initial_byo_time,
                     byo_periods=self._initial_byo_periods,
                     byo_stones_left=self.byoyomi_stones, time_up=False,
                 )
@@ -2297,17 +2379,27 @@ class GoTUI(
             return False
         move_norm = move.strip().lower()
 
+        # Out of time while the engine was thinking: the move doesn't count,
+        # so it must not stay on the engine's board either.
+        if self._check_time_forfeit(color):
+            if move_norm != "resign" and self.gtp("undo", quiet=True, engine=acting_engine) is None:
+                self.log_line("[yellow]The engine couldn't take its late move back - use 'restart'.[/yellow]")
+            self.refresh_board()
+            return False
+
         # In spectator mode, tell the OTHER engine about this move too, so
         # both stay in sync with the actual game state (they're separate
         # processes with separate internal boards).
         if self.engine2 is not None:
             other_engine = self._engine_for(other)
             if move_norm != "resign" and other_engine is not acting_engine:
-                self.gtp(f"play {color} {move.strip()}", quiet=True, engine=other_engine)
+                if self.gtp(f"play {color} {move.strip()}", quiet=True, engine=other_engine) is None:
+                    self.log_line(
+                        f"[red]The other engine rejected {escape(move.strip())} - the boards "
+                        "differ now, use 'restart'.[/red]"
+                    )
 
         self.refresh_board()
-        if self._check_time_forfeit(color):
-            return False
 
         if move_norm == "resign":
             winner = other
@@ -2359,6 +2451,11 @@ class GoTUI(
             return
         self._genmove_for(self.side_to_move)
 
+    #: how often autoplay restarts a failing engine before it gives up, and
+    #: how long it waits before each time
+    AUTOPLAY_MAX_RESTARTS = 3
+    AUTOPLAY_RESTART_PAUSE = 1.0
+
     def start_autoplay(self) -> None:
         """The 'autoplay' command: repeatedly genmove for whoever's
         currently to move - in normal mode this means the engine plays
@@ -2389,15 +2486,28 @@ class GoTUI(
         self._autoplay_stop_requested = False
         self.log_line("[bold]Autoplay started[/bold] - use 'break' to stop.")
         restart_count = 0
+        in_a_row = 0  # restarts without a move in between
         try:
             while not self._autoplay_stop_requested:
-                if not self._genmove_for(self.side_to_move):
+                if self._genmove_for(self.side_to_move):
+                    in_a_row = 0
+                else:
                     if (
                         self.autoplay_auto_restart
                         and self._engine_failure_pending
                         and not self._autoplay_stop_requested
                     ):
+                        if in_a_row >= self.AUTOPLAY_MAX_RESTARTS:
+                            self.log_line(
+                                f"[bold red]The engine failed again after {in_a_row} restarts "
+                                "without a single move - giving up.[/bold red]"
+                            )
+                            break
                         restart_count += 1
+                        in_a_row += 1
+                        time.sleep(self.AUTOPLAY_RESTART_PAUSE)
+                        if self._autoplay_stop_requested:
+                            break
                         self.log_line(
                             f"[yellow]Engine failure during autoplay (auto-restart "
                             f"#{restart_count}) - restarting the engine and "
@@ -2494,8 +2604,15 @@ class GoTUI(
                  if history[i][0] == self.human_color), 0,
             )
             count = min(count, 2)
-        for _ in range(count):
-            self._gtp_mirrored("undo")
+        if not count and not self.game_result and not self.game_over:
+            self.log_line("[yellow]Nothing to take back.[/yellow]")
+            return
+        for taken in range(count):
+            if self._gtp_mirrored("undo") is None:
+                self.log_line("[yellow]The engine can't take a move back.[/yellow]")
+                if not taken:
+                    return
+                break
             self.side_to_move = history.pop()[0]
         del self.move_analysis[len(history):]
         del self.move_winrates[len(history):]
@@ -2504,7 +2621,8 @@ class GoTUI(
         self._revive_clocks()
         if self.graph_enabled:
             self._refresh_analysis_bar()
-        self.pass_streak = 0
+        # An earlier pass still counts towards "both passed".
+        self.pass_streak = 1 if history and history[-1][1] == "pass" else 0
         self.game_over = False
         self.game_result = None
         if self.autosave and had_moves:
@@ -2523,6 +2641,9 @@ class GoTUI(
         given explicitly ("resign b" / "resign w"), since there's no
         single natural side to resign "on behalf of" when both sides are
         just engines playing each other."""
+        if self.game_over:
+            self.log_line("[yellow]The game is over already.[/yellow]")
+            return
         if self.spectator_mode:
             if color not in ("b", "w"):
                 self.log_line(
@@ -2720,6 +2841,9 @@ class GoTUI(
         def value(name: str, default: str = "") -> str:
             return root.props.get(name, [default])[0].strip()
 
+        if value("GM") not in ("", "1"):
+            raise ValueError(f"not a Go game (GM[{value('GM')}])")
+
         def number(name: str, kind, default):
             try:
                 return kind(value(name).split(":")[0])
@@ -2749,6 +2873,13 @@ class GoTUI(
 
     # -- review and guess mode ----------------------------------------------
 
+    def _warn_damaged(self, root: "sgf_tree.Node") -> None:
+        if root.damaged:
+            self.log_line(
+                f"[bold yellow]This file is damaged at line {root.damaged}: what follows "
+                "is not loaded and would be missing if you save over it.[/bold yellow]"
+            )
+
     def _review_moves(self) -> list[tuple[str, str]]:
         """The moves of the line under review, as in move_history."""
         size = self.review_setup[0]
@@ -2763,6 +2894,7 @@ class GoTUI(
         try:
             self.review_engine = GTPEngine(self.engine.path, self.engine.args)
             self.review_engine.start()
+            engine_options.apply(self.review_engine, self.rules, "")
         except EngineError as exc:
             self.log_line(f"[bold red]Failed to start review engine:[/bold red] {escape(str(exc))}")
             self.review_engine = None
@@ -2786,6 +2918,7 @@ class GoTUI(
         if not self._start_review_engine():
             return
         self.review_mode = True
+        self._pause_clock()
         # Moves of a loaded file that lie ahead are there to look at too.
         self.review_path = path + path[-1].main_line()[1:]
         self.review_setup = (
@@ -2803,7 +2936,15 @@ class GoTUI(
             self.review_engine.send(f"boardsize {size}")
             self.review_engine.send(f"komi {komi}")
             self.review_engine.send("clear_board")
-            for color, coord in [("B", stone) for stone in handicap] + setup + moves[:ply]:
+            rejected = []
+            for color, coord in [("B", stone) for stone in handicap] + setup:
+                if not self.review_engine.send(f"play {color} {coord}").ok:
+                    rejected.append(coord)
+            if rejected:
+                self.log_line(
+                    f"[yellow]The engine rejected these setup stones: {', '.join(rejected)}.[/yellow]"
+                )
+            for color, coord in moves[:ply]:
                 self.review_engine.send(f"play {color} {coord}")
             self.review_ply = ply
             board_text = self.review_engine.send("showboard").text
@@ -2905,6 +3046,9 @@ class GoTUI(
                 self.log_line("[dim]No comment here. Write one with 'comment <text>'.[/dim]")
             return
         node.comment = "" if text == "-" else text
+        ply = len(moves)
+        if text == "-" and ply and moves == self.move_history[:ply] and ply <= len(self.move_analysis):
+            self.move_analysis[ply - 1] = None  # or saving would write it again
         self._ui(self._draw_panels)
         # Write it into what the game keeps, too.
         size = self.review_setup[0] if self.review_mode else self.board_size
@@ -2922,20 +3066,38 @@ class GoTUI(
         if len(parts) == 2 and parts[1].lower() in ("b", "w"):
             argument, color = parts[0], parts[1].upper()
         try:
-            with open(argument, "r", encoding="utf-8", errors="replace") as f:
-                parsed = self._parse_sgf(f.read())
+            parsed = self._parse_sgf(sgf_tree.read(argument)[0])
         except (OSError, ValueError) as exc:
             self.log_line(f"[bold red]Failed to read SGF file '{escape(str(argument))}':[/bold red] {escape(str(exc))}")
             return
         if not parsed["moves"]:
             self.log_line("[yellow]This file has no moves to guess.[/yellow]")
             return
+        size = parsed["size"]
+        if not 2 <= size <= 25:
+            self.log_line(f"[bold red]Board size {size} is not possible (2 to 25).[/bold red]")
+            return
         if not self._start_review_engine():
             return
-        size = parsed["size"]
         handicap = [self._sgf_to_coord(c, size).upper() for c in parsed["handicap_stones"]]
+        try:
+            accepted = self.review_engine.send(f"boardsize {size}").ok
+            if accepted and not handicap and not parsed["setup"] and parsed["handicap"] > 1:
+                # "HA" without the stones: the usual points.
+                self.review_engine.send("clear_board")
+                placed = self.review_engine.send(f"fixed_handicap {parsed['handicap']}")
+                handicap = placed.text.upper().split() if placed.ok else []
+        except EngineError as exc:
+            self.log_line(f"[bold red]The review engine failed:[/bold red] {escape(str(exc))}")
+            accepted = False
+        if not accepted:
+            self.log_line(f"[bold red]The engine rejects board size {size}.[/bold red]")
+            self.review_engine.kill()
+            self.review_engine = None
+            return
         setup = [(color, self._sgf_to_coord(c, size).upper()) for color, c in parsed["setup"]]
         self.review_mode = True
+        self._pause_clock()
         self.review_path = parsed["root"].main_line()
         self.review_setup = (size, parsed["komi"], handicap, setup, self._start_color(parsed, handicap))
         self.guess = {"color": color, "hits": 0, "tries": 0}
@@ -2945,6 +3107,7 @@ class GoTUI(
             f"{escape(players['PW'] or 'White')}, {len(parsed['moves'])} moves. Type a coordinate "
             f"or 'pass'; 'exitreview' stops."
         )
+        self._warn_damaged(parsed["root"])
         self._log_comment(self.review_path[0])
         self.review_ply = 0
         self._guess_advance(0)
@@ -2979,6 +3142,10 @@ class GoTUI(
             self.log_line("[yellow]The game is over - 'exitreview' returns to yours.[/yellow]")
             return
         actual = moves[self.review_ply][1]
+        size = self.review_setup[0]
+        if coord.lower() != "pass" and scoring.point(coord, size) is None:
+            self.log_line(f"[yellow]'{escape(coord)}' is not a point on this board.[/yellow]")
+            return
         self.guess["tries"] += 1
         if coord.upper() == actual.upper():
             self.guess["hits"] += 1
@@ -3004,6 +3171,7 @@ class GoTUI(
         self.review_mode = False
         self.review_ply = 0
         self.review_path = []
+        self._resume_clock()
         self.log_line("[dim]Exited review mode - back to live play.[/dim]")
         self.refresh_board()
 
@@ -3016,8 +3184,7 @@ class GoTUI(
         a move partway through, so a partially-corrupt or hand-edited SGF
         still loads as much as it validly can."""
         try:
-            with open(filename, "r", encoding="utf-8") as f:
-                text = f.read()
+            text = sgf_tree.read(filename)[0]
         except Exception as exc:
             self.log_line(f"[bold red]Failed to read SGF file '{escape(str(filename))}':[/bold red] {escape(str(exc))}")
             return
@@ -3029,6 +3196,14 @@ class GoTUI(
             return
         size = parsed["size"]
         if size != self.board_size:
+            # Make sure of the size before the running game is thrown away.
+            if not 2 <= size <= 25:
+                self.log_line(
+                    f"[bold red]Board size {size} is not possible (2 to 25) - the game goes on.[/bold red]"
+                )
+                return
+            if not self._engines_accept_size(size):
+                return
             self.log_line(
                 f"[yellow]SGF board size ({size}) differs from the current "
                 f"session ({self.board_size}) - switching to {size}x{size} "
@@ -3048,14 +3223,22 @@ class GoTUI(
         self.setup_stones, self.first_to_move = [], ""
         self.game_players = parsed["players"]
         self.sgf_root = parsed["root"]
+        # Only an unfinished game GoTUI saved with your names is yours to finish.
+        self._foreign_game = not (
+            parsed["root"].props.get("AP", [""])[0].startswith("gotui:")
+            and not parsed["root"].props.get("RE", [""])[0].strip()
+            and all(
+                parsed["players"][key] in ("", self.configured_players[key]) for key in ("PB", "PW")
+            )
+        )
 
         if parsed["handicap_stones"]:
             coords = [self._sgf_to_coord(c, self.board_size) for c in parsed["handicap_stones"]]
             for coord in coords:
                 self._gtp_mirrored(f"play B {coord}")
             self.handicap_stones = [c.upper() for c in coords]
-        elif parsed["handicap"] > 0 and not parsed["setup"]:
-            self._place_handicap_and_set_first_mover()
+        elif parsed["handicap"] > 1 and not parsed["setup"]:
+            self._place_handicap_and_set_first_mover(parsed["handicap"])
         rejected = []
         for color, sgf_coord in parsed["setup"]:
             coord = self._sgf_to_coord(sgf_coord, self.board_size)
@@ -3073,9 +3256,10 @@ class GoTUI(
             self.log_line(f"[dim]Set up {black} black and {len(self.setup_stones) - black} white stone(s).[/dim]")
         if parsed["root"].lost_setup:
             self.log_line(
-                "[yellow]This file sets stones in the middle of the game; those are not loaded "
-                "and would be missing if you save it.[/yellow]"
+                "[yellow]This file sets stones in the middle of the game; those are not shown "
+                "on the board, but stay in the file when you save it.[/yellow]"
             )
+        self._warn_damaged(parsed["root"])
         self.first_to_move = self._start_color(parsed, self.handicap_stones)
         self.side_to_move = self._first_color()
 
@@ -3120,6 +3304,9 @@ class GoTUI(
         default for a future normal game."""
         path = filename or self.config_path
         words = (filename or "").split()
+        if words and words[0].startswith("--") and words[0] != "--profile":
+            self.log_line("[yellow]Usage: saveconfig [<file> | --profile <name>][/yellow]")
+            return
         if words and words[0] == "--profile":
             path = _profile_path(words[1]) if len(words) == 2 else None
             if path is None:
@@ -3130,7 +3317,7 @@ class GoTUI(
                 return
         data = {
             "engine": self.engine.path,
-            "engine_args": " ".join(self._engine_args),
+            "engine_args": shlex.join(self._engine_args),
             "size": self.next_board_size,
             "komi": self.next_komi,
             "handicap": self.handicap,
@@ -3170,6 +3357,9 @@ class GoTUI(
             "autosave": self.autosave,
             "autosave_file": self.autosave_file,
         }
+        # A second engine set up in that file by hand stays there.
+        old = _load_config_file(path)
+        data.update({key: old[key] for key in ("engine2", "engine2_args") if key in old})
         try:
             if words and words[0] == "--profile":
                 os.makedirs(PROFILE_DIR, exist_ok=True)
@@ -3262,6 +3452,8 @@ class GoTUI(
         if key in ("low-time-stones", "low-time-seconds"):
             try:
                 parsed = int(value) if key == "low-time-stones" else float(value)
+                if not (1 if key == "low-time-stones" else 0) <= parsed < float("inf"):
+                    raise ValueError(value)
             except ValueError:
                 self.log_line(f"[red]Invalid value for {escape(str(key))}: '{escape(str(value))}'[/red]")
                 return
@@ -3274,6 +3466,8 @@ class GoTUI(
         if key in ("blunder-threshold", "mistake-threshold", "inaccuracy-threshold"):
             try:
                 parsed = float(value)
+                if not 0 <= parsed < float("inf"):
+                    raise ValueError(value)
             except ValueError:
                 self.log_line(f"[red]Invalid value for {escape(str(key))}: '{escape(str(value))}'[/red]")
                 return
@@ -3284,6 +3478,11 @@ class GoTUI(
             else:
                 self.inaccuracy_threshold = parsed
             self.log_line(f"[dim]{escape(str(key))} set to {parsed}. Takes effect immediately.[/dim]")
+            if not self.inaccuracy_threshold <= self.mistake_threshold <= self.blunder_threshold:
+                self.log_line(
+                    "[yellow]Note: the thresholds should rise from inaccuracy over mistake "
+                    "to blunder.[/yellow]"
+                )
             return
         if key not in self._SETTABLE_KEYS:
             known = ", ".join(sorted(list(self._SETTABLE_KEYS) + [
@@ -3679,6 +3878,7 @@ class GoTUI(
         self.review_mode = False
         self.review_ply = 0
         self.review_path = []
+        self._resume_clock()
         if self.review_engine is not None:
             self.review_engine.kill()
             self.review_engine = None
@@ -3806,6 +4006,7 @@ class GoTUI(
                     "continuing to play, rather than waiting to find out on your next move.[/yellow]"
                 )
                 self.game_over = True
+                self._engine_failure_pending = True
                 if use_live:
                     self._ui(self._show_analysis_bar, False)
                 return
@@ -3873,7 +4074,7 @@ class GoTUI(
         if board_resp is not None and board_resp.ok:
             self._ui(self._update_board_widget, board_resp.text)
 
-    def _winrate_to_pct(self, winrate_str: str) -> float:
+    def _winrate_to_pct(self, winrate_str: str, command: str = "") -> float:
         """kata-analyze reports winrate as a float in [0,1]; lz-analyze
         reports it as an integer in [0,10000] (10000x the winrate) - same
         underlying quantity, different scale (per KataGo's own GTP
@@ -3886,7 +4087,9 @@ class GoTUI(
         cannot be a valid [0,1] fraction, so must be the 0-10000 integer
         scale - rather than trusting the command name alone."""
         val = float(winrate_str)
-        if val > 1.0:
+        # A plain "1" could be either: 100% from kata-analyze, 0.01% from lz-analyze.
+        command = command or getattr(self, "analyze_cmd", "")
+        if val > 1.0 or (str(winrate_str) == "1" and command.startswith("lz")):
             return val / 100.0  # 0-10000 scale -> 0-100 percentage
         return val * 100.0  # 0-1 scale -> 0-100 percentage
 
@@ -4474,7 +4677,7 @@ class GoTUI(
             if not raw_cmd:
                 self.log_line("[yellow]Empty command after '/' — nothing sent.[/yellow]")
                 return
-            self.gtp(raw_cmd)
+            self._raw_command(raw_cmd)
             self.refresh_board()
             return
         if COORD_RE.match(text):
@@ -4482,6 +4685,18 @@ class GoTUI(
             return
 
         self.log_line(f"[red]Not a recognized coordinate or command:[/red] {escape(str(text))}")
+
+    def _raw_command(self, command: str) -> None:
+        """'/...': whatever changes the board goes to both engines."""
+        word = command.split()[0].lower()
+        if self.engine2 is not None and word in ("play", "undo", "clear_board", "boardsize", "komi"):
+            self._gtp_mirrored(command, quiet=False)
+            return
+        answer = self.gtp(command)
+        parts = command.split()
+        if self.engine2 is not None and word == "genmove" and answer and len(parts) > 1:
+            if answer.strip().lower() != "resign":
+                self.gtp(f"play {parts[1]} {answer.strip()}", quiet=True, engine=self.engine2)
 
     # -- key bindings ---------------------------------------------------
 
@@ -4739,8 +4954,11 @@ def _validate_and_coerce_args(args: argparse.Namespace) -> None:
         """Coerce `args.<name>` to int in place, recording an error
         instead of raising if it's not a valid int or below `minimum`."""
         try:
-            val = int(getattr(args, name))
-        except (TypeError, ValueError):
+            raw = getattr(args, name)
+            val = int(raw)
+            if isinstance(raw, float) and raw != val:
+                raise ValueError(raw)
+        except (TypeError, ValueError, OverflowError):
             errors.append(f"{name} must be an integer, got {getattr(args, name)!r}")
             return
         if minimum is not None and val < minimum:
@@ -4752,6 +4970,8 @@ def _validate_and_coerce_args(args: argparse.Namespace) -> None:
         """Same as `_as_int()` but for float-valued settings."""
         try:
             val = float(getattr(args, name))
+            if not math.isfinite(val):
+                raise ValueError(val)
         except (TypeError, ValueError):
             errors.append(f"{name} must be a number, got {getattr(args, name)!r}")
             return
@@ -4810,10 +5030,13 @@ def _validate_and_coerce_args(args: argparse.Namespace) -> None:
         val = getattr(args, name)
         if isinstance(val, bool):
             return
-        if isinstance(val, str) and val.lower() in ("true", "false"):
-            setattr(args, name, val.lower() == "true")
+        word = str(val).strip().lower()
+        if word in ("true", "yes", "on", "1"):
+            setattr(args, name, True)
+        elif word in ("false", "no", "off", "0", "", "none"):
+            setattr(args, name, False)
         else:
-            setattr(args, name, bool(val))
+            errors.append(f"{name} must be true or false, got {val!r}")
 
     _as_int("move_numbers", minimum=0)
     args.line_color = str(args.line_color or "").strip()
@@ -4843,6 +5066,14 @@ def _validate_and_coerce_args(args: argparse.Namespace) -> None:
     _as_bool("autosave")
 
     _as_float("auto_analyze_duration", minimum=0.001)
+
+    args.engine2 = str(args.engine2).strip() if args.engine2 else None
+    args.engine2_args = str(args.engine2_args or "")
+    for name in ("engine_args", "engine2_args"):
+        try:
+            shlex.split(str(getattr(args, name)))
+        except ValueError as exc:
+            errors.append(f"{name}: {exc} in {getattr(args, name)!r}")
 
     if errors:
         raise SystemExit(
@@ -4908,7 +5139,7 @@ def parse_args() -> argparse.Namespace:
     )
     p.add_argument(
         "--engine2-args",
-        default="",
+        default=None,
         help="extra CLI args for the second engine, same quoting as --engine-args",
     )
     p.add_argument("--size", type=int, default=None, help=f"board size (default: {_CONFIGURABLE_DEFAULTS['size']})")
@@ -5117,13 +5348,28 @@ def parse_args() -> argparse.Namespace:
                 f"no profile '{args.profile}' (saved profiles: {known}). Start without "
                 f"--profile and type 'saveconfig --profile {args.profile}' to create it."
             )
-    elif args.config is None:
+    warnings: list[str] = []
+    if args.config is None:
         args.config = DEFAULT_CONFIG_PATH
-    config = _load_config_file(args.config)
+    elif args.profile is None and not os.path.exists(args.config):
+        warnings.append(f"there is no config file '{args.config}' - using the defaults")
+        print(f"warning: {warnings[-1]}", file=sys.stderr)
+    config = _load_config_file(args.config, warnings)
+    for key in config:
+        if key not in _CONFIGURABLE_DEFAULTS:
+            warnings.append(f"unknown setting '{key}' in '{args.config}' is ignored")
+            print(f"warning: {warnings[-1]}", file=sys.stderr)
     for name, hardcoded in _CONFIGURABLE_DEFAULTS.items():
         if getattr(args, name, None) is None:
             setattr(args, name, config.get(name, hardcoded))
     _validate_and_coerce_args(args)
+    if args.time_system == "japanese" and args.byoyomi_time > 0 and args.byoyomi_periods == 0:
+        warnings.append("byoyomi_time has no effect without byoyomi_periods (japanese time)")
+    if not args.inaccuracy_threshold <= args.mistake_threshold <= args.blunder_threshold:
+        warnings.append(
+            "the thresholds should rise from inaccuracy over mistake to blunder"
+        )
+    args.config_warnings = warnings
     return args
 
 
@@ -5145,7 +5391,9 @@ def batch_review(args: argparse.Namespace) -> int:
     commands = [args.analyze_cmd] + [c for c in GoTUI.KNOWN_ANALYZE_CMDS if c != args.analyze_cmd]
     reviewer = batch.Reviewer(
         engine, commands, args.analyze_interval, args.analyze_duration,
-        _INFO_RE, lambda value: GoTUI._winrate_to_pct(None, value), classify, args.rules,
+        _INFO_RE,
+        lambda value: GoTUI._winrate_to_pct(None, value, reviewer.commands[0]),
+        classify, args.rules,
     )
     try:
         engine.start()
@@ -5207,6 +5455,7 @@ def main() -> None:
         config_path=args.config,
         engine2_path=args.engine2,
         engine2_args=shlex.split(args.engine2_args) if args.engine2_args else [],
+        config_warnings=args.config_warnings,
     )
     app.run()
 

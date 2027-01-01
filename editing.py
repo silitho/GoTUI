@@ -2,6 +2,8 @@
 info; part of the app class."""
 from __future__ import annotations
 
+from datetime import datetime
+
 from rich.markup import escape
 
 import sgf_tree
@@ -201,9 +203,15 @@ class SgfCommands:
         if prop in self.game_players:
             self.game_players[prop] = value
         elif prop == "RE":
+            ended = bool(self.game_result) and self.game_over
             if self.game_result:
                 self.game_result = value or None
             self.loaded_result = (list(self.move_history), value) if value else None
+            if ended:  # the statistics follow the correction
+                if value:
+                    self._record_result()
+                else:
+                    self._forget_result()
         if self.sgf_root is None:
             self.sgf_root = sgf_tree.Node()
         # Into what the game keeps, and into the reviewed copy of it, which
@@ -383,7 +391,8 @@ class SgfCommands:
         self._review_goto(ply + 1)
 
     def delete_variation(self) -> None:
-        """'delete': remove the shown move and everything after it."""
+        """'delete': remove the shown move and everything after it. Where
+        that is more than one move, it takes a second 'delete'."""
         if not self._may_edit():
             return
         ply = self.review_ply
@@ -397,6 +406,15 @@ class SgfCommands:
             )
             return
         coord = self._review_moves()[ply - 1][1]
+        shown = self.review_path[ply]
+        if shown.children and self._delete_asked is not shown:
+            self._delete_asked = shown
+            self.log_line(
+                f"[yellow]This deletes {coord} and everything that follows it, and there is "
+                "no way back. Type 'delete' again to do it.[/yellow]"
+            )
+            return
+        self._delete_asked = None
         parent = self.review_path[ply - 1]
         parent.children.remove(self.review_path[ply])
         self.review_path = self.review_path[: ply - 1] + parent.main_line()
@@ -409,6 +427,16 @@ class SgfCommands:
         if not self._may_edit():
             return
         moves = self._review_moves()
+        # A result doesn't survive another line: keep the game as it was.
+        backup = ""
+        if moves != self.move_history and self.info_value("RE"):
+            backup = f"game_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}_promote.sgf"
+            try:
+                with open(backup, "w", encoding="utf-8") as f:
+                    f.write(self._generate_sgf())
+            except OSError as exc:
+                self.log_line(f"[bold red]Could not save the old game, nothing changed:[/bold red] {escape(str(exc))}")
+                return
         for parent, node in zip(self.review_path, self.review_path[1:]):
             parent.children.remove(node)
             parent.children.insert(0, node)
@@ -416,7 +444,7 @@ class SgfCommands:
         if moves == self.move_history:
             self.log_line("[dim]This line is the game already.[/dim]")
             return
-        if self._take_over(moves) is None:
+        if self._take_over(moves, backup) is None:
             return
         self._keep_review_tree()
         self._start_clock(self.side_to_move)
@@ -425,6 +453,8 @@ class SgfCommands:
             f"[green]The shown line is the game now ({len(moves)} moves); the old one is a "
             f"variation. {self._color_name(self.side_to_move)} to move after 'exitreview'.[/green]"
         )
+        if backup:
+            self.log_line(f"[dim]The game with its result is in '{escape(backup)}'.[/dim]")
 
     def _may_edit(self) -> bool:
         if self.guess is not None:
@@ -514,6 +544,12 @@ class SgfCommands:
             self.log_line("[yellow]The engine rejected a stone - nothing changed.[/yellow]")
             self.game_over = False
         else:
+            changed = (placed, first) != (previous, self.first_to_move)
+            if changed and self.sgf_root is not None and self.sgf_root.children:
+                # Moves taken back belong to the old start position.
+                self.sgf_root.children = []
+                self.sgf_root.after = []
+                self.log_line("[dim]The moves that were taken back are dropped from the game.[/dim]")
             self.handicap_stones, self.setup_stones, self.first_to_move = [], placed, first
             self.loaded_result, self.scoring = None, None
         self.side_to_move = self._first_color()

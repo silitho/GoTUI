@@ -3,6 +3,32 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.64.3] - 2027-01-01
+
+### Fixed
+Findings of an OpenSpec review of GoTUI.
+
+- SGF: stones set up in the middle of a game survive saving; a damaged file is
+  reported and no longer overwritten by `--batch-overwrite`, which also keeps
+  further games and the character set; other games than Go are rejected;
+  `loadsgf` and `guess` use the file's handicap and check the board size first.
+- Engines: a failed start, a timeout, a rejected command, a failed replay after
+  `restart` and a move that arrives after time ran out no longer leave app and
+  engine apart; `autoplay` gives up after three restarts in a row.
+- Time control: Fischer without main time, Canadian time forfeit in main time
+  and the low-time warning without byoyomi work.
+- Configuration: invalid values are refused, unknown settings and unreadable
+  files are reported, `//` inside strings is kept, `engine2` and `engine2_args`
+  are read, and `saveconfig` quotes engine arguments.
+- `undo`, `resign`, `promote`, `delete`, `setup`, `info result`, `comment -`,
+  `compare`, `tournament`, `stats` and KataGo/Leela Zero winrates of `1`.
+- `requirements.txt` lists `textual-serve` and `aiohttp`.
+
+### Changed
+- `delete` of more than one move takes a second `delete`.
+- The clock stands still in review mode and while guessing.
+- Loaded games of other players don't count in `stats`.
+
 ## [1.64.2] - 2027-01-01
 
 ### Fixed

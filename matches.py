@@ -87,10 +87,10 @@ class MatchCommands:
 
         # One history per engine: what each said at the earlier positions of
         # the game as it is now (undone moves drop out).
-        self.compare_history[tuple(self.move_history)] = winrates
+        self.compare_history[(self.game_id, tuple(self.move_history))] = winrates
         shown = [
             self.compare_history[line]
-            for line in (tuple(self.move_history[:n]) for n in range(ply + 1))
+            for line in ((self.game_id, tuple(self.move_history[:n])) for n in range(ply + 1))
             if line in self.compare_history
         ]
         for i, name in enumerate(names):
@@ -117,6 +117,7 @@ class MatchCommands:
         results: list[str] = []
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         saved_players = dict(self.game_players)
+        self._engine_failure_pending = False
         self._referee = players[0]  # one engine scores all games
         self._autoplay_active = True
         self._autoplay_stop_requested = False
@@ -154,6 +155,7 @@ class MatchCommands:
                 self.log_line(escape(line))
         finally:
             stopped = self._autoplay_stop_requested
+            failed = self._engine_failure_pending
             self._autoplay_active = False
             self._autoplay_stop_requested = False
             self._referee = None
@@ -162,7 +164,11 @@ class MatchCommands:
                 self.engine, self.engine2 = players
             self.game_players = saved_players
             self.game_over = True
-        self.log_line(f"[bold]Tournament {'stopped' if stopped else 'finished'}: {played} game(s).[/bold]")
+        if failed:
+            state = "aborted after an engine failure"
+        else:
+            state = "stopped" if stopped else "finished"
+        self.log_line(f"[bold]Tournament {state}: {played} game(s).[/bold]")
         for i in (0, 1):
             self.log_line(f"  {escape(names[i])}: {wins[i]} win(s), {wins[1 - i]} loss(es)")
         if draws or unfinished:

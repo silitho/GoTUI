@@ -6,7 +6,7 @@
 
 <p align="center"><img src="./docs/screenshot.png" width="600" alt="GoTUI im Terminal: eine 13x13-Partie in der Durchsicht auf dem grafischen Brett, mit Spielbaum und Varianten"></p>
 
-**Version 1.58.0** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
+**Version 1.64.3** — Änderungen siehe [CHANGELOG.md](./docs/CHANGELOG.md).
 
 Eine schlanke Terminal-UI zum Go-Spielen gegen jede Engine, die das
 [Go Text Protocol (GTP)](https://www.lysator.liu.se/~gunnar/gtp/) spricht:
@@ -15,8 +15,9 @@ Pachi, GNU Go, KataGo, Leela Zero, ...
 Analog zu einer UCI-TUI für Schach, nur dass GTP noch einfacher ist: reines
 zeilenbasiertes Text-Protokoll ohne Handshake. Die App startet die Engine als
 Subprocess, spielt Kommandos per stdin/stdout aus und lässt die Engine selbst
-das Board zeichnen (`showboard`) — dadurch muss die App keine eigene
-Go-Logik (Ko, Gefangene, Punktezählung) implementieren.
+das Board zeichnen (`showboard`) — Schlagen und Ko bleiben damit Sache der
+Engine. Nur aufgebaute Stellungen, Varianten und das Zählen mit toten Steinen
+berechnet GoTUI selbst.
 
 Alle Engine-Kommunikation läuft in einem Hintergrund-Thread; die Oberfläche
 (inkl. Ctrl+C zum Beenden) bleibt dadurch immer bedienbar, selbst wenn eine
@@ -737,7 +738,6 @@ Falls die Brettgröße der Datei von der aktuellen Sitzung abweicht,
 wechselt das Brett automatisch auf die passende Größe. Nachgespielt wird die
 Hauptlinie; Varianten und Kommentare bleiben erhalten (siehe
 [SGF-Varianten, Kommentare und Raten](#sgf-varianten-kommentare-und-raten)).
-Aufstellsteine außer der Vorgabe (`AW`, spätere `AB`) werden nicht unterstützt.
 Nach dem Laden ist die Seite am Zug, die es auch tatsächlich ist — `g` drücken,
 damit die Engine weiterspielt, oder selbst einen Zug eingeben.
 
@@ -745,8 +745,9 @@ damit die Engine weiterspielt, oder selbst einen Zug eingeben.
 
 `loadsgf` lädt Dateien mit Aufbausteinen (`AB`, `AW`, `PL`), zum Beispiel
 Go-Probleme (Tsumego); danach zeigt `rv 0` die Ausgangsstellung. Steine, die
-mitten in der Partie gesetzt werden, werden nicht unterstützt; GoTUI sagt das
-beim Laden.
+mitten in der Partie gesetzt werden, erscheinen nicht auf dem Brett; GoTUI sagt
+das beim Laden, und `savesgf` behält sie. Eine beschädigte Datei wird bis zur
+schadhaften Stelle geladen, mit einer Warnung.
 
 Vor dem ersten Zug kannst du selbst eine Stellung aufbauen:
 
@@ -822,9 +823,10 @@ zusammen mit dem Brett angezeigt, sobald man dort ankommt.
 
 Während der Durchsicht sind normale Spielbefehle (Zug spielen, `pass`,
 `undo`, `genmove`, `analyze`, ...) blockiert, mit einem Hinweis, zuerst
-`exitreview` zu nutzen — die Durchsicht ist zum Ansehen gedacht, nicht
-zum Abzweigen in eine andere Variante. Einstellungen, `help` und `clear`
-funktionieren weiterhin normal.
+`exitreview` zu nutzen. Eine andere Zugfolge probierst du mit Koordinaten aus
+(siehe [Varianten bearbeiten](#varianten-bearbeiten)). Einstellungen, `help`
+und `clear` funktionieren weiterhin normal. Die Uhr steht, bis du die
+Durchsicht verlässt.
 
 ## Handicap
 
@@ -940,7 +942,9 @@ Zwei In-App-Befehle verwalten das, ohne JSON von Hand zu bearbeiten:
 `--engine2`/`--engine2-args` (Zuschauermodus) werden dabei bewusst
 **nicht** mitgespeichert, damit eine einmalige Zuschauer-Sitzung nicht
 versehentlich zum Standard wird, wenn man beim nächsten Mal eigentlich
-selbst spielen möchte.
+selbst spielen möchte. Von Hand in die Datei geschriebene `engine2` und
+`engine2_args` werden verwendet und bleiben erhalten. Über unbekannte
+Einstellungen warnt GoTUI.
 
 ## Profile
 
@@ -999,8 +1003,8 @@ gotui --engine pachi --main-time 600 --byoyomi-time 30 --byoyomi-periods 3 \
 - Japanese: feuert, sobald nur noch die letzte Byoyomi-Periode übrig ist.
 - Canadian: feuert, sobald nur noch `--low-time-stones` (Standard 3)
   Züge in der aktuellen Periode übrig sind.
-- Fischer: feuert, sobald die Grundzeit auf `--low-time-seconds`
-  (Standard 30) sinkt.
+- Fischer und jede Zeitkontrolle ohne Byoyomi (nur Grundzeit): feuert, sobald
+  die Grundzeit auf `--low-time-seconds` (Standard 30) sinkt.
 
 Feuert einmal pro Niedrig-Zeit-Episode — verlässt die Uhr den
 Niedrig-Zustand wieder (z.B. Reset einer Canadian-Periode mit frischem
@@ -1186,7 +1190,8 @@ alle Varianten. Achtung: `b3` ist ein Zug, `b 3` blättert zurück.
 - `promote` (`pr`) macht die gezeigte Zugfolge zur Partie und zur Hauptlinie
   der Datei. Die alte Partie bleibt als Variante erhalten. Wie bei `playfrom`
   geht es nach `exitreview` am Ende dieser Zugfolge weiter.
-- `delete` (`del`) löscht den gezeigten Zug und alles danach. Züge der
+- `delete` (`del`) löscht den gezeigten Zug und alles danach; ist das mehr als
+  ein Zug, tippe es ein zweites Mal. Züge der
   laufenden Partie lassen sich nicht löschen; mach eine andere Zugfolge zur
   Partie oder nimm `playfrom`.
 
@@ -1253,7 +1258,8 @@ Jede zu Ende gespielte Partie gegen die Engine wird in `~/.gotui/stats.json`
 festgehalten (Aufgabe, zweimal Passen oder Zeit). `stats` zeigt die Bilanz, die
 letzten fünf Partien und einen Vorschlag für die nächste; `stats apply`
 übernimmt ihn. Nicht gezählt werden Zuschauerpartien und Partien, in denen die
-Engine für dich gezogen hat (`genmove`, `autoplay`). Nimmst du nach Spielende
+Engine für dich gezogen hat (`genmove`, `autoplay`), ebenso geladene Partien
+anderer Spieler. Nimmst du nach Spielende
 mit `undo` oder `playfrom` zurück, fällt das Ergebnis wieder heraus.
 
 Der Vorschlag gilt für dieselbe Engine, Spielstärke und Brettgröße: Nach drei

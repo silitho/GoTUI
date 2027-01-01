@@ -72,9 +72,18 @@ class Reviewer:
         if nodes:
             found = self._analyze(nodes[0].move[0])
             before = found[2] if found else None
+        def place(setups: list) -> None:
+            """Stones set in the middle of the game, as far as GTP can."""
+            for props in setups:
+                for color in ("B", "W"):
+                    for point in props.get("A" + color, []):
+                        self.engine.send(f"play {color} {_coord(point, size)}")
+
         for number, node in enumerate(nodes, start=1):
             color, point = node.move
+            place(node.before)
             self._send(f"play {color} {_coord(point, size)}")
+            place(node.after)
             found = self._analyze("W" if color == "B" else "B")
             if found:
                 move, visits, winrate, score = found
@@ -101,19 +110,35 @@ def run(files: list[str], reviewer: Reviewer, overwrite: bool, out=print) -> int
     failed = 0
     for path in files:
         try:
-            with open(path, "r", encoding="utf-8", errors="replace") as f:
-                root = sgf_tree.parse(f.read())
+            text, encoding = sgf_tree.read(path)
+            root = sgf_tree.parse(text)
+            game = root.props.get("GM", ["1"])[0].strip()
+            if game not in ("", "1"):
+                raise ValueError(f"not a Go game (GM[{game}])")
+            if root.damaged:
+                if overwrite:
+                    raise ValueError(
+                        f"the file is damaged at line {root.damaged} - not overwritten, "
+                        "or the rest of it would be lost"
+                    )
+                out(f"  {path}: damaged at line {root.damaged}, only the part before it is reviewed")
 
             def progress(done: int, total: int) -> None:
                 if done % 20 == 0 or done == total:
                     out(f"  {path}: {done}/{total} moves")
 
             moves = reviewer.review(root, progress)
-            root.props["CA"] = ["UTF-8"]
+            if encoding == "utf-8":
+                root.props["CA"] = ["UTF-8"]
             stem, extension = os.path.splitext(path)
             target = path if overwrite else f"{stem}_review{extension or '.sgf'}"
-            with open(target, "w", encoding="utf-8") as f:
-                f.write(sgf_tree.serialize(root))
+            # In the file's own charset, with further games as they were.
+            result = sgf_tree.serialize(root) + (root.rest + "\n" if root.rest else "")
+            data = result.encode(encoding)  # before the file is touched
+            with open(target, "wb") as f:
+                f.write(data)
+            if root.rest.startswith("("):
+                out(f"  {path}: only the first game is reviewed, the others are kept unchanged")
             out(f"{path}: {moves} moves reviewed -> {target}")
         except (OSError, ValueError, IndexError, EngineError) as exc:
             failed += 1

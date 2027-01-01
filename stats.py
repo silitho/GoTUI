@@ -92,6 +92,8 @@ def suggest(games: list[dict], size: int) -> tuple[int, float, str] | None:
         why = f"keep it: a change takes {STREAK} wins or {STREAK} losses in a row"
     else:
         why = f"you {'won' if change < 0 else 'lost'} the last {STREAK}"
+    if not change:  # really keep it, also a komi the steps don't know
+        return last["handicap"], last["komi"], why
     # More for Black is more for the player only if the player is Black.
     steps += change if color == "B" else -change
     handicap, komi = settings(steps, size)
@@ -106,7 +108,10 @@ class StatsCommands:
     def _record_result(self) -> None:
         """Write the finished game to the statistics, replacing what was
         written for it before. Only games the player played to the end."""
-        if not self.stats_file or self.spectator_mode or self._engine_played_for_human or self.setup_stones:
+        if (
+            not self.stats_file or self.spectator_mode or self._engine_played_for_human
+            or self.setup_stones or self._foreign_game
+        ):
             return
         result = outcome(self.game_result, self.human_color)
         if result is None or not self.game_over:

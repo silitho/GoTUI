@@ -30,7 +30,7 @@ its own (see the README for why).
 - **draw** *triangle|square|circle|cross|letter|number <points>* - mark points of the shown position, e.g. `draw tr D4 F3`; **draw text** *<point> <label>* labels one, **draw clear** *[points]* removes marks
 - a **coordinate** or **pass** in review mode adds that move as a new variation
 - **promote** (pr) - in review: make the shown line the game; the old one stays as a variation
-- **delete** (del) - in review: delete the shown move and all that follows it
+- **delete** (del) - in review: delete the shown move and all that follows it (type it twice if that is more than one move)
 - **var** (v) *<n>* - in review mode: follow variation n of a loaded SGF
 - **tree** (tr) - open or close the game tree left of the log (below it in a narrow window); it shows the line you are looking at, where it branches all continuations are numbered as `var` knows them (open ▾, closed ▸), and in review mode the graphic board shows the numbers too
 - **guess** (gu) *<file> [b|w]* - replay a game and guess each next move; `exitreview` stops

@@ -6,6 +6,7 @@ move are folded into the node before them; only their comment matters here.
 """
 from __future__ import annotations
 
+import codecs
 import re
 
 #: One token: "(", ")", ";" or a property with all its values.
@@ -21,8 +22,15 @@ class Node:
     def __init__(self, props: dict[str, list[str]] | None = None):
         self.props: dict[str, list[str]] = props if props is not None else {}
         self.children: list[Node] = []
-        #: setup nodes of the file after its first move, which are left out
+        #: setup nodes of the file after its first move: not shown on the
+        #: board, but written back where they were (before or after this node)
+        self.before: list[dict[str, list[str]]] = []
+        self.after: list[dict[str, list[str]]] = []
+        #: on the root only: how many of those the file has, the line where
+        #: reading broke off (0 = not), and the text of further games
         self.lost_setup = 0
+        self.damaged = 0
+        self.rest = ""
 
     @property
     def move(self) -> tuple[str, str] | None:
@@ -59,16 +67,66 @@ class Node:
             line.append(line[-1].children[0])
         return line
 
+    def _twin(self) -> "Node":
+        """This node without its children."""
+        def clone(props: dict[str, list[str]]) -> dict[str, list[str]]:
+            return {key: list(values) for key, values in props.items()}
+
+        twin = Node(clone(self.props))
+        twin.before = [clone(props) for props in self.before]
+        twin.after = [clone(props) for props in self.after]
+        twin.lost_setup, twin.damaged, twin.rest = self.lost_setup, self.damaged, self.rest
+        return twin
+
     def copy(self) -> "Node":
-        root = Node({key: list(values) for key, values in self.props.items()})
+        root = self._twin()
         todo = [(self, root)]  # no recursion: a game is hundreds of nodes deep
         while todo:
             old, new = todo.pop()
             for child in old.children:
-                twin = Node({key: list(values) for key, values in child.props.items()})
+                twin = child._twin()
                 new.children.append(twin)
                 todo.append((child, twin))
         return root
+
+
+#: The charset an SGF file names for itself.
+_CHARSET_RE = re.compile(rb"(?<![A-Za-z])CA\s*\[([^\]]*)\]")
+
+
+def decode(data: bytes) -> tuple[str, str]:
+    """(text, encoding) of the bytes of an SGF file: UTF-8, else what "CA"
+    names, else Latin-1 (SGF's default). Writing the text back with that
+    encoding keeps every byte. Raises ValueError if the file doesn't fit the
+    charset it names."""
+    if data.startswith(codecs.BOM_UTF8):
+        return data.decode("utf-8-sig"), "utf-8"
+    match = _CHARSET_RE.search(data)
+    named = ""
+    if match:
+        try:
+            named = codecs.lookup(match.group(1).decode("ascii").strip()).name
+        except (LookupError, UnicodeDecodeError):
+            pass
+    # Plenty of files say Latin-1 and are UTF-8; pure ASCII may be a 7-bit
+    # charset such as ISO-2022-JP, so there the name counts.
+    if not named or named == "utf-8" or not data.isascii():
+        try:
+            return data.decode("utf-8"), "utf-8"
+        except UnicodeDecodeError:
+            pass
+    if named and named != "utf-8":
+        try:
+            return data.decode(named), named
+        except (UnicodeDecodeError, LookupError) as exc:
+            raise ValueError(f"the file is not in the charset it names ({named}): {exc}") from exc
+    return data.decode("latin-1"), "latin-1"
+
+
+def read(path: str) -> tuple[str, str]:
+    """(text, encoding) of the SGF file at `path`, see decode()."""
+    with open(path, "rb") as f:
+        return decode(f.read())
 
 
 def parse(text: str) -> Node:
@@ -81,6 +139,14 @@ def parse(text: str) -> Node:
     open_nodes: list[Node | None] = []  # where each "(" branched off
     pending: Node | None = None  # node being read
     position = start
+    waiting: list[dict[str, list[str]]] = []  # mid-game setup for the next move
+    closed = False  # the game tree ended as it should
+
+    def flush() -> None:
+        """Setup nodes with no move after them stay behind the current one."""
+        if waiting and current is not None:
+            current.after.extend(waiting)
+            waiting.clear()
 
     def close_node() -> None:
         nonlocal root, current, pending
@@ -104,9 +170,12 @@ def parse(text: str) -> Node:
                 _add_setup(root, pending.props)
                 if pending.comment:
                     root.comment = "\n".join(filter(None, [root.comment, pending.comment]))
-            else:  # stones set in the middle of a game: not supported
+            else:  # stones set in the middle of a game: kept, not shown
                 root.lost_setup += 1
+                waiting.append(pending.props)
         elif pending.move:
+            pending.before = list(waiting)
+            waiting.clear()
             current.children.append(pending)
             current = pending
         elif pending.comment:
@@ -124,11 +193,14 @@ def parse(text: str) -> Node:
             pending = Node()
         elif mark == "(":
             close_node()
+            flush()
             open_nodes.append(current)
         elif mark == ")":
             close_node()
+            flush()
             current = open_nodes.pop() if open_nodes else None
             if not open_nodes:
+                closed = True
                 break
         elif pending is not None:
             name = "".join(c for c in name if c.isupper())  # old files: "Black[..]"
@@ -137,8 +209,13 @@ def parse(text: str) -> Node:
                 for value in _VALUE_RE.findall(values)
             )
     close_node()
+    flush()
     if root is None:
         raise ValueError("not an SGF file")
+    if closed:
+        root.rest = text[position:].strip()
+    else:
+        root.damaged = text.count("\n", 0, position) + 1
     return root
 
 
@@ -187,9 +264,12 @@ def serialize(root: Node) -> str:
         if isinstance(item, str):
             out.append(item)
             continue
-        out.append(";" + "".join(
-            key + "".join(f"[{_escape(value)}]" for value in values)
-            for key, values in item.props.items()
+        out.append("".join(
+            ";" + "".join(
+                key + "".join(f"[{_escape(value)}]" for value in values)
+                for key, values in props.items()
+            )
+            for props in (*item.before, item.props, *item.after)
         ))
         if len(item.children) == 1:
             todo.append(item.children[0])
