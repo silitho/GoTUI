@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 
+from rich.cells import cell_len, set_cell_size
 from rich.text import Text
 
 _LETTERS = "ABCDEFGHJKLMNOPQRSTUVWXYZ"  # Go skips the letter I
@@ -39,7 +40,13 @@ MARK_LABEL = "bold #ff5a4a"
 SURE = 0.6
 LIKELY = 0.3
 DEAD = "✕"  # a stone expected to end up as the other side's territory
+MARK = "bold #7a0a6e"  # a mark or label of the game record, on the wood
 CANDIDATE = "bold #0b3d91"  # blue, straight on the wood  # letter of a move 'analyze' suggests
+
+
+def _fit(label: str) -> str:
+    """`label` cut to the two columns a point has."""
+    return label if cell_len(label) <= 2 else set_cell_size(label, 2)
 
 
 def point_at(column: int, line: int, size: int) -> str | None:
@@ -145,6 +152,7 @@ def render(
     letters: dict[str, str] | None = None,
     heat: dict[str, tuple[str, str]] | None = None,
     variation: dict[str, tuple[int, str]] | None = None,
+    marks: dict[str, str] | None = None,
 ) -> Text | None:
     """Draw the board found in `showboard` output `text`, highlighting
     the stone at `last_move` (a GTP coordinate such as "D4"; "pass" or None highlight
@@ -153,7 +161,9 @@ def render(
     maps coordinates to move numbers, written on those stones, `letters`
     empty points to the letter marking them, `heat` to (mark, colour) of a
     coloured field on the crossing, `variation` to (number, "B" or "W") of the
-    move an expected sequence plays there. Returns None if the text can't be read -
+    move an expected sequence plays there, `marks` points to the symbol or
+    label drawn there (a marked stone becomes a block in its colour, since
+    nothing can be written on the round one). Returns None if the text can't be read -
     see `parse()`."""
     parsed = parse(text)
     if parsed is None:
@@ -188,20 +198,28 @@ def render(
                     glyph = "■" if abs(owner) >= SURE else "▪"
                     color = BLACK if owner > 0 else WHITE
                 style = f"{color} on {WOOD}"
+                sign = _fit(marks.get(f"{_LETTERS[x]}{number}", "")) if marks else ""
+                if sign:
+                    glyph, style = sign, f"{MARK} on {WOOD}"
                 letter = letters.get(f"{_LETTERS[x]}{number}") if letters else None
                 if letter:
                     glyph, style = letter, f"{CANDIDATE} on {WOOD}"
                 field = heat.get(f"{_LETTERS[x]}{number}") if heat else None
                 if field:  # one column only, so it can't touch a stone
                     glyph, style = field[0], f"bold {WHITE} on {field[1]}"
-                out.append("─" if x else " ", f"{LINE} on {WOOD}")
+                if cell_len(glyph) < 2:  # a label of two takes the line's column too
+                    out.append("─" if x else " ", f"{LINE} on {WOOD}")
                 out.append(glyph, style)
             else:
                 last = (x, y) == (mark_x, mark_y)
                 color = BLACK if cell == "X" else WHITE
                 move = numbers.get(f"{_LETTERS[x]}{number}") if numbers else None
                 dead = (owner <= -SURE) if cell == "X" else (owner >= SURE)
-                if move and not dead:
+                sign = _fit(marks.get(f"{_LETTERS[x]}{number}", "")) if marks else ""
+                if sign and not dead:
+                    ink = WHITE if cell == "X" else BLACK
+                    out.append(" " * (2 - cell_len(sign)) + sign, f"bold {ink} on {color}")
+                elif move and not dead:
                     # A block in the stone's colour with the number on it,
                     # its last digit on the crossing.
                     ink = WHITE if cell == "X" else BLACK

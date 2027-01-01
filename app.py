@@ -232,7 +232,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.62.0"
+__version__ = "1.63.0"
 
 #: Frames, lines and title bar, unless `line_color` names another color.
 DEFAULT_LINE_COLOR = "#c8cea5"
@@ -1381,7 +1381,12 @@ class GoTUI(
                     letters = self._candidates[1]
             elif self.review_mode and self.guess is None:
                 letters = self._variation_labels()
-            drawn = board_view.render(board_text, last_move, ownership, numbers, letters, heat, variation)
+            marks = self._board_marks()
+            if self.review_mode and letters:  # the record's own marks come first
+                letters = {point: sign for point, sign in letters.items() if point not in marks}
+            drawn = board_view.render(
+                board_text, last_move, ownership, numbers, letters, heat, variation, marks,
+            )
             if drawn is not None:
                 self._drawn_size = len(board_view.parse(board_text)[0])
             self._board_drawing = drawn or RichText(board_text)
@@ -2800,6 +2805,7 @@ class GoTUI(
             self.log_line(f"[dim]Last move: {self._color_name(last_color)} {last_coord}[/dim]")
         node = self.review_path[ply]
         self._log_comment(node)
+        self._log_marks(node)
         if len(node.children) > 1:
             following = self.review_path[ply + 1] if ply < total else None
             names = []
@@ -2860,17 +2866,22 @@ class GoTUI(
         node.comment = "" if text == "-" else text
         self._ui(self._draw_panels)
         # Write it into what the game keeps, too.
-        if self.sgf_root is None:
-            self.sgf_root = sgf_tree.Node()
-        kept = self.sgf_root
-        size = self.review_setup[0] if self.review_mode else self.board_size
-        for color, coord in moves:
-            point = "" if coord == "pass" else self._coord_to_sgf(coord, size)
-            kept = kept.child(color, point)
-        kept.comment = node.comment
+        self._kept_node(moves).comment = node.comment
         self.log_line("[dim]Comment deleted.[/dim]" if text == "-" else "[dim]Comment saved with this move.[/dim]")
         if self.autosave and not self.review_mode:
             self._autosave_game()
+
+    def _kept_node(self, moves: list[tuple[str, str]]) -> "sgf_tree.Node":
+        """The node after `moves` in the tree the game keeps and saves,
+        added if it isn't there yet."""
+        if self.sgf_root is None:
+            self.sgf_root = sgf_tree.Node()
+        node = self.sgf_root
+        size = self.review_setup[0] if self.review_mode else self.board_size
+        for color, coord in moves:
+            point = "" if coord == "pass" else self._coord_to_sgf(coord, size)
+            node = node.child(color, point)
+        return node
 
     def start_guess(self, argument: str) -> None:
         """'guess <file> [b|w]': replay a game, guessing every next move (or
@@ -2921,6 +2932,7 @@ class GoTUI(
         for i in range(start, ply):
             self.log_line(f"[dim]{self._color_name(moves[i][0])} played {moves[i][1]}.[/dim]")
             self._log_comment(self.review_path[i + 1])
+        self._log_marks(self.review_path[ply])
         if ply >= len(moves):
             self.log_line(f"[bold green]End of the game. {self._guess_score()}[/bold green]")
             return
@@ -3058,6 +3070,7 @@ class GoTUI(
             self.loaded_result = (list(self.move_history), result)
         self.refresh_board()
         self._log_comment(self.sgf_root.main_line()[replayed])
+        self._log_marks(self.sgf_root.main_line()[replayed], self.board_size)
         self.log_line(
             f"[green]Loaded '{escape(str(filename))}': {replayed} move(s) replayed. "
             f"{self._color_name(self.side_to_move)} to move.[/green]"
@@ -4178,9 +4191,9 @@ class GoTUI(
                 return
         if self.review_mode and low not in (
             "back", "b", "forward", "f", "bb", "ff", "first", "last", "find", "fd", "nextfork", "nf", "nextcomment", "nc", "promote", "pr", "delete", "del", "exitreview", "er", "endreview", "review",
-            "rv", "help", "h", "clear", "cls", "c", "graph", "gr", *self.GRAPH_COMMANDS, *self.LIVE_COMMANDS, "heat", "tree", "tr", "playfrom", "pf", "numbers", "mn", "comment", "cm",
+            "rv", "help", "h", "clear", "cls", "c", "graph", "gr", *self.GRAPH_COMMANDS, *self.LIVE_COMMANDS, "heat", "tree", "tr", "playfrom", "pf", "numbers", "mn", "comment", "cm", "draw",
             "nextmistake", "nm", "prevmistake", "pm", "stats", "st", "info",
-        ) and not (self.guess is None and (low in ("p", "pass") or COORD_RE.match(text))) and not low.startswith(("back ", "b ", "forward ", "f ", "review ", "rv ", "numbers ", "mn ", "comment ", "cm ", "var ", "v ", "find ", "fd ", "set ", "stats ", "st ", "info ")):
+        ) and not (self.guess is None and (low in ("p", "pass") or COORD_RE.match(text))) and not low.startswith(("back ", "b ", "forward ", "f ", "review ", "rv ", "numbers ", "mn ", "comment ", "cm ", "var ", "v ", "find ", "fd ", "set ", "stats ", "st ", "info ", "draw ")):
             self.log_line(
                 "[yellow]You're in review mode - use 'exitreview' first to "
                 "play, pass, or otherwise touch the live game.[/yellow]"
@@ -4244,6 +4257,9 @@ class GoTUI(
             return
         if low in ("su", "setup") or low.startswith(("su ", "setup ")):
             self.setup_command(low.split()[1:])
+            return
+        if low == "draw" or low.startswith("draw "):
+            self.draw_command(text.split()[1:])
             return
         if low == "info" or low.startswith("info "):
             self.info_command(text.split(maxsplit=2)[1:])
@@ -4591,6 +4607,7 @@ In-app commands (type into the input field + Enter):
   find <point|text> (fd)  in review: next move on that point or comment with the text
   nextfork (nf), nextcomment (nc)  in review: jump to the next branch / comment
   setup b|w|- <points> (su)  set up stones before the first move; 'setup to b|w', 'setup clear'
+  draw triangle|square|circle|cross|letter|number <points>  mark points; 'draw text <point> <label>', 'draw clear [points]'
   exitreview (er)   leave review mode, back to live play
   /<gtp-command>    send a raw GTP command, e.g. /showboard, /final_score
 

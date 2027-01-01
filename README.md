@@ -252,6 +252,7 @@ reach that address can play, so keep it to your own network.
 - `numbers` [n|off] → number the last n moves on the board (default 5; `--move-numbers`); uses the graphic board
 - `comment` [text|-] → show, write or delete the comment of the last move, or of the move shown in review
 - `info` [field text|-] → show the game's info or change one field (`black`, `blackrank`, `white`, `whiterank`, `event`, `date`, `name`, `result`), e.g. `info event "Club night"`; `-` clears it. Ranks, name, event and date appear in the box above the log and are saved to SGF
+- `draw` <shape> <points> → mark points of the shown position or remove marks (see [Marks and labels](#marks-and-labels))
 - `setup` b|w|- <points> → set up stones before the first move (see [Setting up a position](#setting-up-a-position))
 - a coordinate or `pass` in review mode → try that move as a new variation
 - `promote` / `delete` → in review mode: make the shown line the game / delete the shown move
@@ -727,6 +728,26 @@ A stone or group without a liberty is refused. Handicap stones become ordinary
 set-up stones once you edit them. The engine does not move by itself after
 `setup`; type `genmove` (`g`) if it is its turn. Games from set-up positions
 don't count in `stats`.
+
+## Marks and labels
+
+`draw` marks points of the shown position, in the running game and in review
+mode. The marks are read from and saved to SGF (`TR`, `SQ`, `CR`, `MA`, `LB`).
+
+```
+draw triangle D4 F3   △ (short: tr); also square/sq □, circle/cr ○, cross/x ✕
+draw letter K10       the next free letter (A, B, C ...)
+draw number J17       the next free number (1, 2, 3 ...)
+draw text K10 ko      your own label (the board shows two characters)
+draw clear D4         remove the mark on D4
+draw clear            remove all marks of this position
+draw                  list the marks
+```
+
+A point has one mark; drawing again replaces it. The graphic board
+(`--board graphic`) draws them, and a marked stone becomes a square block in its
+colour. The classic board is the engine's own text, so there the marks are
+listed in the log. Lines and arrows are kept in the file but not shown.
 
 ## Review mode
 
