@@ -153,11 +153,14 @@ def render(
     heat: dict[str, tuple[str, str]] | None = None,
     variation: dict[str, tuple[int, str]] | None = None,
     marks: dict[str, str] | None = None,
+    dead_points: set[tuple[int, int]] | None = None,
 ) -> Text | None:
     """Draw the board found in `showboard` output `text`, highlighting
     the stone at `last_move` (a GTP coordinate such as "D4"; "pass" or None highlight
     nothing). `ownership` adds a territory estimate: one value per point, row
-    by row from the top left, +1 meaning Black's and -1 White's. `numbers`
+    by row from the top left, +1 meaning Black's and -1 White's. `dead_points`
+    (column, row from the top) names the dead stones; without it they are
+    guessed from `ownership`. `numbers`
     maps coordinates to move numbers, written on those stones, `letters`
     empty points to the letter marking them, `heat` to (mark, colour) of a
     coloured field on the crossing, `variation` to (number, "B" or "W") of the
@@ -214,7 +217,10 @@ def render(
                 last = (x, y) == (mark_x, mark_y)
                 color = BLACK if cell == "X" else WHITE
                 move = numbers.get(f"{_LETTERS[x]}{number}") if numbers else None
-                dead = (owner <= -SURE) if cell == "X" else (owner >= SURE)
+                if dead_points is not None:  # counted: neutral ground owns no stone
+                    dead = (x, y) in dead_points
+                else:
+                    dead = (owner <= -SURE) if cell == "X" else (owner >= SURE)
                 sign = _fit(marks.get(f"{_LETTERS[x]}{number}", "")) if marks else ""
                 if sign and not dead:
                     ink = WHITE if cell == "X" else BLACK

@@ -234,7 +234,7 @@ def _load_config_file(path: str) -> dict:
         return {}
     return data if isinstance(data, dict) else {}
 
-__version__ = "1.64.0"
+__version__ = "1.64.1"
 
 #: Frames, lines and title bar, unless `line_color` names another color.
 DEFAULT_LINE_COLOR = "#c8cea5"
@@ -877,6 +877,9 @@ class GoTUI(
         self._referee: "GTPEngine | None" = None
         #: 'dead': (moves it belongs to, dead points, ownership), else None.
         self.scoring: tuple | None = None
+        #: ((game, moves), count, (result before,) or None) once a 'dead' count
+        #: is the result; 'dead off' brings the one before back.
+        self._replaced_result: tuple | None = None
         self._find_query = ""  # what 'find' looked for last
         #: 'autoplay': repeatedly genmove for whoever's to move (both
         #: sides in normal mode, alternating engines in spectator mode)
@@ -1329,7 +1332,7 @@ class GoTUI(
             count = 0 if self.move_numbers else 5
         elif argument.lower() == "off":
             count = 0
-        elif argument.isdigit():
+        elif argument.isdecimal():
             count = int(argument)
         else:
             self.log_line("[yellow]Usage: numbers [count|off], e.g. 'numbers 10'[/yellow]")
@@ -1358,10 +1361,12 @@ class GoTUI(
             last_move = history[-1][1] if history else None
             ownership = None
             counted = None if self.review_mode else self._scoring_values()
+            dead = None
             if counted is not None:
                 parsed = board_view.parse(board_text)
                 if parsed is not None and len(parsed[0]) ** 2 == len(counted):
                     ownership = counted
+                    dead = self.scoring[1]
             elif self.territory_enabled and self._territory is not None:
                 parsed = board_view.parse(board_text)
                 if parsed is not None and parsed[0] == self._territory[0]:
@@ -1390,7 +1395,7 @@ class GoTUI(
             if self.review_mode and letters:  # the record's own marks come first
                 letters = {point: sign for point, sign in letters.items() if point not in marks}
             drawn = board_view.render(
-                board_text, last_move, ownership, numbers, letters, heat, variation, marks,
+                board_text, last_move, ownership, numbers, letters, heat, variation, marks, dead,
             )
             if drawn is not None:
                 self._drawn_size = len(board_view.parse(board_text)[0])
@@ -2874,7 +2879,7 @@ class GoTUI(
             self.log_line("[yellow]Not in review mode - use 'review' first.[/yellow]")
             return
         node = self.review_path[self.review_ply]
-        if not argument.isdigit() or not 1 <= int(argument) <= len(node.children):
+        if not argument.isdecimal() or not 1 <= int(argument) <= len(node.children):
             self.log_line(
                 f"[yellow]No variation '{escape(str(argument))}' here - this move has "
                 f"{len(node.children)} continuation(s).[/yellow]"
@@ -3535,7 +3540,7 @@ class GoTUI(
         columns = self._SGF_GTP_COLS[: self.board_size]
 
         def point(text: str) -> tuple[int, int] | None:
-            if len(text) < 2 or text[0] not in columns or not text[1:].isdigit():
+            if len(text) < 2 or text[0] not in columns or not text[1:].isdecimal():
                 return None
             row = int(text[1:])
             return (columns.index(text[0]), row) if 1 <= row <= self.board_size else None

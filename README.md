@@ -1136,12 +1136,16 @@ three moves per point. `break` stops after the current move.
 After two passes the engine names the result. If you disagree about dead
 stones, `dead` shows the board with the engine's dead stones marked `✕` and the
 territory, and counts it. `dead D4` marks the group at D4 dead (or alive
-again), `dead none` clears all marks, `dead off` hides them. After two passes
-your count becomes the game's result (also in the SGF).
+again), `dead none` clears all marks, `dead off` hides them. A bare `dead` only
+shows the count and leaves an existing result alone. After two passes your count
+becomes the game's result (also in the SGF and the statistics) once you mark
+stones (`dead <point>` or `dead none`), or at once if there is no result yet.
+`dead off` brings the previous result back.
 
 GoTUI counts itself here, by `--rules` or else by what the engine uses (GNU Go:
 territory plus prisoners; most others: area). With `--rules chinese` White gets a point per handicap
-stone. Seki is not recognized: eyes in a seki are counted as territory.
+stone; without `--rules`, KataGo's own setting decides (none, one per stone, or
+one per stone but the first). Seki is not recognized: eyes in a seki are counted as territory.
 
 ### Editing variations
 

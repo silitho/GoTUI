@@ -61,6 +61,67 @@ class DeadCommandTest(AppTestCase):
             self.assertIsNone(gotui.scoring)
 
 
+class ResultTest(AppTestCase):
+    async def load(self, gotui, pilot, sgf: str) -> None:
+        with open("g.sgf", "w", encoding="utf-8") as f:
+            f.write(sgf)
+        await self.command(gotui, pilot, "loadsgf g.sgf")
+
+    async def test_bare_dead_keeps_the_result(self):
+        gotui = make_app()
+        async with self.run_app(gotui) as pilot:
+            await self.settle(gotui, pilot)
+            await self.load(gotui, pilot, "(;SZ[9]KM[6.5]RE[B+R];B[cc];W[gg];B[];W[])")
+            output = await self.command(gotui, pilot, "dead")
+            self.assertIn("result stays B+R", output)
+            self.assertIsNone(gotui.game_result)
+            for command in ("dead G3", "dead G3"):
+                await self.command(gotui, pilot, command)
+            self.assertEqual(gotui.game_result, "W+6.5")
+            output = await self.command(gotui, pilot, "dead off")
+            self.assertIn("Result restored: B+R", output)
+            self.assertIsNone(gotui.game_result)
+
+    async def test_bare_dead_sets_a_missing_result_which_stays(self):
+        gotui = make_app()
+        async with self.run_app(gotui) as pilot:
+            await self.settle(gotui, pilot)
+            await self.load(gotui, pilot, "(;SZ[9]KM[6.5];B[cc];W[gg];B[];W[])")
+            await self.command(gotui, pilot, "dead")
+            self.assertEqual(gotui.game_result, "W+6.5")
+            await self.command(gotui, pilot, "dead G3")
+            await self.command(gotui, pilot, "dead off")
+            self.assertEqual(gotui.game_result, "B+74.5")
+
+    async def test_dead_stone_in_neutral_ground_is_crossed_out(self):
+        gotui = make_app()
+        async with self.run_app(gotui) as pilot:
+            await self.settle(gotui, pilot)
+            await self.load(gotui, pilot, "(;SZ[9]KM[6.5];B[cg];W[gc];W[ee])")
+            await self.command(gotui, pilot, "dead E5")
+            self.assertEqual(str(gotui.query_one("#board").render()).count("✕"), 1)
+
+    async def test_superscript_digit_is_no_coordinate(self):
+        gotui = make_app()
+        async with self.run_app(gotui) as pilot:
+            await self.settle(gotui, pilot)
+            self.assertIn("No stone", await self.command(gotui, pilot, "dead A²"))
+            self.assertIn("Usage", await self.command(gotui, pilot, "numbers ²"))
+
+    async def test_handicap_points_follow_the_engine_rules(self):
+        gotui = make_app()
+        async with self.run_app(gotui) as pilot:
+            await self.settle(gotui, pilot)
+            gotui.handicap_stones = ["C3", "G7"]
+            answers = {"N": 2, "N-1": 1, "0": 0}
+            for bonus, points in answers.items():
+                gotui.gtp = lambda *a, **k: f'{{"scoring":"AREA","whiteHandicapBonus":"{bonus}"}}'
+                self.assertEqual(gotui._counting_rules(), ("chinese", points))
+            gotui.gtp = lambda *a, **k: None
+            self.assertEqual(gotui._counting_rules(), ("chinese", 0))
+            del gotui.gtp
+
+
 class BatchReviewTest(AppTestCase):
     def reviewer(self, script):
         engine = GTPEngine(sys.executable, [script])

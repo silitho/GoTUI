@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from rich.markup import escape
 
+import json
 import os
 
 COLUMNS = "ABCDEFGHJKLMNOPQRSTUVWXYZ"
@@ -18,7 +19,7 @@ def point(coord: str, size: int) -> Point | None:
     """"D4" -> (3, size - 4), or None if that is not on the board."""
     coord = coord.upper()
     x = COLUMNS.find(coord[:1])
-    if not (0 <= x < size) or not coord[1:].isdigit() or not 1 <= int(coord[1:]) <= size:
+    if not (0 <= x < size) or not coord[1:].isdecimal() or not 1 <= int(coord[1:]) <= size:
         return None
     return x, size - int(coord[1:])
 
@@ -77,11 +78,12 @@ def replay(size: int, handicap: list[str], moves: list[tuple[str, str]]) -> tupl
 
 
 def count(
-    board: dict, size: int, dead: set[Point], prisoners: dict, komi: float, handicap: int, rules: str,
+    board: dict, size: int, dead: set[Point], prisoners: dict, komi: float, bonus: int, rules: str,
 ) -> tuple[float, list[float]]:
     """(points Black is ahead, ownership per point from the top left: +1
     Black's, -1 White's, 0 neutral). "japanese" counts territory and
-    prisoners, anything else the area. Points in a seki are not recognized."""
+    prisoners, anything else the area. `bonus` are White's points for the
+    handicap stones. Points in a seki are not recognized."""
     alive = {p: c for p, c in board.items() if p not in dead}
     owner: dict[Point, str] = dict(alive)
     territory = {"B": 0, "W": 0}
@@ -103,8 +105,7 @@ def count(
             score["W" if board[p] == "B" else "B"] += 1
     else:
         score = {c: territory[c] + sum(1 for v in alive.values() if v == c) for c in ("B", "W")}
-        if rules == "chinese":
-            score["W"] += handicap
+    score["W"] += bonus
     values = [
         {"B": 1.0, "W": -1.0}.get(owner.get((x, y), ""), 0.0) for y in range(size) for x in range(size)
     ]
@@ -114,15 +115,22 @@ def count(
 class ScoringCommands:
     """The 'dead' command; part of the app class in app.py."""
 
-    def _counting_rules(self) -> str:
-        """--rules, else what the engine scores by: GNU Go counts territory
-        by default, KataGo says, everything else is taken to count area."""
+    def _counting_rules(self) -> tuple[str, int]:
+        """(how to count, White's points for the handicap stones): --rules,
+        else what the engine scores by: GNU Go counts territory by default,
+        KataGo says, everything else is taken to count area."""
+        stones = len(self.handicap_stones)
         if self.rules:
-            return self.rules
+            return self.rules, stones if self.rules == "chinese" else 0
         if "gnugo" in os.path.basename(self.engine.path).lower():
-            return "japanese"
-        answer = self.gtp("kata-get-rules", quiet=True) or ""
-        return "japanese" if '"scoring":"TERRITORY"' in answer.replace(" ", "") else "chinese"
+            return "japanese", 0
+        try:
+            answer = json.loads(self.gtp("kata-get-rules", quiet=True) or "")
+            scoring, bonus = answer.get("scoring"), answer.get("whiteHandicapBonus")
+        except (ValueError, AttributeError):
+            scoring = bonus = None
+        points = {"N": stones, "N-1": max(stones - 1, 0)}.get(bonus, 0)
+        return "japanese" if scoring == "TERRITORY" else "chinese", points
 
     def _scoring_values(self) -> list[float] | None:
         """Ownership to draw, while the counted position is still current."""
@@ -132,10 +140,13 @@ class ScoringCommands:
 
     def dead_command(self, argument: str | None = None) -> None:
         """'dead': count the board. 'dead <points>' marks the chains there as
-        dead (or alive again), 'dead none' unmarks all, 'dead off' ends it."""
+        dead (or alive again), 'dead none' unmarks all, 'dead off' ends it.
+        After two passes a marked count becomes the game's result; a bare
+        'dead' only does so where there is none yet."""
         size = self.board_size
         if argument == "off":
             self.scoring = None
+            self._restore_result()
             self.refresh_board()
             return
         board, prisoners = replay(size, self.handicap_stones, self.setup_stones + self.move_history)
@@ -156,11 +167,8 @@ class ScoringCommands:
             answer = self.gtp("final_status_list dead", quiet=True) or ""
             dead = {p for p in (point(w, size) for w in answer.split()) if p in board}
 
-        rules = self._counting_rules()
-        lead, values = count(
-            board, size, dead, prisoners, self.komi,
-            len(self.handicap_stones) if self.rules == "chinese" else 0, rules,
-        )
+        rules, bonus = self._counting_rules()
+        lead, values = count(board, size, dead, prisoners, self.komi, bonus, rules)
         self.scoring = (tuple(self.move_history), dead, values)
         self.refresh_board()
         stones = " ".join(sorted(name(p, size) for p in dead)) or "none"
@@ -169,8 +177,53 @@ class ScoringCommands:
         self.log_line(f"Dead stones: {stones}")
         self.log_line(f"[bold]Result by your marks: {result}[/bold] ({how} scoring, komi {self.komi:g})")
         if self.pass_streak >= 2:
-            self.game_result = result
-            self._record_result()
-            if self.autosave:
-                self._autosave_game()
+            current = self._current_result()
+            if argument or not current:
+                self._adopt_result(result)
+            elif current != result:
+                self.log_line(
+                    f"[dim]The game's result stays {escape(current)} until you mark "
+                    f"stones ('dead <point>' or 'dead none').[/dim]"
+                )
         self.log_line("[dim]'dead <point>' changes a group, 'dead off' hides the marks.[/dim]")
+
+    def _current_result(self) -> str | None:
+        """The game's result, from playing it or from the loaded file."""
+        if self.game_result:
+            return self.game_result
+        if self.loaded_result and self.loaded_result[0] == self.move_history:
+            return self.loaded_result[1]
+        return None
+
+    def _replaced_result_applies(self) -> bool:
+        """Whether the result now standing is a count that replaced another
+        one in this very position (undo or a new game end that)."""
+        saved = self._replaced_result
+        return (
+            saved is not None and saved[0] == (self.game_id, tuple(self.move_history))
+            and saved[1] == self.game_result
+        )
+
+    def _adopt_result(self, result: str) -> None:
+        """Make the count the game's result, remembering what it replaces."""
+        if self._replaced_result_applies():
+            before = self._replaced_result[2]
+        else:
+            before = (self.game_result,) if self._current_result() else None
+        self._replaced_result = ((self.game_id, tuple(self.move_history)), result, before)
+        self._store_result(result)
+
+    def _restore_result(self) -> None:
+        """'dead off': the result from before the count applies again."""
+        if not self._replaced_result_applies() or self._replaced_result[2] is None:
+            return
+        (previous,) = self._replaced_result[2]  # None: the loaded file's
+        self._replaced_result = None
+        self._store_result(previous)
+        self.log_line(f"Result restored: {escape(self._current_result() or '')}")
+
+    def _store_result(self, result: str | None) -> None:
+        self.game_result = result
+        self._record_result()
+        if self.autosave:
+            self._autosave_game()

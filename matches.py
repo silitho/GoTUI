@@ -107,7 +107,7 @@ class MatchCommands:
         alternating. 'break' stops it."""
         if self._needs_two_engines("tournament"):
             return
-        if not argument or not argument.isdigit() or not 1 <= int(argument) <= 1000:
+        if not argument or not argument.isdecimal() or not 1 <= int(argument) <= 1000:
             self.log_line("[yellow]Usage: tournament <games>, e.g. 'tournament 10'[/yellow]")
             return
         games = int(argument)

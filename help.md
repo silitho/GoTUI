@@ -36,7 +36,7 @@ its own (see the README for why).
 - **guess** (gu) *<file> [b|w]* - replay a game and guess each next move; `exitreview` stops
 - **compare** (cp) *[auto]* - both engines analyze the position, side by side with a winrate history each (spectator mode)
 - **tournament** (to) *<n>* - n games between the two engines with alternating colors and a tally (spectator mode); `break` stops
-- **dead** (dd) *[points|none|off]* - count the board with the dead stones you mark: each point toggles its group
+- **dead** (dd) *[points|none|off]* - count the board with the dead stones you mark: each point toggles its group; after two passes a marked count is the result, `off` restores the old one
 - **nextmistake** (nm) / **prevmistake** (pm) - in review mode: jump to the next or previous move the analysis found to be an inaccuracy, mistake or blunder
 - **mark** (mk) *good|bad|hotspot|-* - mark the last move (or the one shown in review) as good `!`, bad `?` or hotspot `★`, shown in the tree; `-` removes the marks
 - **nextmark** (nk) / **prevmark** (pk) - in review mode: jump to the next or previous marked move

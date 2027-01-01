@@ -1213,11 +1213,16 @@ Nach zweimal Passen nennt die Engine das Ergebnis. Bist du bei toten Steinen
 anderer Meinung, zeigt `dead` das Brett mit den laut Engine toten Steinen (`✕`)
 und dem Gebiet und zählt es. `dead D4` markiert die Gruppe bei D4 als tot (oder
 wieder als lebendig), `dead none` löscht alle Markierungen, `dead off` blendet
-sie aus. Nach zweimal Passen wird deine Zählung zum Ergebnis der Partie (auch im
-SGF).
+sie aus. Ein bloßes `dead` zeigt nur die Zählung und lässt ein vorhandenes
+Ergebnis stehen. Nach zweimal Passen wird deine Zählung zum Ergebnis der Partie
+(auch im SGF und in der Statistik), sobald du Steine markierst (`dead <Punkt>`
+oder `dead none`), oder gleich, wenn es noch kein Ergebnis gibt. `dead off` holt
+das vorherige Ergebnis zurück.
 
 Hier zählt GoTUI selbst, nach `--rules` oder sonst so wie die Engine (GNU Go:
-Gebiet plus Gefangene; die meisten anderen: Fläche). Mit `--rules chinese` bekommt Weiß je Vorgabestein einen Punkt. Seki
+Gebiet plus Gefangene; die meisten anderen: Fläche). Mit `--rules chinese` bekommt Weiß je Vorgabestein einen Punkt; ohne `--rules`
+entscheidet KataGos Einstellung (keinen, je Stein, oder je Stein außer dem
+ersten). Seki
 wird nicht erkannt: Augen im Seki zählen als Gebiet.
 
 ## Stapelanalyse

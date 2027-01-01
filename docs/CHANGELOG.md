@@ -3,6 +3,18 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.64.1] - 2027-01-01
+
+### Fixed
+- `dead`: every stone counted as dead gets its `✕`, also in neutral ground.
+- `dead A²`, `numbers ²` and similar input no longer crash the app.
+- `dead` without `--rules` gives White the handicap points KataGo's rules give
+  (`whiteHandicapBonus`).
+
+### Changed
+- A bare `dead` no longer replaces an existing result; marking stones does, and
+  `dead off` brings the previous one back.
+
 ## [1.64.0] - 2027-01-01
 
 ### Added
