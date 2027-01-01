@@ -27,6 +27,7 @@ its own (see the README for why).
 - **comment** (cm) *[text|-]* - show, write or delete the comment of the last move (or the one shown in review)
 - **info** *[field text|-]* - show the game's info or change it, e.g. `info event "Club night"`; fields: black, blackrank, white, whiterank, event, date, name, result
 - **setup** (su) *b|w|- <points>* - set up black or white stones, or remove them, before the first move; **setup to** *b|w* says who starts, **setup clear** empties the board
+- **draw** *triangle|square|circle|cross|letter|number <points>* - mark points of the shown position, e.g. `draw tr D4 F3`; **draw text** *<point> <label>* labels one, **draw clear** *[points]* removes marks
 - a **coordinate** or **pass** in review mode adds that move as a new variation
 - **promote** (pr) - in review: make the shown line the game; the old one stays as a variation
 - **delete** (del) - in review: delete the shown move and all that follows it

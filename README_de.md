@@ -256,6 +256,7 @@ Klick. Die Bildschirmtastatur kommt, wenn du die Eingabezeile antippst. Wer die 
 - `setup` b|w|- <Punkte> → Steine vor dem ersten Zug aufbauen (siehe [Stellung aufbauen](#stellung-aufbauen))
 - eine Koordinate oder `pass` im Durchsicht-Modus → den Zug als neue Variante probieren
 - `info` [Feld Text|-] → zeigt die Partie-Infos oder ändert ein Feld (`black`, `blackrank`, `white`, `whiterank`, `event`, `date`, `name`, `result`), z. B. `info event "Vereinsabend"`; `-` löscht es. Ränge, Name, Ereignis und Datum stehen im Kasten über dem Log und werden im SGF gespeichert
+- `draw` <Form> <Punkte> → Punkte der gezeigten Stellung markieren oder Markierungen entfernen (siehe [Markierungen](#markierungen))
 - `promote` / `delete` → im Durchsicht-Modus: gezeigte Zugfolge zur Partie machen / gezeigten Zug löschen
 - `var` / `v` <n> → im Durchsicht-Modus: Variante n folgen (siehe [SGF-Varianten, Kommentare und Raten](#sgf-varianten-kommentare-und-raten))
 - `tree` → den Spielbaum links vom Verlauf öffnen oder schließen (siehe [Spielbaum](#spielbaum))
@@ -763,6 +764,28 @@ Ein Stein oder eine Gruppe ohne Freiheit wird abgelehnt. Vorgabesteine werden
 zu normalen Aufbausteinen, sobald du sie änderst. Die Engine zieht nach `setup`
 nicht von selbst; ist sie am Zug, tippe `genmove` (`g`). Partien aus
 aufgebauten Stellungen zählen nicht in `stats`.
+
+## Markierungen
+
+`draw` markiert Punkte der gezeigten Stellung, in der laufenden Partie und in
+der Durchsicht. Die Markierungen werden aus SGF gelesen und dort gespeichert
+(`TR`, `SQ`, `CR`, `MA`, `LB`).
+
+```
+draw triangle D4 F3   △ (kurz: tr); ebenso square/sq □, circle/cr ○, cross/x ✕
+draw letter K10       nächster freier Buchstabe (A, B, C ...)
+draw number J17       nächste freie Zahl (1, 2, 3 ...)
+draw text K10 ko      eigene Beschriftung (das Brett zeigt zwei Zeichen)
+draw clear D4         Markierung an D4 entfernen
+draw clear            alle Markierungen dieser Stellung entfernen
+draw                  Markierungen auflisten
+```
+
+Jeder Punkt hat eine Markierung; neu zeichnen ersetzt sie. Das grafische Brett
+(`--board graphic`) zeichnet sie, ein markierter Stein wird dabei zu einem
+eckigen Block in seiner Farbe. Das klassische Brett ist der Text der Engine,
+dort stehen die Markierungen im Log. Linien und Pfeile bleiben in der Datei,
+werden aber nicht angezeigt.
 
 ## Zug-für-Zug-Durchsicht
 

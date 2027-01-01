@@ -8,6 +8,13 @@ import sgf_tree
 import tree_view
 from scoring import name, point, region, replay
 
+#: The SGF properties that mark a point, and the sign each one shows as.
+MARK_SHAPES = {"TR": "△", "SQ": "□", "CR": "○", "MA": "✕"}
+_SHAPE_WORDS = {
+    "triangle": "TR", "tr": "TR", "square": "SQ", "sq": "SQ",
+    "circle": "CR", "cr": "CR", "cross": "MA", "x": "MA",
+}
+
 #: What 'info' shows and changes, and the SGF property behind each field.
 INFO_FIELDS = {
     "black": "PB", "blackrank": "BR", "white": "PW", "whiterank": "WR",
@@ -18,7 +25,8 @@ _INFO_ALIASES = {prop.lower(): field for field, prop in INFO_FIELDS.items()}
 
 
 class SgfCommands:
-    """'find', 'nextfork', 'nextcomment', 'setup' and editing variations."""
+    """'find', 'nextfork', 'nextcomment', 'draw', 'setup' and editing
+    variations."""
 
     def find_command(self, query: str | None) -> None:
         """'find <point|text>': the next move on that point, or the next
@@ -210,6 +218,133 @@ class SgfCommands:
         self._ui(self._draw_panels)
         if self.autosave:
             self._autosave_game()
+
+    # -- marks and labels -----------------------------------------------------
+
+    DRAW_USAGE = (
+        "Usage: draw triangle|square|circle|cross|letter|number <points>, "
+        "draw text <point> <label>, draw clear [points]."
+    )
+
+    def _marks_of(self, node, size: int) -> dict[str, tuple[str, str]]:
+        """The marks of a node: coordinate -> (SGF property, sign or label)."""
+        marks = {}
+        for prop in (*MARK_SHAPES, "LB"):
+            values = node.props.get(prop, [])
+            if prop != "LB":
+                values = sgf_tree._points(values)
+            for value in values:
+                sgf_point, _, label = value.partition(":")
+                if len(sgf_point) != 2:
+                    continue
+                coord = self._sgf_to_coord(sgf_point, size)
+                sign = MARK_SHAPES.get(prop) or " ".join(label.split())
+                if coord != "pass" and sign and sign.isprintable():
+                    marks[coord] = (prop, sign)
+        return marks
+
+    def _board_marks(self) -> dict[str, str]:
+        """Coordinate -> sign of the position on the board."""
+        if self.review_mode:
+            node, size = self.review_path[self.review_ply], self.review_setup[0]
+        else:
+            node, size = self.sgf_root, self.board_size
+            for color, coord in self.move_history:
+                if node is None:
+                    break
+                move = (color, self._coord_to_sgf(coord))
+                node = next((child for child in node.children if child.move == move), None)
+        if node is None:
+            return {}
+        return {coord: sign for coord, (_, sign) in self._marks_of(node, size).items()}
+
+    def _marks_text(self, node, size: int) -> str:
+        """The marks of a node in one line, e.g. "△ D4 F3 · A K10"."""
+        points: dict[str, list[str]] = {}
+        for coord, (_, sign) in self._marks_of(node, size).items():
+            points.setdefault(sign, []).append(coord)
+        return " · ".join(f"{sign} {' '.join(found)}" for sign, found in points.items())
+
+    def _log_marks(self, node, size: int = 0) -> None:
+        """Name the marks in the log where the board can't show them."""
+        if self._graphic_board():
+            return
+        text = self._marks_text(node, size or self.review_setup[0])
+        if text:
+            self.log_line(f"Board marks: {escape(text)}")
+
+    def draw_command(self, words: list[str]) -> None:
+        """'draw': set or remove marks and labels of the shown position."""
+        if self.guess is not None:
+            self.log_line("[yellow]Not while guessing - 'exitreview' first.[/yellow]")
+            return
+        if self.review_mode:
+            size, node = self.review_setup[0], self.review_path[self.review_ply]
+            moves = self._review_moves()[: self.review_ply]
+        else:
+            size, moves = self.board_size, self.move_history
+            node = self._game_tree()[1][-1]
+        if not words:
+            self.log_line(f"Board marks: {escape(self._marks_text(node, size) or '-')}")
+            self.log_line(f"[dim]{escape(self.DRAW_USAGE)}[/dim]")
+            return
+        what, rest = words[0].lower(), words[1:]
+        label = ""
+        if what == "text":
+            rest, label = rest[:1], " ".join(rest[1:]).strip("\"'").strip()
+        coords = []
+        for word in (word for arg in rest for word in arg.split(",") if word):
+            p = point(word, size)
+            if p is None:
+                self.log_line(f"[yellow]'{escape(str(word))}' is not a point on this board.[/yellow]")
+                return
+            coords.append(name(p, size))
+        known = what in _SHAPE_WORDS or what in ("letter", "number", "text", "clear")
+        if not known or (not coords and what != "clear") or (what == "text" and not label):
+            self.log_line(f"[yellow]{escape(self.DRAW_USAGE)}[/yellow]")
+            return
+        marks = self._marks_of(node, size)
+        if what == "clear":
+            gone = [coord for coord in (coords or marks) if marks.pop(coord, None)]
+            if not gone:
+                self.log_line("[dim]No mark there.[/dim]")
+                return
+        for coord in coords if what != "clear" else []:
+            marks.pop(coord, None)  # one mark to a point
+            if what in _SHAPE_WORDS:
+                prop = _SHAPE_WORDS[what]
+                marks[coord] = (prop, MARK_SHAPES[prop])
+            elif what == "text":
+                marks[coord] = ("LB", label)
+            else:
+                used = {sign for _, sign in marks.values()}
+                free = (
+                    (chr(c) for c in range(ord("A"), ord("Z") + 1)) if what == "letter"
+                    else (str(n) for n in range(1, 400))
+                )
+                sign = next((sign for sign in free if sign not in used), None)
+                if sign is None:
+                    self.log_line("[yellow]No letter left at this position.[/yellow]")
+                    return
+                marks[coord] = ("LB", sign)
+        props: dict[str, list[str]] = {}
+        for coord, (prop, sign) in marks.items():
+            value = self._coord_to_sgf(coord, size)
+            props.setdefault(prop, []).append(f"{value}:{sign}" if prop == "LB" else value)
+        # Into the shown node and into what the game keeps.
+        for target in (node, self._kept_node(moves, size)):
+            for prop in (*MARK_SHAPES, "LB"):
+                target.props.pop(prop, None)
+            target.props.update({prop: list(values) for prop, values in props.items()})
+        if self.autosave:
+            self._autosave_game(even_if_empty=True)
+        if self.review_mode:
+            self._review_show(self.review_ply)
+        else:
+            self.refresh_board()
+        self.log_line(f"[green]Board marks: {escape(self._marks_text(node, size) or '-')}[/green]")
+        if what == "text" and len(label) > 2 and self._graphic_board():
+            self.log_line("[dim]The board shows the first two characters.[/dim]")
 
     # -- variations -----------------------------------------------------------
 

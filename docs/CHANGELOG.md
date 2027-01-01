@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. Versioning follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
+## [1.64.0] - 2027-01-01
+
+### Added
+- `draw` marks points of the shown position (triangle, square, circle, cross,
+  letter, number, own label) and `draw clear` removes them; SGF `TR`, `SQ`,
+  `CR`, `MA`, `LB` are drawn on the graphic board and listed in the log with the
+  classic one.
+
 ## [1.62.0] - 2027-01-01
 
 ### Added
